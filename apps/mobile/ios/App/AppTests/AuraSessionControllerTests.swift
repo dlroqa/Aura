@@ -210,7 +210,13 @@ final class AuraSessionControllerTests: XCTestCase {
 
     func testIntentPoliciesMatchTheDesign() {
         XCTAssertEqual(StartConversationIntent.authenticationPolicy, .requiresAuthentication)
+        XCTAssertEqual(StartConversationIntent.supportedModes, .foreground)
         XCTAssertEqual(StopConversationIntent.authenticationPolicy, .alwaysAllowed)
-        XCTAssertEqual(AuraShortcuts.appShortcuts.count, 2)
+        // ADR-0008 experiment: runs locked, in the background, without opening Aura.
+        XCTAssertEqual(StartLockScreenCheckIntent.authenticationPolicy, .alwaysAllowed)
+        XCTAssertEqual(StartLockScreenCheckIntent.supportedModes, .background)
+        XCTAssertFalse(EndAuraSessionIntent.isDiscoverable)
+        // Talk to Aura, lock screen check (ADR-0008), Stop.
+        XCTAssertEqual(AuraShortcuts.appShortcuts.count, 3)
     }
 }

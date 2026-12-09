@@ -169,7 +169,7 @@ final class LiveActivitySessionCoordinatorTests: XCTestCase {
         XCTAssertTrue(host.live.isEmpty)
     }
 
-    func testEndButtonIntentStopsTheSharedSession() async throws {
+    func testEndButtonIntentIsSafeWithoutASession() async throws {
         // EndAuraSessionIntent targets AuraSessionController.shared (real audio driver), so this
         // test only checks that it is safe when no session is running.
         _ = try await EndAuraSessionIntent().perform()
