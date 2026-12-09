@@ -93,10 +93,11 @@ jobs:
       - run: npm ci
       - name: npm audit — shipped dependencies (gate)
         run: npm audit --omit=dev --audit-level=low
-      - name: npm audit — all dependencies incl. build tools (report; known dev-only items in KI-003)
+      - name: npm audit — all dependencies incl. build tools (gate on unreviewed advisories)
         run: |
+          # npm audit exits non-zero whenever advisories exist; the reviewed gate below decides.
           npm audit --json > npm-audit-all.json || true
-          node -e "const a=require('./npm-audit-all.json'); console.log(JSON.stringify(a.metadata.vulnerabilities))"
+          node scripts/check-npm-audit.mjs npm-audit-all.json security/npm-audit-accepted.json
       - name: Export locked Python dependencies (all groups, hashed)
         run: uv export --frozen --all-groups --no-emit-project --format requirements.txt -o requirements-audit.txt
       - name: pip-audit (PyPI advisory database)
@@ -104,7 +105,6 @@ jobs:
         with:
           inputs: requirements-audit.txt
           require-hashes: true
-          no-deps: true
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
