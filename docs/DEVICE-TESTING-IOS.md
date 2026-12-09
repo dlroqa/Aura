@@ -41,10 +41,40 @@ appeared, whether the activation tone was heard, the session report JSON, and th
 | S-10 | Termination and mic release | End via button; separately say "Hey Siri, stop talking to Aura"; separately wait 120 s | Orange/mic indicator disappears; report `endReason` = `user` / `stop-intent` / `time-limit` |
 | S-11 | Action button (only on iPhones that have one) | Assign shortcut (Prepare 3), press while unlocked, then while locked | Like S-1/S-3. Not applicable on devices without an Action button → NOT RUN |
 
+## L — Lock-screen check experiment (ADR-0008; AudioRecordingIntent + Live Activity)
+Separate phrase: **"Hey Siri, start a lock screen check with Aura"** (alternative: "Run the Aura
+lock screen check"). It is an on-device level check like every M0.1 session: nothing recorded or
+sent, ends after 120 s at most. Record for each row: unlock asked yes/no, orange recording
+indicator yes/no, Live Activity visible yes/no (Lock Screen and Dynamic Island), tone heard yes/no,
+session report JSON (open Aura afterwards → Talk → Last session report), status.
+Before L-1: Settings → Aura → **Live Activities** must be on (default). L-8 turns it off.
+
+| # | Scenario | Procedure | Expected per design (hypothesis) |
+| --- | --- | --- | --- |
+| L-1 | Siri invocation, unlocked | Aura closed/backgrounded, phone unlocked. Say the phrase | Siri runs the intent; Aura does **not** open; Live Activity "Aura · Microphone on" with timer appears; report `source: audio-recording-intent` |
+| L-2 | Locked execution | Lock the phone, wait 10 s, say the phrase | **No unlock prompt** (Q2). If iOS asks to unlock, record it → RESTRICTED BY OS |
+| L-3 | Locked microphone initialisation | Continue L-2: speak for 15 s, then end (L-6) | Report: `startContext.protectedDataAvailable: false`, `capture.frames > 0`, `capture.lockedFrames > 0`; no `startFailed`. If the session fails to start (error spoken by Siri, report `start-failed` with a Core Audio code such as `'!rec'`/`'!pri'`) → RESTRICTED BY OS (Q3) |
+| L-4 | Session survives Lock-Screen idle | Start via L-2, do not touch the phone for 60 s (screen turns off) | `lockedFrames` keeps increasing; Live Activity timer runs; no `interrupted` |
+| L-5 | Live Activity content and privacy | While L-2/L-4 runs, look at the Lock Screen and (if present) Dynamic Island | Shows only "Aura", "Microphone on · on-device check", mic icon, elapsed time, End button. **No conversation text** |
+| L-6 | Termination paths (run each on a fresh session) | (a) Swipe the Live Activity away on the Lock Screen; (b) tap **End** (note whether iOS asks to unlock first); (c) "Hey Siri, stop talking to Aura"; (d) wait 120 s | Microphone indicator and Live Activity disappear **together**; `endReason` = (a) `live-activity-ended` (b) `live-activity-button` (c) `stop-intent` (d) `time-limit` |
+| L-7 | Interruption | During a session, receive a phone call or start a Siri request | Session ends `interrupted`; Live Activity disappears |
+| L-8 | Live Activities off | Settings → Aura → Live Activities **off**; say the phrase | Siri reports "Aura could not start listening. Live Activities are turned off…"; **no** microphone indicator. Turn it back on afterwards |
+
+## Release candidate preparation (owner)
+1. Use the commit named in `PROJECT-STATE.md` → *Release candidate*. Its iOS workflow run must be
+   green (simulator tests, metadata, unsigned archive with the Live Activity extension).
+2. Install it: **TestFlight** (preferred; `IOS-DISTRIBUTION.md` §B, needs your authorisation for the
+   upload run) or **Xcode** (§A). Note version 0.0.1 and the build number shown by TestFlight or
+   Settings → About.
+3. Run U-1…U-4, S-1…S-11, L-1…L-8 in that order; paste results with the template below.
+4. Only rows you ran with evidence can be PASSED; RESTRICTED BY OS is an acceptable, honest result.
+
 ## Report back (template)
 ```
 Device: <model>, iOS <version>, Aura <version> build <n> (<TestFlight|Xcode>)
 U-1..U-4: <status each>
+L-n: <status> | unlock asked: yes/no | mic indicator: yes/no | Live Activity: yes/no
+     report: <paste JSON>
 S-n: <status> | app state before: … | unlock asked: yes/no | mic indicator: yes/no | tone: yes/no
      report: <paste JSON>
 Notes:

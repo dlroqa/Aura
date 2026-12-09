@@ -130,3 +130,40 @@ SDK-pinned `Foundation.framework` references that the gem adds were removed. Val
 | Haru 0.2.1 | its own environment (PyTorch / vLLM-Omni / MLX backends) | NVIDIA ≈12 GB (4B) | Separate process on a GPU host; Aura talks to its HTTP/WebSocket API. No shared interpreter. |
 | Memorilla 1.0.0 | `>=3.11`, hard pins torch 2.7.0, vLLM 0.9.1, transformers 4.53.3 | Linux + CUDA, 80 GB GPU | Separate service with its own Python 3.11 environment; text recall bridge (M7). Cannot be imported into the 3.14 server. |
 | OpenAI-compatible providers | n/a (HTTP API) | remote | HTTP adapter inside the server (M1). |
+
+## Security tooling (2026-12-09) — VERIFIED via GitHub API and release checksum files
+| Item | Pin | Verification |
+| --- | --- | --- |
+| actions/checkout v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` | `gh api repos/actions/checkout/commits/v7.0.1` |
+| actions/upload-artifact v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | same method |
+| actions/setup-node v7.2.0 | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | same method |
+| astral-sh/setup-uv v10.4.2 | `36300bab3f61b84e19f32b6bd26b7897f3c7e951` | same method |
+| pypa/gh-action-pip-audit v1.1.0 (latest) | `1220774d901786e6f652ae159f7b6bc8fea6d266` | same; inputs `require-hashes`, `no-deps` read from its `action.yml` (`no-deps` dropped: pip-audit warns it is redundant with hashes) |
+| gitleaks CLI v8.30.1 (latest, MIT) | tag commit `83d9cd684c87`; linux_x64 sha256 `551f6fc8…2470eb` | `gitleaks_8.30.1_checksums.txt` from the release; CI log "OK" |
+| actionlint v1.7.12 (latest, MIT) | tag commit `914e7df21a07`; linux_amd64 sha256 `8aca8db9…49a3d8` | `actionlint_1.7.12_checksums.txt`; CI log "OK"; shellcheck 0.9.0 present on ubuntu-24.04 |
+
+## Live Activities / AudioRecordingIntent (2026-12-09) — VERIFIED (Apple documentation JSON)
+Pages and facts: `docs/validation/m0.1-locked-activation-feasibility.md`. SDK interface lines are
+printed by the `ios.yml` step "Report SDK declarations" (see PROJECT-STATE for the run).
+`CFBundleVersion`: "one to three period-separated integers" (Apple docs) → build `<run>.<attempt>`.
+
+## TestFlight signing roles (2026-12-09)
+- VERIFIED (developer.apple.com/help/account/create-certificates/cloud-managed-certificates/): cloud-
+  managed certificates; "Additional permissions are available in App Store Connect to enable Admins
+  and Developers to sign apps and software with these certificates."
+- UNVERIFIED (Apple Developer Forums threads 698117, 810658; not official docs): team API keys need the
+  Admin role for xcodebuild cloud signing.
+
+## Tailscale Serve (2026-12-09) — VERIFIED (tailscale.com/kb/1153, /kb/1312, /kb/1242, encryption page)
+Serve = tailnet-only (Funnel = public); HTTPS certs from Let's Encrypt for `*.ts.net`, keys generated
+locally, names appear in Certificate Transparency logs; `tailscale serve --bg 8000` proxies
+`http://127.0.0.1:8000`; data plane WireGuard end-to-end. UNVERIFIED: iOS app terms, plan limits.
+
+## Xcode project edit 2 (2026-12-09) — tool record
+`xcodeproj` gem 1.28.1 script (kept in the session scratchpad, recorded here): added
+`Aura/LiveActivity/{Shared/AuraActivityAttributes.swift, LiveActivitySessionCoordinator.swift}`,
+`Aura/Intents/LockScreenCheckIntent.swift` to App; `LiveActivitySessionCoordinatorTests.swift` to
+AppTests; new app-extension target `AuraLiveActivity` (iOS 26.0, Swift 5, bundle id
+`io.github.dlroqa.aura.LiveActivity`, `SKIP_INSTALL`, `APPLICATION_EXTENSION_API_ONLY`) compiling
+`AuraLiveActivity/AuraLiveActivity.swift` + the shared attributes file; App depends on it and embeds it
+("Embed Foundation Extensions", PlugIns). App `SWIFT_ACTIVE_COMPILATION_CONDITIONS` += `AURA_APP`.

@@ -1,8 +1,55 @@
 # Handoff
 
-_Last updated: 2026-12-09, M0.1 iOS session._ Previous M0 context is summarised at the end.
+_Last updated: 2026-12-09, M0.1 owner-authorisation session (security, lock-screen experiment,
+TestFlight review, ADR-0007 server auth)._ Stayed inside M0/M0.1. Nothing merged, tagged or uploaded.
 
-## What this session did
+## What this session did (owner authorisation items 1–7)
+1. **Security workflow** committed (`9b714ca`) after verifying every action SHA against its tag and the
+   gitleaks/actionlint binaries against their release checksum files. Added actionlint; made the full
+   npm audit a gate on *reviewed* advisories (`scripts/check-npm-audit.mjs`,
+   `security/npm-audit-accepted.json`; negative test: removing one id → exit 1). Findings: no leaks;
+   26 dev-only GHSAs (tar via @capacitor/cli; glob/minimatch via workbox-build) with exposure analysis
+   in SECURITY.md — no upstream fix exists, downgrades/overrides rejected.
+2. **Lock-screen experiment** (ADR-0008, `01fc7ea`): Apple docs read (AudioRecordingIntent requires a
+   Live Activity for the whole recording; LiveActivityIntent permits a background start; Live Activity
+   buttons need unlock). Implemented a separate `StartLockScreenCheckIntent`, `AuraLiveActivity`
+   widget extension, and `LiveActivitySessionCoordinator` coupling one Live Activity to the existing
+   `AuraSessionController` session in both directions (no second audio engine). Device rows L-1…L-8.
+3. **TestFlight review**: extension needs its own App ID; build number changed to
+   `<run_number>.<run_attempt>` (re-runs previously reused a build number → upload rejection);
+   API-key role evidence recorded (Admin = forum-reported, UNVERIFIED); `testflight` environment does
+   not exist yet. Owner steps rewritten in IOS-DISTRIBUTION.md.
+4. **ADR-0007 part** (`705d875`): server bearer-token auth + token CLI + client HTTPS-only credential
+   guard; Tailscale Serve recommended for HTTPS (official docs verified). Device storage/pairing/HTTPS
+   deployment remain (KI-021).
+5. Foundation status: M0.1.md R1–R13 updated; Android persistent dev signing NOT DONE (KI-020).
+
+## Defects found and fixed (capture → root cause → fix → regression evidence)
+1. Token in a query string would be written to uvicorn's access log (found by a new test). Fix:
+   `RedactQueryFilter` on `uvicorn.access`; regression test runs the real server process and fails
+   when the filter is removed (checked locally); CI container check passes (run 48289831782).
+2. Starlette middleware order: my first draft would have put auth outside CORS (401 without CORS
+   headers). Fixed before commit; test `test_cors_headers_on_401_for_allowed_origin_only`.
+3. TestFlight re-run would reuse `CFBundleVersion` → build number now includes `run_attempt`.
+4. iOS run 48286548821: `testIntentPoliciesMatchTheDesign` asserted 2 App Shortcuts; the design
+   deliberately has 3 now. Assertion updated and strengthened (policies/modes of all intents).
+
+## CI evidence (tested commit `705d875`)
+CI 48289831782 ✓, Security 48289831852 ✓, iOS 48289832184 ✓ (33/33). Details in PROJECT-STATE.
+
+## Not done / needs the owner
+- Device acceptance (U, S, L rows) — nothing run on hardware.
+- TestFlight setup + upload authorisation. GitHub built-in secret scanning (optional, owner setting).
+- HTTPS deployment choice; ADR-0007 device side (KI-021). Android dev keystore (KI-020).
+- KI-019: re-decide `.alwaysAllowed` lock-screen start before any audio/conversation data flows.
+
+## Next steps
+1. Owner installs `705d875`, runs DEVICE-TESTING-IOS.md, reports results.
+2. Depending on L-rows: keep, simplify (KI-017) or remove the experiment.
+3. With owner authorisation: ADR-0007 device side; then acceptance → PR to `main`, tag `v0.0.1`.
+
+## Previous session (M0.1 iOS shell) — summary
+### What it did
 Owner directives: iOS primary; Siri/App Intents activation; TestFlight; consolidated M0.1 readiness
 requirements (`docs/milestones/M0.1.md`). Stayed inside M0/M0.1.
 
@@ -20,7 +67,7 @@ requirements (`docs/milestones/M0.1.md`). Stayed inside M0/M0.1.
    ROADMAP/ARCHITECTURE/PRODUCT-REQUIREMENTS/SECURITY/TEST-STRATEGY/KNOWN-ISSUES/AGENTS updated
    (Android-first statements removed).
 
-## Defects found and fixed (capture → root cause → fix → regression evidence)
+### Defects (capture → root cause → fix → regression evidence)
 1. Test targets without `PRODUCT_NAME` ('.xctest' / '-Runner.app' "Multiple commands produce") — xcodeproj
    gem default. Fixed `7e183ed`.
 2. **Duplicate-session race:** `start()` checked only the phase, which turns `.starting` when the start task
@@ -34,10 +81,10 @@ requirements (`docs/milestones/M0.1.md`). Stayed inside M0/M0.1.
    address set"; unit test added; browser behaviour unchanged (CI e2e visual baselines pass).
 5. `cap sync` writes `.iOS(.v26)`, which needs Swift tools 6.2 → `experimental.ios.spm.swiftToolsVersion` (KI-016).
 
-## CI evidence
+### CI evidence
 See `PROJECT-STATE.md` table. Green: iOS 48279674552 and CI 48279674489 on `fa8871c`.
 
-## Not done / needs the owner
+### Open items then
 - **Secret scanning / full dependency audit:** `.github/workflows/security.yml` is drafted but **not
   committed**. It runs the MIT gitleaks CLI 8.30.1 (checksum-pinned) over full history, `npm audit`
   (prod gate + full report) and `pypa/gh-action-pip-audit` v1.1.0 on the hashed `uv export`. Running gitleaks
@@ -49,7 +96,7 @@ See `PROJECT-STATE.md` table. Green: iOS 48279674552 and CI 48279674489 on `fa88
 - ADR-0007 (HTTPS + device token) — M1 gate, PROPOSED.
 - Device matrix: all rows NOT RUN.
 
-## Next steps
+### Next steps then
 1. Owner reports iPhone model/iOS version; installs; runs `DEVICE-TESTING-IOS.md`.
 2. Record results; decide on `UIBackgroundModes audio` (KI-014) and L3 (KI-012) from S-3/S-5.
 3. Implement ADR-0007 if authorised within M0.1; then owner acceptance → PR to `main`, tag `v0.0.1`.

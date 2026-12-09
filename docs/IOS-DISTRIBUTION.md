@@ -10,41 +10,64 @@ git clone https://github.com/dlroqa/Aura.git && cd Aura && git checkout mileston
 npm ci && npm run cap:sync:ios
 open apps/mobile/ios/App/App.xcodeproj
 ```
-1. Select target **App** → *Signing & Capabilities* → *Team*: your team. Keep the bundle id
-   `io.github.dlroqa.aura`. Do **not** commit the resulting `DEVELOPMENT_TEAM` change.
+1. Select target **App** → *Signing & Capabilities* → *Team*: your team; do the same for target
+   **AuraLiveActivity** (Live Activity extension). Keep the bundle ids `io.github.dlroqa.aura` and
+   `io.github.dlroqa.aura.LiveActivity`. Do **not** commit the resulting `DEVELOPMENT_TEAM` change.
 2. Choose your iPhone as run destination → *Run*. On first install, trust the developer in
    *Settings → General → VPN & Device Management* if iOS asks. Developer Mode must be enabled
    (*Settings → Privacy & Security → Developer Mode*).
 3. The iPhone needs iOS 26.0 or later (deployment target, ADR-0005).
 
 ## B. TestFlight (preferred milestone distribution)
-One-time setup (owner, in Apple's web portals):
-1. **Identifier:** developer.apple.com → Certificates, Identifiers & Profiles → Identifiers → App
-   ID `io.github.dlroqa.aura` (explicit). Capabilities: none required for M0.1 (App Intents need no
-   Siri entitlement — ADR-0005).
-2. **App record:** App Store Connect → Apps → New App → iOS, name of your choice (App Store names are
-   globally unique; "Aura" may be taken — the on-device name stays `Aura`), bundle id above, SKU of your choice.
-3. **API key:** App Store Connect → Users and Access → Integrations → App Store Connect API → generate
-   a team key with the least role that allows signing and uploading builds. Download the `.p8` once.
-   Note the **Key ID** and **Issuer ID**.
+Review of 2026-12-09 (owner authorisation item 3). Status of each item: **VERIFIED** (repo/CI/Apple
+docs), **UNVERIFIED** (needs the first authorised run), **OWNER** (account action).
+
+| Item | Status |
+| --- | --- |
+| Bundle ids: app `io.github.dlroqa.aura`, Live Activity extension `io.github.dlroqa.aura.LiveActivity` (prefix of the app's, as Apple requires for embedded extensions) | VERIFIED in the unsigned archive (CI) |
+| Extension version/build = app version/build (App Store Connect rejects mismatches) | VERIFIED in CI archive checks |
+| Build number `CFBundleVersion` = `<run_number>.<run_attempt>` — unique even when a run is re-run; valid format (Apple: one to three period-separated integers) | VERIFIED (workflow + Apple docs) |
+| Version `CFBundleShortVersionString` = root `package.json` (0.0.1) | VERIFIED in CI |
+| Signing: automatic, cloud-managed distribution certificate via App Store Connect API key (`-allowProvisioningUpdates -authenticationKey*`); no certificates, profiles or team id in the repo | VERIFIED: flags exist in Xcode 27.2 (`xcodebuild -help`, CI log). Success UNVERIFIED |
+| API key role | Apple: cloud-managed certificates need an *additional permission* available to Admins and Developers. Forum reports (not official docs) say team API keys need the **Admin** role for cloud signing. UNVERIFIED — see step 3 |
+| GitHub environment `testflight` with required reviewer | OWNER — **does not exist yet** (checked via the GitHub API 2026-12-09) |
+| Secrets only in that environment; job checks they exist, decodes the key with `umask 077` into `$RUNNER_TEMP`, deletes it in an `always()` step; secrets are never echoed | VERIFIED (workflow review) |
+| Updates keep data (same bundle id + team + higher build) | Design; device row U-3 |
+| Export compliance (`ITSAppUsesNonExemptEncryption`) | OWNER answers in App Store Connect on the first build |
+
+One-time setup (owner, in Apple's web portals; nothing here was done by an agent):
+1. **Identifiers** (developer.apple.com → Certificates, Identifiers & Profiles → Identifiers → +
+   App IDs, explicit): `io.github.dlroqa.aura` **and** `io.github.dlroqa.aura.LiveActivity`. No
+   capabilities required (App Intents need no Siri entitlement; Live Activities need no capability).
+   Automatic signing can register them itself if the key is allowed to, but creating them by hand
+   removes that dependency.
+2. **App record:** App Store Connect → Apps → New App → iOS, bundle id `io.github.dlroqa.aura`, any SKU.
+   App Store names are globally unique; the on-device name stays `Aura`.
+3. **API key:** App Store Connect → Users and Access → Integrations → App Store Connect API → Team
+   Keys → generate. Choose **Admin** (forum-reported requirement for cloud signing; if you prefer to
+   try a narrower role first, the job will fail with a cloud-signing permission error — record it).
+   Download the `.p8` once; note **Key ID** and **Issuer ID**. You can revoke the key at any time.
 4. **GitHub environment:** repository → Settings → Environments → New environment `testflight` →
-   add yourself as *required reviewer*, restrict to branch `milestone/*` and `main`. Add **environment
-   secrets** (not repository secrets):
+   *Required reviewers*: yourself; *Deployment branches*: selected — `milestone/*` and `main`.
+   Environment secrets (not repository secrets):
    - `APPLE_TEAM_ID` — 10-character team id (Membership details)
    - `ASC_KEY_ID`, `ASC_ISSUER_ID`
    - `ASC_KEY_P8_BASE64` — on the Mac: `base64 -i AuthKey_XXXX.p8 | pbcopy`, paste into the secret
-     field only. Then delete local copies you do not need.
-5. **Internal testing group:** App Store Connect → your app → TestFlight → Internal Testing → add yourself.
+     field only, then delete local copies you do not need.
+5. **Internal testing:** App Store Connect → your app → TestFlight → Internal Testing → create a group,
+   add yourself. Install the **TestFlight** app on the iPhone.
 
-Each upload (only when you decide to):
+Each milestone build (only when you decide to):
 1. GitHub → Actions → **iOS** → *Run workflow* → branch → tick **testflight** → Run.
-2. Approve the `testflight` environment deployment when GitHub asks.
+2. Approve the `testflight` deployment when GitHub asks (required reviewer).
 3. The `ios` job validates first; `testflight` then archives with automatic signing and uploads
-   build number = run number. App Store Connect processing takes a while; answer the export-compliance
-   question on the first build.
-4. Install from the TestFlight app on the iPhone. Updates install over the previous build.
+   build `<run>.<attempt>`. Processing in App Store Connect takes a while; answer export compliance
+   on the first build.
+4. In TestFlight on the iPhone → Install/Update. A newer build installs over the previous one.
+5. Tell the agent the build number; it records it in `PROJECT-STATE.md`.
 
-If the job stops with `BLOCKED: secret … is not set`, step 4 of the setup is incomplete.
+If the job stops with `BLOCKED: secret … is not set`, step 4 is incomplete. A cloud-signing
+permission error points at step 3 (role). An "App Record not found"/bundle id error points at steps 1–2.
 
 ## C. What an agent may and may not do
 May: change workflow code, run the unsigned CI, read run logs. May not without explicit owner

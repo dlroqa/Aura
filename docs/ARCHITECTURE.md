@@ -31,6 +31,8 @@ Modular monolith with interchangeable inference and memory adapters (ADR-0001).
 | PWA | `apps/web/vite.config.ts` | vite-plugin-pwa `generateSW`; SW registered only outside the native shell. |
 | Android (secondary) | `apps/mobile/android` | Capacitor 9 project; `MainActivity.kt`, `AuraAudioProbePlugin.kt`, `AudioLevels.kt`. |
 | iOS (primary, M0.1) | `apps/mobile/ios` | Capacitor 9 SPM project, iOS 26.0+. `Aura/Session` (controller, types), `Aura/Audio` (AVAudioSession/AVAudioEngine driver, level stats, activation tone), `Aura/Intents` (Start/Stop intents, App Shortcuts), `Aura/Bridge` (`AuraSession` plugin). Web side: `lib/nativeSession.ts`, `screens/NativeConversation.tsx` (rendered only in the iOS shell). |
+| Device auth (M0.1, ADR-0007 part) | `server/aura_server/auth.py`, `tokens.py` | Bearer-token ASGI middleware on `/api/*` (health public), hashed token file, token CLI, `GET /api/session`; access-log query redaction. Client: `lib/backend.ts` `credentialsAllowed`. |
+| iOS lock-screen experiment (M0.1, ADR-0008) | `Aura/Intents/LockScreenCheckIntent.swift`, `Aura/LiveActivity/`, `AuraLiveActivity/` (widget extension) | AudioRecordingIntent + Live Activity; `LiveActivitySessionCoordinator` couples one Live Activity to the single `AuraSessionController` session (no second audio path). |
 | Container | `Dockerfile`, `docker-compose.yml` | Node build stage → Python 3.14 slim runtime, non-root uid 10001, read-only FS OK. |
 
 ## Conversation state machine (PROPOSED DESIGN, M1+)

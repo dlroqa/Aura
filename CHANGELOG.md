@@ -1,6 +1,18 @@
 # Changelog
 
 ## [0.0.1] — M0.1 iOS-first readiness (in progress on the same release candidate, not owner-accepted)
+### Added (owner authorisation of 2026-12-09)
+- Security workflow: gitleaks 8.30.1 full-history scan (redacted), actionlint 1.7.12, npm audit (shipped
+  gate + full gate on reviewed advisories), pip-audit; all binaries/actions pinned and checksum-verified.
+- Lock-screen feasibility experiment (ADR-0008): `StartLockScreenCheckIntent` (AudioRecordingIntent +
+  LiveActivityIntent, background, no unlock), `AuraLiveActivity` widget extension, Live Activity coupled
+  to the shared session controller in both directions, End button intent, launch-time cleanup.
+- Backend device-token authentication (ADR-0007 part): `/api/*` protected except health, hashed tokens,
+  `python -m aura_server.tokens`, `/api/session`, access-log query redaction; client HTTPS-only
+  credential guard; `aura-data` volume.
+### Changed (2026-12-09)
+- iOS build number is `<run_number>.<run_attempt>` (re-runs no longer reuse a build number).
+- `pip-audit` no longer passes the redundant `no-deps` flag.
 ### Added
 - Native iOS shell (Capacitor 9.1.1, SPM, iOS 26.0+, bundle id `io.github.dlroqa.aura`).
 - `AuraSessionController`: one idempotent, time-bounded native session lifecycle for the mic button,
@@ -20,6 +32,8 @@
 - Duplicate-session race in `AuraSessionController` (concurrent activations started audio twice).
 - Native mic button exposed as a Switch to accessibility (`aria-pressed` removed).
 ### Validation
+- 2026-12-09 on `705d875`: CI 48289831782, Security 48289831852, iOS 48289832184 — all green
+  (iOS 33/33 simulator tests; pytest 37; Vitest 20; Playwright 93 passed / 2 skipped). No device tests.
 - iOS run 48279674552 and CI run 48279674489 on `fa8871c`: all green (iOS 20/20 tests, simulator only).
 
 ## [0.0.1] — M0 installable foundation (release candidate, not owner-accepted)
