@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/dev-dist
+.venv
+.git
+test-results
+apps/mobile
+tests
+docs
+benchmarks
+**/__pycache__
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+.env
+.env.*

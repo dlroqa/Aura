@@ -1,0 +1,93 @@
+# Reference verification
+
+Upstream projects inspected from source. Inspection method: shallow clone into a scratch
+directory (not vendored), read of README, packaging metadata and the named source files.
+
+## Haru — VERIFIED (inspection only; not executed)
+
+| Item | Value |
+| --- | --- |
+| Repository | https://github.com/higurashi-ai/Haru |
+| Commit inspected | `91b2450779f1afdf1a877d7e3ff08c519ab50995` (2026-12-08, merge of PR #24) |
+| Package version | `haru-speech` `__version__ = "0.2.1"` (`haru/haru/__init__.py`) |
+| License | Apache-2.0 for code and the Haru-4B / Haru-122B-A10B-Preview weights (README, LICENSE). Third-party notices in `THIRD_PARTY_NOTICES.md`. |
+| Models | `higurashi-ai/Haru-4B` (pretrained **base** model); `Haru-122B-A10B-Preview` (MoE, also NVFP4 and GGUF) |
+
+**VERIFIED FACTS (source: README.md, haru/haru/server.py, haru/haru/config.py, haru/haru/webrtc.py, haru/haru/prompt.py)**
+- Native full-duplex at 7.5 Hz: each 133 ms frame takes one user audio frame and produces one model
+  audio frame plus text. `FRAME_SAMPLES = 3200`, `SAMPLE_RATE = 24_000`.
+- Codec: causal VibeVoice acoustic tokenizer; 64-dim continuous latent per 3200 samples.
+- Python API: `HaruModel.from_pretrained`, `DuplexSession(model, system_prompt=card, reference=voice)`,
+  `session.start()` → frame 0, `session.step(user_audio)` (3200 samples in, 3200 out). Model is one frame ahead.
+- Demo server (`python -m haru.server`, aiohttp, default port 8998, `--host localhost` by default):
+  - `POST /api/reference_audio` (upload voice clip; 3 s–180 s of speech, 50 MB max) → `{id, seconds, trimmed}`.
+  - `POST /api/session` JSON `{system_prompt, reference_audio_id, guidance_scale}` → `{id}`.
+    `system_prompt` ≤ 4000 chars; reference audio **required**; guidance clamped to [1.0, 2.0].
+  - `GET /api/chat?session_id=…` WebSocket, binary messages = 1 kind byte + payload:
+    `0x00` handshake (server), `0x01` Ogg/Opus pages 24 kHz mono (both directions),
+    `0x02` UTF-8 model text, `0x06` ping (every 3 s). Errors are sent as text `"[error] …"`
+    (no dedicated error kind). Server closes after 15 s without client audio.
+  - `POST /api/webrtc/offer` (optional `webrtc` extra, aiortc 1.15.0): Opus track at 48 kHz +
+    an "events" DataChannel (negotiated id 4); recommended over lossy networks.
+  - Other routes: `/api/ready`, `/api/config`, `/api/default_reference`, `/api/webrtc/config`,
+    `/api/webrtc/cancel`, `/api/client_stats`.
+  - `--max-sessions` default 1 (others queue), `--time-limit` default 3600 s.
+- Character card fields (`CARD_FIELDS`): persona, name, gender, backchannel, other_name,
+  relationship, situation; templates for ja, en, zh, ko, es, fr, de, pt, ru.
+- Backends: PyTorch (`haru`), MLX (`haru_mlx`, Apple silicon), vLLM-Omni plugin (`haru_vllm`),
+  llama.cpp (`haru_llama`, 122B only). Third-party: vLLM-Omni, SGLang-Omni, mlx-audio, speech.cpp.
+- Hardware (README): Haru-4B needs an NVIDIA GPU of about 12 GB; 122B variants need far more.
+- README recommends wired audio; "Bluetooth devices add 100 ms or more".
+
+**KNOWN LIMITATIONS (stated upstream)**
+- "not a reliable source of facts and do not follow instructions the way an assistant does".
+- No tool calling, no text-completion API, no documented mid-session context injection: the system
+  prompt is fixed when the session is created. → Aura memory can only reach Haru through the
+  character card at session start (≤ 4000 chars). ENGINEERING HYPOTHESIS, to verify in M3/M4.
+- No authentication on the demo server; it is a demo. Aura must not expose it directly to the internet.
+- Voice cloning from a reference clip: only use voices you have the right to use.
+
+**Integration feasibility:** the WebSocket protocol is small and documented in source, so an Aura
+server-side adapter that proxies Opus frames is feasible (PROPOSED DESIGN, M3). **BLOCKED for
+execution:** no GPU is available in the current environment (Codespace, 4 CPU, no `nvidia-smi`).
+
+## Memorilla — VERIFIED (inspection only; not executed)
+
+| Item | Value |
+| --- | --- |
+| Repository | https://github.com/snap-stanford/memorilla |
+| Commit inspected | `1876c59ab98752f5736961c95a53848a90bd32b6` (2026-12-04) |
+| Package version | `memorilla` `__version__ = "1.0.0"` |
+| License | Apache-2.0 code; datasets keep source licenses; PersonalizationV4 is CC BY 4.0 |
+| Paper | arXiv 2610.21375 |
+| Checkpoints | `memorilla/Memorilla-Qwen3-8B` (stage1/2/3, pv4, pmv2), trained with Qwen3-8B decoder + Qwen3-Embedding-4B encoder |
+
+**VERIFIED FACTS (README.md, pyproject.toml, memorilla/vllm.py)**
+- Reads a document collection and gives a **frozen decoder** 16 query-dependent memory tokens
+  (latent embeddings scattered into `<|memory|>` positions via vLLM prompt embeddings).
+- Requirements: Linux + CUDA GPUs, Python 3.11 (`requires-python >=3.11`), hard pins
+  `torch==2.7.0`, `vllm==0.9.1`, `transformers==4.53.3`. README example needs one 80 GB GPU and
+  downloads ~25 GB of models.
+- API: `MemoryVLLM.from_pretrained(path, config, memory_cache=…, compile_memory=…)`,
+  `write(documents) -> Collection` (encodes whole collection), `answer(question, documents|Collection, system_prompt, max_new_tokens)`.
+  `Collection` holds `doc_embeds`, `doc_padding_mask` or a `MemoryCache`.
+- No incremental update or delete API in `MemoryVLLM`: a changed collection is re-`write()`n.
+- Upstream security note: pinned vLLM/transformers/PyTorch have advisories for untrusted checkpoints.
+
+**Consequences for Aura**
+- Memory tokens only work with the decoder they were trained with (Qwen3-8B served by Memorilla's
+  own vLLM). They **cannot** be injected into arbitrary providers (OpenAI-compatible APIs, Haru).
+- Native Memorilla is therefore an optional server-side backend that answers recall queries as text
+  (a "text recall bridge"), whose output Aura would inject as ordinary context. PROPOSED DESIGN (M7).
+- Deletion = remove the document and rebuild the collection/cache. Must be verified in M7.
+- **BLOCKED for execution:** no GPU; Python 3.14 here vs upstream's 3.11 pin → separate environment needed.
+
+## App-stack dependencies (verified against registries on 2026-12-09)
+Pinned exactly in `package.json`/`package-lock.json` and `pyproject.toml`/`uv.lock`.
+- TypeScript is **6.0.3**, not 7.0.2: `typescript-eslint@8.75.0` declares peer `typescript >=4.8.4 <6.1.0` (npm ERESOLVE observed).
+- Capacitor 9.1.1 (from installed source): Android origin `https://localhost` (`androidScheme` default `https`),
+  iOS `capacitor://localhost`; `android.path` supported; local plugins registered with
+  `registerPlugin()` before `super.onCreate()` (`BridgeActivity.java`).
+- Generated Android project: AGP 9.4.1, Gradle 9.8.2, compileSdk/targetSdk 37, minSdk 26, Java 21.
+  AGP 9.4.1 compiles Kotlin without the separate Kotlin plugin (built-in Kotlin; verified by building).
+- Starlette's TestClient warns that `httpx` is deprecated in favour of `httpx2` → we use `httpx2==2.18.1`.

@@ -1,0 +1,9 @@
+node_modules
+dist
+dev-dist
+test-results
+apps/mobile/android
+.venv
+*.md
+package-lock.json
+uv.lock

@@ -1,0 +1,17 @@
+services:
+  aura:
+    build:
+      context: .
+      args:
+        AURA_COMMIT: ${AURA_COMMIT:-unknown}
+    image: aura-server:0.0.1
+    ports:
+      # Bound to localhost by default. To reach it from a phone on your LAN, set AURA_BIND=0.0.0.0
+      # (see docs/DEVICE-TESTING.md and the M0 HTTP limitation in docs/SECURITY.md).
+      - '${AURA_BIND:-127.0.0.1}:8000:8000'
+    environment:
+      AURA_ALLOWED_ORIGINS: ${AURA_ALLOWED_ORIGINS:-}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ['no-new-privileges:true']

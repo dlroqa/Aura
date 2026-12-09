@@ -1,0 +1,51 @@
+# Aura — instructions for coding agents
+
+Aura is a lightweight, voice-first personal conversational companion (React/Vite PWA + Capacitor
+Android shell + FastAPI backend). This file is the entry point for any agent or new session.
+**The repository is the source of truth; do not rely on conversation memory.**
+
+## Read first, in this order
+1. `docs/PROJECT-STATE.md` — current milestone, status, blockers, next action.
+2. `docs/HANDOFF.md` — latest engineering context and evidence.
+3. `docs/ENGINEERING-RULES.md` — the binding rules summarised below.
+4. `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/REFERENCE-VERIFICATION.md` as needed.
+
+## Non-negotiable rules (full text: docs/ENGINEERING-RULES.md)
+- **Project isolation.** Only this repo, the owner's explicit instructions, verified upstream
+  source and official docs are authoritative. Import nothing from unrelated projects.
+- **Evidence-driven.** Never guess APIs, versions, schemas, model capabilities, audio formats,
+  OS behaviour, hardware needs, performance or test results. Verify (source, docs, experiment),
+  then record. Label claims: VERIFIED FACT / PROPOSED DESIGN / ENGINEERING HYPOTHESIS /
+  MEASURED RESULT / UNVERIFIED / BLOCKED / KNOWN LIMITATION.
+- **GitHub Actions is the authoritative validation environment.** Local runs are preflight only.
+  A workflow file is not evidence; a run link with inspected logs is.
+- **Testing integrity.** Never weaken assertions, disable failing tests, fabricate fixtures,
+  regenerate visual baselines to hide regressions, or count skipped tests as passed. State what
+  is mocked, synthetic, emulated or real.
+- **Acceptance gates.** PLANNED → IMPLEMENTING → AUTOMATED VALIDATION → ARTIFACT VERIFIED →
+  DEVICE ACCEPTANCE PENDING → DEVICE ACCEPTED → RELEASED. Only the project owner can confirm
+  device acceptance. Do not start the next milestone without owner acceptance/authorisation.
+- **Architecture.** Modular monolith. Provider-specific logic stays in adapters; memory is
+  independent of inference; frontend never depends on provider internals. No multi-agent
+  orchestration, no unnecessary services. Deviations need an ADR in `docs/adr/`.
+- **Privacy.** No credentials in source, logs, screenshots or artifacts. Never stream standby
+  microphone audio off-device. Raw audio storage is off by default.
+- **Honesty about platforms.** Do not claim background/locked-screen mic or wake-word ability
+  that the OS does not grant. A cascaded STT→LLM→TTS pipeline is not "full-duplex".
+- **Git.** Work on `milestone/mNN-*` branches; never force-push, rewrite history, delete
+  branches, merge to `main`, tag or publish releases without owner authorisation.
+
+## Everyday commands
+```bash
+npm ci && uv sync --frozen               # install (Node 24, Python 3.14, uv 0.13.13)
+npm run format:check && npm run lint && npm run typecheck && npm test && npm run build
+uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest -W error
+npx playwright install --with-deps && npm run e2e    # needs `npm run build` first
+npm run cap:sync && (cd apps/mobile/android && ./gradlew assembleDebug testDebugUnitTest lintDebug)  # JDK 21 + Android SDK 37
+docker compose up --build                # backend + web on http://127.0.0.1:8000
+```
+
+## When you finish a work cycle
+Update `docs/PROJECT-STATE.md`, `docs/HANDOFF.md`, `docs/REQUIREMENTS-TRACEABILITY.md` and
+`CHANGELOG.md` with **actual** results (commands, exit codes, commit SHA, CI run links), then give
+the engineering report described in `docs/ENGINEERING-RULES.md` §Reporting.
