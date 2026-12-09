@@ -76,9 +76,13 @@ and session reports are still needed; acceptance cannot be recorded while a row 
 - Haru / Memorilla execution needs a GPU host (KI-007). Not needed for M0/M0.1.
 
 ## Immediate next action
-KI-022: owner runs D-1…D-5 (`DEVICE-TESTING-IOS.md`) and reports iOS version — these separate
-"voice trigger blocked while Aura's voice-processing session is active" (hypothesis, forum-reported,
-not Apple-documented) from an intent problem. No code fix until a root cause is evidenced.
+KI-022 (unresolved): owner runs D-1…D-5 (`DEVICE-TESTING-IOS.md`) with session reports and reports
+the iOS version. These separate "voice trigger blocked while Aura's voice-processing session is
+active" (hypothesis, forum-reported, not Apple-documented) from an intent defect. No code or
+audio-configuration change until a root cause is evidenced. Agent then completes
+`docs/validation/m0.1-ki022-termination.md` and the **owner decides** blocker vs documented
+limitation (agent proposal: deferral only under the §5 conditions). ADR-0009 (Aura-owned session
+lifecycle, on-device voice termination) is PROPOSED for future milestones, not scheduled.
 Owner: (1) confirm iPhone model and iOS version (≥ 26.0); (2) install `705d875` (Xcode, or TestFlight
 after setup + authorising an upload run) and run U, S and L rows; (3) choose the HTTPS deployment
 (ADR-0007); (4) optionally enable GitHub secret scanning/push protection; (5) decide KI-020.

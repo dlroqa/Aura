@@ -3,7 +3,20 @@
 _Last updated: 2026-12-09, M0.1 owner-authorisation session (security, lock-screen experiment,
 TestFlight review, ADR-0007 server auth)._ Stayed inside M0/M0.1. Nothing merged, tagged or uploaded.
 
-## Latest: KI-022 diagnostic report (2026-12-09)
+## Latest: KI-022 investigation + ADR-0009 proposal (2026-12-09, docs only)
+Owner authorised committing the diagnostic docs (`07ddcf1`; owner-reported vs instrumented evidence
+now an explicit column) and recording a direction for future milestones. Added
+`docs/validation/m0.1-ki022-termination.md` (established behaviour, D-test interpretation table,
+supported termination paths, blocker-vs-limitation **proposal — owner decides**) and ADR-0009
+(PROPOSED: Siri = activation; Aura owns the in-session lifecycle; on-device termination that needs
+neither Siri nor the remote provider; existing stop paths kept; no speculative change to
+category/`.voiceChat`/AEC). Candidates read from Apple docs (REFERENCE-VERIFICATION): SpeechAnalyzer
+transcribers (iOS 26, no voice audio to Apple servers, downloadable assets) vs SFSpeechRecognizer
+(network service, one-minute limit); conversational intent can't satisfy the offline rule alone.
+None selected or implemented. KI-022 stays unresolved; waiting for the owner's D-1…D-5 reports.
+Docs-only; no CI run is needed for code (markdown checked with Prettier locally).
+
+## KI-022 diagnostic report (2026-12-09)
 Owner (Xcode install, `705d875`): Live Activity dismissal, End button, time limit, app button PASS;
 Siri termination locked + unlocked left PENDING by the owner — **Siri does not respond at all while an
 Aura session is active**; Aura keeps listening. The attached JSON is the app-button session (no

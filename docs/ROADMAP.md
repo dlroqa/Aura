@@ -17,6 +17,10 @@ acceptance — on an iPhone first, Android where the milestone touches it.
 | M7 Native Memorilla (optional) | v0.7.0 | `milestone/m07-memorilla` | Memorilla backend + text recall bridge | PLANNED (needs 80 GB GPU) |
 | M8 Daily-use RC | v0.8.0 | `milestone/m08-release` | Hardening, privacy, battery, release docs, App Store readiness | PLANNED |
 
+Proposed direction (ADR-0009, PROPOSED, not scheduled): Siri activates Aura; once a session is
+active, Aura owns its lifecycle including on-device voice termination that works without Siri and
+without the remote provider. Earliest useful milestone M2; needs owner approval and an evidence spike.
+
 Rules: no continuous standby microphone on iOS; no background-execution workarounds; a cascaded
 STT→LLM→TTS pipeline is not "full-duplex"; a single-request Siri intent is not a continuous conversation.
 Milestone acceptance criteria: `docs/milestones/`.

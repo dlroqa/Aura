@@ -14,6 +14,11 @@
 - KI-022 diagnostic report recorded: Siri termination does not work while a session is active (Siri
   unresponsive); Live Activity dismissal / End button, time limit and app button PASS. Follow-up
   tests D-1…D-5 added to `DEVICE-TESTING-IOS.md`. No code change.
+- KI-022 investigation note (`docs/validation/m0.1-ki022-termination.md`): established behaviour by
+  evidence type, D-test interpretation, supported termination paths, proposal (defer as a documented
+  limitation under conditions, or keep as blocker — owner decides).
+- ADR-0009 (PROPOSED): Siri as activation; Aura-owned in-session lifecycle and on-device voice
+  termination for future milestones; candidates documented from Apple docs, none selected.
 ### Changed (2026-12-09)
 - iOS build number is `<run_number>.<run_attempt>` (re-runs no longer reuse a build number).
 - `pip-audit` no longer passes the redundant `no-deps` flag.

@@ -174,3 +174,24 @@ Searched developer.apple.com / support.apple.com: no Apple documentation found s
 processing) session. Apple Developer Forums threads (AVAudioSession, Core Audio, CarPlay tags) report
 "Hey Siri" stops responding once an app's audio session/voice-processing I/O is active — anecdotal,
 no Apple answer. Used only to rank KI-022 hypothesis (b); not a verified fact.
+
+## On-device speech recognition (2026-12-09) — for ADR-0009 candidates
+Read from `developer.apple.com/tutorials/data/documentation/<path>.json` (HTTP 200 each):
+`speech/speechanalyzer`, `speech/speechtranscriber`, `speech/speechtranscriber/isavailable`,
+`speech/dictationtranscriber`, `speech/assetinventory`, `speech/sfspeechrecognizer`,
+`speech/sfspeechrecognizer/supportsondevicerecognition`,
+`speech/sfspeechrecognitionrequest/requiresondevicerecognition`,
+`speech/sfspeechrecognitionrequest/contextualstrings`, `speech/sfspeechaudiobufferrecognitionrequest`,
+`speech/sfspeechrecognizer/requestauthorization(_:)`, `speech/asking-permission-to-use-speech-recognition`.
+- VERIFIED: `SpeechAnalyzer`, `SpeechTranscriber`, `DictationTranscriber`, `AssetInventory` — iOS 26.0+.
+- VERIFIED (permission article): "`SpeechAnalyzer` transcriber modules don't send audio data of the
+  user's voice to Apple's servers"; the server-permission process "only applies to … `SFSpeechRecognizer`".
+- VERIFIED (`AssetInventory`): models are system-managed assets "downloaded from Apple's servers",
+  shared between apps, possibly preinstalled; locale reservations are limited.
+- VERIFIED (`SpeechTranscriber`): check `isAvailable`/`supportedLocales`; otherwise consider
+  `DictationTranscriber` (same models as dictation / on-device `SFSpeechRecognizer`).
+- VERIFIED (`SFSpeechRecognizer`): network-based service with per-device/per-app limits; "Plan for a
+  one-minute limit on audio duration"; `requiresOnDeviceRecognition` honoured only when
+  `supportsOnDeviceRecognition` is true; `NSSpeechRecognitionUsageDescription` required.
+- NOT FOUND: Apple statement on SpeechAnalyzer with a voice-processing (`.voiceChat`) input tap,
+  locked/background operation, or resource cost → UNVERIFIED (ADR-0009 evidence list).
