@@ -19,7 +19,11 @@ Local preflight (Codespace, 2026-12-09) — not authoritative:
 - Android (JDK 21, SDK 37): assembleDebug, testDebugUnitTest (3 tests), lintDebug (0 errors, 20 warnings) → OK.
 - Docker build + compose smoke test → OK.
 
-GitHub Actions: pending first run.
+GitHub Actions run 1 — [48226845590](https://github.com/dlroqa/Aura/actions/runs/48226845590) on `fa38601cb873`:
+web ✓, backend ✓, android ✓ (APK artifact, sha256 verified locally after download), docker ✓,
+e2e ✗ **by design**: 93 passed, 2 skipped, then the bootstrap gate failed because no visual baselines existed.
+The 24 candidates (Chromium on ubuntu-24.04) were reviewed image by image and committed as approved baselines.
+GitHub Actions run 2 (baseline commit): see HANDOFF.md.
 
 ## Device acceptance
 PENDING — owner to run `docs/DEVICE-TESTING.md` on a physical Android phone.
