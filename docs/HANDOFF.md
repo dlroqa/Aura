@@ -22,5 +22,21 @@ ADR-0001…0004. TypeScript 6.0.3 (typescript-eslint peer limit). httpx2 for Tes
 4. Kotlin: `EdgeToEdge.enable` is `enableEdgeToEdge()` in Kotlin.
 5. Lint SARIF reporter crash → SARIF output disabled (KI-004).
 
+6. CI run 1: the run summary listed no screenshot/report artifacts — they had uploaded, the summary was read
+   before the job finished (verified in the job log). The baseline-candidate artifact was also uploaded on normal
+   runs → now only on bootstrap runs.
+
+## CI evidence
+- Run 1 [48226845590](https://github.com/dlroqa/Aura/actions/runs/48226845590) (`fa38601`): 4/5 jobs ✓; e2e failed at the baseline bootstrap gate as designed.
+- Baselines: 24 candidates downloaded, reviewed on a contact sheet (all screens, both themes, 3 viewports; masked
+  latency and commit shown in magenta), committed in `330b2dc`.
+- Run 2 [48227310307](https://github.com/dlroqa/Aura/actions/runs/48227310307) (`330b2dc`): 5/5 jobs ✓, Playwright 93 passed / 2 skipped.
+- APK sha256 `45783b24…8708` verified locally after download.
+
 ## Remaining validation
-CI first run; visual baseline review/commit; physical device checklist.
+Physical device checklist (owner). Emulator tests, secret scanning and benchmarks are planned for later milestones.
+
+## Next steps
+1. Owner runs DEVICE-TESTING.md and reports results → record in DEVICE-TESTING.md results log.
+2. With owner approval: open a PR `milestone/m00-foundation` → `main`, merge, tag `v0.0.1`.
+3. M1 starts only after acceptance or explicit authorisation; first M1 task is ADR for transport + closing ADR-0003.

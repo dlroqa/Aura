@@ -86,12 +86,14 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium firefox webkit
       - name: Playwright (all projects)
+        id: playwright
         run: |
           if [ -d tests/visual/__screenshots__ ]; then
             npm run e2e
           else
             # Bootstrap only: no approved baselines exist yet. Generate candidates for review,
             # then fail so that nothing is silently accepted. See docs/TEST-STRATEGY.md.
+            echo "bootstrap=true" >> "$GITHUB_OUTPUT"
             npm run e2e -- --update-snapshots=missing
             echo "::error::No approved visual baselines in tests/visual/__screenshots__. Review the 'visual-baseline-candidates' artifact and commit it."
             exit 1
@@ -111,7 +113,7 @@ jobs:
             test-results/playwright-junit.xml
             test-results/playwright/
           if-no-files-found: warn
-      - if: always()
+      - if: always() && steps.playwright.outputs.bootstrap == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: visual-baseline-candidates-${{ github.sha }}

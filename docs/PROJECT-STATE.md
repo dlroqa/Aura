@@ -3,33 +3,34 @@
 | Field | Value |
 | --- | --- |
 | Current milestone | M0 — Installable foundation |
-| Version | 0.0.1 |
-| Branch | `milestone/m00-foundation` |
-| Acceptance state | AUTOMATED VALIDATION (CI first run pending) |
+| Version | 0.0.1 (release candidate) |
+| Branch | `milestone/m00-foundation` (not merged; no PR opened yet) |
+| Acceptance state | **DEVICE ACCEPTANCE PENDING** |
 | Last accepted release | none |
 
 ## Implementation status
-See `docs/milestones/M0.md`. Conversation, voice, memory, wake word: **not implemented**.
+See `docs/milestones/M0.md`. Conversation, voice, memory and wake word are **not implemented**.
 
-## Verified build & test status
-Local preflight (Codespace, 2026-12-09) — not authoritative:
-- Backend: ruff, ruff format, mypy --strict, pytest -W error → 9 passed.
-- Web: prettier, eslint, tsc, vitest → 10 passed; vite build OK.
-- Playwright (real server + production build): 68 passed, 2 skipped (SW test on WebKit/Firefox), fake-mic 1 passed.
-- Android (JDK 21, SDK 37): assembleDebug, testDebugUnitTest (3 tests), lintDebug (0 errors, 20 warnings) → OK.
-- Docker build + compose smoke test → OK.
+## Verified build & test status (GitHub Actions — authoritative)
+| Run | Commit | Result |
+| --- | --- | --- |
+| [48226845590](https://github.com/dlroqa/Aura/actions/runs/48226845590) | `fa38601` | web ✓ backend ✓ android ✓ docker ✓; e2e ✗ **intended** bootstrap gate (93 passed, 2 skipped; no baselines yet) |
+| [48227310307](https://github.com/dlroqa/Aura/actions/runs/48227310307) | `330b2dc` | **all 5 jobs ✓**: Playwright 93 passed / 2 skipped (service-worker test, WebKit + Firefox), incl. 24 visual comparisons against approved baselines |
+| (next) | CI artifact-condition tweak + docs | see HANDOFF.md |
 
-GitHub Actions run 1 — [48226845590](https://github.com/dlroqa/Aura/actions/runs/48226845590) on `fa38601cb873`:
-web ✓, backend ✓, android ✓ (APK artifact, sha256 verified locally after download), docker ✓,
-e2e ✗ **by design**: 93 passed, 2 skipped, then the bootstrap gate failed because no visual baselines existed.
-The 24 candidates (Chromium on ubuntu-24.04) were reviewed image by image and committed as approved baselines.
-GitHub Actions run 2 (baseline commit): see HANDOFF.md.
+Release candidate APK (run 48227310307): `aura-0.0.1-debug-330b2dc6419e.apk`,
+sha256 `45783b2447fe460e685a2aef5cf89a5092a7a4d093c0fd444687d136a8148708` (verified after download);
+`aapt2` badging: package `io.github.dlroqa.aura`, versionCode 1, versionName 0.0.1, minSdk 26, targetSdk 37,
+permissions INTERNET + RECORD_AUDIO.
+
+Not run anywhere: Android emulator/instrumentation, real microphone, PWA install on a device,
+performance benchmarks, secret scanning.
 
 ## Device acceptance
-PENDING — owner to run `docs/DEVICE-TESTING.md` on a physical Android phone.
+PENDING — owner runs `docs/DEVICE-TESTING.md` on a physical Android phone and reports results.
 
 ## Blockers
-- Haru / Memorilla execution: no GPU (KI-007). Not needed for M0.
+- Haru / Memorilla execution needs a GPU host (KI-007). Not needed for M0.
 
 ## Immediate next action
-Push branch, run CI, inspect results and artifacts, commit approved visual baselines.
+Owner: device checklist for M0. Agent: wait for acceptance or explicit authorisation before M1.
