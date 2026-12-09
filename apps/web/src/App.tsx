@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { useEffect, useState } from 'react';
 import { checkHealth, loadBackendUrl, type HealthResult } from './lib/backend';
 import { hashFor, screenFromHash, SCREENS, type Screen } from './lib/routes';
@@ -71,7 +72,7 @@ export function App() {
 
   useEffect(() => {
     let live = true;
-    void checkHealth(backendUrl).then((result) => {
+    void checkHealth(backendUrl, fetch, 5000, Capacitor.isNativePlatform()).then((result) => {
       if (live) setHealth({ key: healthKey, result });
     });
     return () => {

@@ -76,7 +76,6 @@ export function NativeConversation({ state, status }: { state: SessionState; sta
         type="button"
         className="mic-button"
         data-active={active}
-        aria-pressed={active}
         aria-label={active ? 'End session' : 'Start talking'}
         disabled={busy || state.phase === 'starting' || state.phase === 'stopping'}
         onClick={() => void toggle()}

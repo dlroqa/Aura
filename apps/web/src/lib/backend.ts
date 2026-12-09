@@ -53,11 +53,19 @@ export function isHealth(value: unknown): value is Health {
   );
 }
 
+export const NO_SERVER_ERROR = 'No server address set (Settings → Server)';
+
+/**
+ * In the native shells the web app's own origin (`capacitor://localhost`, `https://localhost`) is
+ * the bundled UI, not an Aura server, so an empty address means "not configured" there.
+ */
 export async function checkHealth(
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
   timeoutMs = 5000,
+  nativeShell = false,
 ): Promise<HealthResult> {
+  if (nativeShell && baseUrl === '') return { ok: false, error: NO_SERVER_ERROR };
   const started = performance.now();
   try {
     const res = await fetchImpl(`${baseUrl}/api/health`, {

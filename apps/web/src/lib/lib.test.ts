@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkHealth, isHealth, normalizeBackendUrl } from './backend';
+import { checkHealth, isHealth, NO_SERVER_ERROR, normalizeBackendUrl } from './backend';
 import { dbfs, levels } from './micProbe';
 import { hashFor, screenFromHash } from './routes';
 import { loadThemePreference, resolveTheme } from './theme';
@@ -50,6 +50,12 @@ describe('normalizeBackendUrl', () => {
 });
 
 describe('checkHealth', () => {
+  it('reports a missing server address in the native shell without fetching', async () => {
+    const spy = vi.fn();
+    expect(await checkHealth('', spy, 5000, true)).toEqual({ ok: false, error: NO_SERVER_ERROR });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
   it('validates the response shape', async () => {
     const ok = vi.fn().mockResolvedValue(new Response(JSON.stringify(goodHealth)));
     const r = await checkHealth('http://h', ok);
