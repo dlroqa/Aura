@@ -93,4 +93,53 @@ Notes on the 2026-12-09 report (agent, no interpretation added to the owner's st
   to Aura", swiping the Live Activity away, End button, time limit) and the session report
   `endReason`/`events` are needed to reproduce and find the root cause (KI-022).
 
+### 2026-12-09 — KI-022 diagnostic report (owner)
+Device iPhone 15 Pro Max, commit `705d875`, installed via **Xcode**; iOS version and build number not
+provided. Owner statuses and observations verbatim:
+
+| # | Path (row) | Owner status | Owner observation | Evidence type |
+| --- | --- | --- | --- | --- |
+| 1 | Siri termination, unlocked (S-10 Siri part / L-6c) | PENDING | "Siri not responding while Aura is still active listening" | Owner-reported only (no session report) |
+| 2 | Siri termination, locked (L-6c) | PENDING | "Not responding but Aura active listening" | Owner-reported only (no session report) |
+| 3 | Live Activity dismissal (L-6a) | PASS | — | Owner-reported only (no session report) |
+| 4 | Live Activity End button (L-6b) | PASS | — (lock state and whether unlock was asked: not stated) | Owner-reported only (no session report) |
+| 5 | Automatic timeout (S-10 / L-6d) | PASS | — (no report attached) | Owner-reported only (no session report) |
+| 6 | Manual termination (S-10 button) | PASS | "It works" | Owner-reported **and** instrumented (session report below) |
+
+Also stated: "Locked-screen activation: without unlock" (bearing on L-3 / KI-012; no session report
+attached for it, so the L3 capability is recorded as an owner statement, not yet as a report-backed result).
+
+One session report was attached. It belongs to **row 6 only** (not to a Siri attempt):
+`source: app-button`, `endReason: user`, `durationMs` 75236, `startContext.applicationState: active`,
+`format`: 48 kHz × 1 ch, `.playAndRecord`/`.voiceChat`, `voiceProcessing: true`, in
+`MicrophoneBuiltIn`, out `Speaker`; `capture.frames` 3580800, `lockedFrames` 0, `backgroundFrames` 0,
+peak −11.7 dBFS; events: 2 × `routeChange` (reason 3 and 8) and `engineRestarted` at ~0.3–0.45 s,
+**no `interrupted` event**. This report supports row 6 as PASS (MEASURED RESULT on hardware).
+
+Evidence types: *owner-reported* = the owner's observation on the physical iPhone (authoritative
+for acceptance, but without lifecycle data); *instrumented* = an Aura session report (no audio)
+from the same device, which records `source`, `endReason`, capture counters and audio events.
+Rows 1–5 should get session reports when they are repeated, so the end path is confirmed by
+`endReason` as well.
+
+Agent reading (no owner status changed): rows 1–2 do not meet the expected result
+(`endReason: stop-intent`); the owner left them PENDING. The observation is that **Siri itself did
+not respond** — the stop phrase was never processed — while Aura kept capturing. See KI-022.
+
+### KI-022 follow-up tests (D-1…D-5)
+Each on a fresh session started with the mic button, phone **unlocked**, Aura in the foreground
+unless stated. After each, end the session with the button if still running and paste the report —
+its `events` show whether iOS sent Aura any interruption during the attempt.
+
+| ID | Test | Separates |
+| --- | --- | --- |
+| D-1 | Say "Hey Siri" only (no command). Does the Siri orb appear? | Voice trigger blocked vs. Siri ignoring the phrase |
+| D-2 | **Press and hold the side button**, then say "Stop talking to Aura". Siri UI appears? `endReason`? | Siri reachable by button while Aura listens; whether the intent then runs (`stop-intent`) |
+| D-3 | Same as D-2, but go Home first (Aura backgrounded) | Foreground vs. background effect |
+| D-4 | Shortcuts app → run **Stop Aura** (no Siri) | Whether `StopConversationIntent` itself works (`endReason: stop-intent`) |
+| D-5 | Assign **Stop Aura** to the Action button; press it unlocked, then locked | Hands-free-ish physical stop path (S-11), independent of Siri |
+
+Also report: iOS version; Settings → Siri → "Talk to Siri" / "Listen for" value; whether Siri
+works normally when no Aura session is active.
+
 Android remains secondary: its M0 checklist is [DEVICE-TESTING.md](DEVICE-TESTING.md).

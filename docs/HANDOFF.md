@@ -3,7 +3,17 @@
 _Last updated: 2026-12-09, M0.1 owner-authorisation session (security, lock-screen experiment,
 TestFlight review, ADR-0007 server auth)._ Stayed inside M0/M0.1. Nothing merged, tagged or uploaded.
 
-## Latest: first physical-device results (2026-12-09)
+## Latest: KI-022 diagnostic report (2026-12-09)
+Owner (Xcode install, `705d875`): Live Activity dismissal, End button, time limit, app button PASS;
+Siri termination locked + unlocked left PENDING by the owner — **Siri does not respond at all while an
+Aura session is active**; Aura keeps listening. The attached JSON is the app-button session (no
+interruption events). Leading hypothesis (b): voice trigger suppressed during Aura's `.voiceChat`
+voice-processing session (forum reports only, no Apple doc → UNVERIFIED). Owner asked to run
+D-1…D-5 (`DEVICE-TESTING-IOS.md`); no code changed. Candidate directions once evidenced (PROPOSED,
+not started): Action button / Shortcuts "Stop Aura" as the documented physical path; a mode/voice-
+processing change only if D-tests show it restores Siri.
+
+## First physical-device results (2026-12-09)
 Owner, iPhone 15 Pro Max, `705d875`: 9 categories PASS, **hands-free termination FAIL** (verbatim in
 DEVICE-TESTING-IOS.md). Awaiting: iOS version, build number, which rows each category covered, the
 failing termination path(s) and session report JSON. KI-022 lists untested hypotheses. No fix made

@@ -10,6 +10,10 @@
 - Backend device-token authentication (ADR-0007 part): `/api/*` protected except health, hashed tokens,
   `python -m aura_server.tokens`, `/api/session`, access-log query redaction; client HTTPS-only
   credential guard; `aura-data` volume.
+### Device results (2026-12-09, docs only)
+- KI-022 diagnostic report recorded: Siri termination does not work while a session is active (Siri
+  unresponsive); Live Activity dismissal / End button, time limit and app button PASS. Follow-up
+  tests D-1…D-5 added to `DEVICE-TESTING-IOS.md`. No code change.
 ### Changed (2026-12-09)
 - iOS build number is `<run_number>.<run_attempt>` (re-runs no longer reuse a build number).
 - `pip-audit` no longer passes the redundant `no-deps` flag.

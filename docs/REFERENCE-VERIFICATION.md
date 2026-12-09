@@ -167,3 +167,10 @@ AppTests; new app-extension target `AuraLiveActivity` (iOS 26.0, Swift 5, bundle
 `io.github.dlroqa.aura.LiveActivity`, `SKIP_INSTALL`, `APPLICATION_EXTENSION_API_ONLY`) compiling
 `AuraLiveActivity/AuraLiveActivity.swift` + the shared attributes file; App depends on it and embeds it
 ("Embed Foundation Extensions", PlugIns). App `SWIFT_ACTIVE_COMPILATION_CONDITIONS` += `AURA_APP`.
+
+## Siri voice trigger during app audio capture (2026-12-09) — UNVERIFIED
+Searched developer.apple.com / support.apple.com: no Apple documentation found stating whether
+"Hey Siri" is available while a third-party app runs a `.playAndRecord`/`.voiceChat` (voice
+processing) session. Apple Developer Forums threads (AVAudioSession, Core Audio, CarPlay tags) report
+"Hey Siri" stops responding once an app's audio session/voice-processing I/O is active — anecdotal,
+no Apple answer. Used only to rank KI-022 hypothesis (b); not a verified fact.
