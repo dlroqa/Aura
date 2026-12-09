@@ -41,10 +41,14 @@ export interface SessionReport {
   };
   events: { t: number; name: string; detail?: string }[];
   error?: string;
+  processId?: number;
+  controllerInstanceId?: string;
 }
 
 export interface SessionState {
   phase: SessionPhase;
+  processId?: number;
+  controllerInstanceId?: string;
   permission: 'granted' | 'denied' | 'prompt' | 'unknown';
   sessionId?: string;
   source?: ActivationSource;
@@ -53,6 +57,69 @@ export interface SessionState {
   liveRmsDbfs?: number;
   lastError?: string;
   lastReport?: SessionReport;
+}
+
+/** One StopConversationIntent invocation (KI-022 diagnostics; Swift `StopIntentRecord`). */
+export interface StopIntentRecord {
+  invocationId: string;
+  intent: string;
+  invokedAt: string;
+  completedAt?: string;
+  processId: number;
+  bundleId: string;
+  secondsSinceProcessStart: number;
+  executionMode: string;
+  canContinueInForeground?: boolean;
+  applicationState: string;
+  protectedDataAvailable: boolean;
+  deviceLock: string;
+  controllerInstanceId: string;
+  controllerPhase: string;
+  sessionFound: boolean;
+  activeSessionId?: string;
+  activeSessionSource?: string;
+  liveActivityCoupled: boolean;
+  liveActivitiesBefore: number;
+  terminationRequested: boolean;
+  microphoneStopped?: boolean;
+  endedSessionId?: string;
+  endReason?: string;
+  liveActivitiesAfter?: number;
+  liveActivityTermination: string;
+  outcome:
+    'pending' | 'stopped' | 'no-active-session' | 'stop-not-confirmed' | 'live-activity-remaining';
+  resultMessage?: string;
+}
+
+export interface SessionLedgerEntry {
+  sessionId: string;
+  source: string;
+  processId: number;
+  controllerInstanceId: string;
+  startedAt: string;
+  applicationState: string;
+  protectedDataAvailable: boolean;
+  endedAt?: string;
+  endReason?: string;
+}
+
+/** Complete KI-022 diagnostic report (Swift `SessionJSON.diagnostics`). */
+export interface DiagnosticsReport {
+  kind: 'aura-ki022-diagnostics';
+  schema: number;
+  generatedAt: string;
+  app: { version: string; build: string; bundleId: string; iosVersion: string };
+  currentProcess: {
+    processId: number;
+    controllerInstanceId: string;
+    secondsSinceProcessStart: number;
+    applicationState: string;
+    protectedDataAvailable: boolean;
+  };
+  session: SessionState;
+  stopIntents: StopIntentRecord[];
+  sessions: SessionLedgerEntry[];
+  storageError?: string;
 }
 
 interface AuraSessionPlugin {
@@ -64,10 +131,14 @@ interface AuraSessionPlugin {
   }>;
   stop(): Promise<SessionState>;
   probe(options: { durationMs: number }): Promise<ProbeReport>;
+  getDiagnostics(): Promise<DiagnosticsReport>;
+  copyDiagnostics(): Promise<{ copied: boolean; characters: number }>;
+  clearDiagnostics(): Promise<DiagnosticsReport>;
   addListener(
     event: 'sessionState',
     listener: (state: SessionState) => void,
   ): Promise<PluginListenerHandle>;
+  addListener(event: 'diagnosticsChanged', listener: () => void): Promise<PluginListenerHandle>;
 }
 
 export const NativeSession = registerPlugin<AuraSessionPlugin>('AuraSession');
@@ -114,4 +185,33 @@ export function detailLabel(state: SessionState): string | null {
 export function meterValue(dbfs: number | undefined): number {
   if (dbfs === undefined || dbfs <= -60) return 0;
   return Math.round(Math.min(100, ((dbfs + 60) / 60) * 100));
+}
+
+const OUTCOME_LABELS: Record<StopIntentRecord['outcome'], string> = {
+  pending: 'did not finish',
+  stopped: 'session stopped',
+  'no-active-session': 'no active session found',
+  'stop-not-confirmed': 'stop not confirmed',
+  'live-activity-remaining': 'microphone stopped, Live Activity remains',
+};
+
+/**
+ * One-line summary of the latest stop-intent invocation (KI-022), or null if none was recorded.
+ * States whether the intent ran in the process/controller that is showing this screen.
+ */
+export function stopIntentSummary(report: DiagnosticsReport): string | null {
+  const last = report.stopIntents.at(-1);
+  if (!last) return null;
+  const time = new Date(last.invokedAt).toLocaleTimeString();
+  const sameProcess = last.processId === report.currentProcess.processId;
+  const sameController = last.controllerInstanceId === report.currentProcess.controllerInstanceId;
+  const where = sameProcess
+    ? sameController
+      ? 'this process and controller'
+      : 'this process, another controller'
+    : `another process (${String(last.processId)})`;
+  return (
+    `Last stop request ${time}: ${OUTCOME_LABELS[last.outcome]} · ` +
+    `${last.executionMode}, ${last.applicationState}, ${last.deviceLock} · ran in ${where}`
+  );
 }

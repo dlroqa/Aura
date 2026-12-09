@@ -345,3 +345,11 @@ button:disabled {
   max-width: 560px;
   padding: 8px 12px;
 }
+.diagnostics {
+  width: 100%;
+  max-width: 560px;
+}
+.diagnostics .report {
+  -webkit-user-select: text;
+  user-select: text;
+}

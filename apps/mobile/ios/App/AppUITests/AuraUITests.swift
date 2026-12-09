@@ -80,4 +80,37 @@ final class AuraUITests: XCTestCase {
             XCTContext.runActivity(named: "Simulator session failed to start: \(failed.label)") { _ in }
         }
     }
+
+    /// KI-022: the stop-intent diagnostics are reachable in the app without any session, and the
+    /// complete report can be copied with one tap (native UIPasteboard). Simulator only: no Siri,
+    /// Shortcuts or Action button is involved, so no stop-intent record is expected here.
+    func testStopDiagnosticsAreVisibleWithoutSessionAndCopyable() {
+        let app = XCUIApplication()
+        app.launch()
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.staticTexts["Standby"].waitForExistence(timeout: 30))
+
+        XCTAssertTrue(
+            web.staticTexts["Stop diagnostics (KI-022)"].waitForExistence(timeout: 15),
+            "diagnostics panel not rendered"
+        )
+        let copy = web.buttons["Copy diagnostic report"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 10), "copy button not exposed to accessibility")
+        var swipes = 0
+        while !copy.isHittable, swipes < 6 {
+            web.swipeUp()
+            swipes += 1
+        }
+        screenshot(app, "ios-stop-diagnostics")
+        copy.tap()
+
+        let copied = web.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Copied ('")).firstMatch
+        if !copied.waitForExistence(timeout: 10) {
+            add(XCTAttachment(string: web.debugDescription))
+            XCTFail("copy did not report success")
+        }
+        XCTContext.runActivity(named: "Copy status: \(copied.label)") { _ in }
+        screenshot(app, "ios-stop-diagnostics-copied")
+    }
 }
+

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// JSON-compatible dictionaries for the Capacitor bridge. Optional values are omitted, never
 /// encoded as null, so the TypeScript side sees `undefined`.
@@ -11,11 +12,15 @@ enum SessionJSON {
 
     static func date(_ date: Date) -> String { iso.string(from: date) }
 
+    static func parseDate(_ text: String) -> Date? { iso.date(from: text) }
+
     static func snapshot(_ snapshot: SessionSnapshot) -> [String: Any] {
         var json: [String: Any] = [
             "phase": snapshot.phase.rawValue,
             "permission": snapshot.permission.rawValue,
+            "processId": Int(ProcessInfo.processInfo.processIdentifier),
         ]
+        json["controllerInstanceId"] = snapshot.controllerInstanceId?.uuidString
         json["sessionId"] = snapshot.sessionId?.uuidString
         json["source"] = snapshot.source?.rawValue
         json["startedAt"] = snapshot.startedAt.map(date)
@@ -55,6 +60,8 @@ enum SessionJSON {
         ]
         json["format"] = report.format.map(format)
         json["error"] = report.error
+        json["processId"] = Int(report.processId)
+        json["controllerInstanceId"] = report.controllerInstanceId?.uuidString
         return json
     }
 
@@ -102,5 +109,58 @@ enum SessionJSON {
         case .started: if let error = report?.error { json["error"] = error }
         }
         return json
+    }
+
+    // MARK: KI-022 diagnostics
+
+    /// The complete KI-022 diagnostic report shown on the Conversation screen and copied by
+    /// "Copy diagnostic report". Metadata only (no audio, transcripts, device or user names).
+    @MainActor
+    static func diagnostics(log: AuraDiagnosticsLog, controller: AuraSessionController) -> [String: Any] {
+        let file = log.load()
+        let context = controller.lifecycleContext()
+        let info = Bundle.main.infoDictionary ?? [:]
+        var json: [String: Any] = [
+            "kind": "aura-ki022-diagnostics",
+            "schema": file.schema,
+            "generatedAt": date(Date()),
+            "app": [
+                "version": info["CFBundleShortVersionString"] as? String ?? "",
+                "build": info["CFBundleVersion"] as? String ?? "",
+                "bundleId": Bundle.main.bundleIdentifier ?? "",
+                "iosVersion": UIDevice.current.systemVersion,
+            ],
+            "currentProcess": [
+                "processId": Int(ProcessInfo.processInfo.processIdentifier),
+                "controllerInstanceId": controller.instanceId.uuidString,
+                "secondsSinceProcessStart": context.secondsSinceProcessStart,
+                "applicationState": context.applicationState,
+                "protectedDataAvailable": context.protectedDataAvailable,
+            ] as [String: Any],
+            "session": snapshot(controller.snapshot),
+            "stopIntents": encoded(file.stopIntents) ?? [],
+            "sessions": encoded(file.sessions) ?? [],
+        ]
+        json["storageError"] = log.lastError
+        return json
+    }
+
+    /// Codable diagnostics → JSON-compatible objects (same date format as the rest of the bridge).
+    static func encoded<T: Encodable>(_ value: T) -> Any? {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(SessionJSON.date(date))
+        }
+        guard let data = try? encoder.encode(value) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data)
+    }
+
+    /// Pretty, stable text for the clipboard.
+    static func text(_ json: [String: Any]) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]) else {
+            return "{}"
+        }
+        return String(decoding: data, as: UTF8.self)
     }
 }

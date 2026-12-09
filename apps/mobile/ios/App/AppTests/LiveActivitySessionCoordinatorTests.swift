@@ -38,6 +38,8 @@ final class FakeActivityHost: LiveActivityHosting {
     }
 
     var live: [String] { started.filter { ended[$0] == nil } }
+
+    var activeActivityCount: Int { live.count }
 }
 
 @MainActor

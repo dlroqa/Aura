@@ -24,13 +24,21 @@ protocol AudioSessionDriving: AnyObject {
 /// - every session is bounded by `maxDuration` and ends on audio interruptions.
 @MainActor
 final class AuraSessionController {
-    static let shared = AuraSessionController(driver: NativeAudioSessionDriver())
+    static let shared: AuraSessionController = {
+        let controller = AuraSessionController(driver: NativeAudioSessionDriver())
+        controller.diagnostics = AuraDiagnosticsLog.shared
+        return controller
+    }()
 
     /// Upper bound for one M0.1 diagnostic session. Audio is never kept, but capture is still
     /// bounded so a forgotten session cannot keep the microphone open indefinitely.
     static let defaultMaxDuration: Duration = .seconds(120)
 
     private let driver: AudioSessionDriving
+    /// Identity of this instance (KI-022: does the stop intent reach the controller that owns the session?).
+    let instanceId = UUID()
+    /// Persists session start/end metadata for KI-022 diagnostics (nil in unit tests unless injected).
+    var diagnostics: AuraDiagnosticsLog?
     private(set) var snapshot = SessionSnapshot()
     private var observers: [UUID: @MainActor (SessionSnapshot) -> Void] = [:]
     private var startTask: Task<StartOutcome, Never>?
@@ -50,6 +58,12 @@ final class AuraSessionController {
     init(driver: AudioSessionDriving) {
         self.driver = driver
         snapshot.permission = driver.permission
+        snapshot.controllerInstanceId = instanceId
+    }
+
+    /// App lifecycle facts right now (application state, protected data, process age).
+    func lifecycleContext() -> LifecycleContext {
+        driver.lifecycleContext()
     }
 
     // MARK: Observation
@@ -124,6 +138,17 @@ final class AuraSessionController {
             }
             scheduleLimit(id: id, after: maxDuration)
             scheduleLevels(id: id)
+            if let running {
+                diagnostics?.sessionStarted(SessionLedgerEntry(
+                    sessionId: id,
+                    source: source.rawValue,
+                    processId: ProcessInfo.processInfo.processIdentifier,
+                    controllerInstanceId: instanceId,
+                    startedAt: running.requestedAt,
+                    applicationState: running.startContext.applicationState,
+                    protectedDataAvailable: running.startContext.protectedDataAvailable
+                ))
+            }
             return .started(id)
         } catch {
             return finishFailedStart(id: id, message: Self.describe(error))
@@ -169,6 +194,7 @@ final class AuraSessionController {
             $0.liveRmsDbfs = nil
             $0.lastReport = report
         }
+        diagnostics?.sessionEnded(id: report.sessionId, at: report.endedAt, reason: report.endReason.rawValue)
         return report
     }
 
@@ -205,7 +231,9 @@ final class AuraSessionController {
             format: current.format,
             capture: capture,
             events: current.events,
-            error: error
+            error: error,
+            processId: ProcessInfo.processInfo.processIdentifier,
+            controllerInstanceId: instanceId
         )
     }
 
@@ -273,4 +301,119 @@ extension StartOutcome {
         if case .failed = self { return true }
         return false
     }
+}
+
+/// On-disk KI-022 diagnostics: stop-intent invocations and session start/end metadata.
+///
+/// Stored as JSON in Application Support with `completeFileProtectionUntilFirstUserAuthentication`
+/// (Apple: readable and writable after the first unlock, also while the device is locked), so a stop
+/// intent that runs while locked, or in a different process from the one that ran the session, can
+/// still record what it saw and the app can show it later. Bounded to `limit` entries per list.
+/// Metadata only: no audio, transcripts, names or credentials.
+@MainActor
+final class AuraDiagnosticsLog {
+    static let shared = AuraDiagnosticsLog(url: AuraDiagnosticsLog.defaultURL())
+    /// Posted (object: the log) after every change, in the process that made it.
+    static let didChange = Notification.Name("AuraDiagnosticsLogDidChange")
+    static let limit = 20
+
+    let url: URL?
+    private(set) var lastError: String?
+    /// Kept in memory only when the last write failed, so this process still shows its records.
+    private var unsaved: DiagnosticsFile?
+
+    init(url: URL?) {
+        self.url = url
+    }
+
+    static func defaultURL() -> URL? {
+        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        return base.appendingPathComponent("AuraDiagnostics", isDirectory: true)
+            .appendingPathComponent("ki022-diagnostics.json")
+    }
+
+    /// Current contents, read from disk (another process may have written them).
+    func load() -> DiagnosticsFile {
+        if let unsaved { return unsaved }
+        guard let url, FileManager.default.fileExists(atPath: url.path) else { return DiagnosticsFile() }
+        do {
+            return try Self.decoder.decode(DiagnosticsFile.self, from: Data(contentsOf: url))
+        } catch {
+            lastError = "read: \(error.localizedDescription)"
+            return DiagnosticsFile()
+        }
+    }
+
+    func upsert(_ record: StopIntentRecord) {
+        mutate { file in
+            if let index = file.stopIntents.lastIndex(where: { $0.invocationId == record.invocationId }) {
+                file.stopIntents[index] = record
+            } else {
+                file.stopIntents.append(record)
+            }
+        }
+    }
+
+    func sessionStarted(_ entry: SessionLedgerEntry) {
+        mutate { $0.sessions.append(entry) }
+    }
+
+    func sessionEnded(id: UUID, at date: Date, reason: String) {
+        mutate { file in
+            guard let index = file.sessions.lastIndex(where: { $0.sessionId == id }) else { return }
+            file.sessions[index].endedAt = date
+            file.sessions[index].endReason = reason
+        }
+    }
+
+    func clear() {
+        mutate { $0 = DiagnosticsFile() }
+    }
+
+    private func mutate(_ change: (inout DiagnosticsFile) -> Void) {
+        var file = load()
+        change(&file)
+        file.stopIntents = Array(file.stopIntents.suffix(Self.limit))
+        file.sessions = Array(file.sessions.suffix(Self.limit))
+        do {
+            guard let url else { throw CocoaError(.fileNoSuchFile) }
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try Self.encoder.encode(file).write(
+                to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+            )
+            unsaved = nil
+            lastError = nil
+        } catch {
+            unsaved = file
+            lastError = "write: \(error.localizedDescription)"
+        }
+        NotificationCenter.default.post(name: Self.didChange, object: self)
+    }
+
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(SessionJSON.date(date))
+        }
+        encoder.outputFormatting = [.sortedKeys]
+        return encoder
+    }()
+
+    private static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let text = try container.decode(String.self)
+            guard let date = SessionJSON.parseDate(text) else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "bad date \(text)")
+            }
+            return date
+        }
+        return decoder
+    }()
 }

@@ -12,6 +12,8 @@ protocol LiveActivityHosting: AnyObject {
     func end(id: String, _ final: AuraActivityAttributes.ContentState) async
     /// Calls `onEnd` once if the person dismisses the activity or the system ends it.
     func observeEnd(id: String, _ onEnd: @escaping @MainActor (String) -> Void)
+    /// Aura Live Activities the system still reports as not ended/dismissed (KI-022 diagnostics).
+    var activeActivityCount: Int { get }
 }
 
 /// Couples one Live Activity to one `AuraSessionController` session (M0.1 lock-screen experiment).
@@ -32,6 +34,7 @@ final class LiveActivitySessionCoordinator {
     private let host: LiveActivityHosting
     private var current: (activityId: String, sessionId: UUID)?
     private var inFlight: Task<StartOutcome, Never>?
+    private var pendingEnd: Task<Void, Never>?
 
     init(controller: AuraSessionController, host: LiveActivityHosting) {
         self.controller = controller
@@ -41,6 +44,15 @@ final class LiveActivitySessionCoordinator {
 
     /// Id of the Live Activity coupled to the running session, if any (for tests and diagnostics).
     var activityId: String? { current?.activityId }
+
+    /// Aura Live Activities still active according to the system (KI-022 diagnostics).
+    var activeActivityCount: Int { host.activeActivityCount }
+
+    /// Waits until a Live Activity end triggered by a session end has completed (KI-022 diagnostics:
+    /// lets the stop intent report whether Live Activity termination actually finished).
+    func settle() async {
+        await pendingEnd?.value
+    }
 
     func start(maxDuration: Duration = AuraSessionController.defaultMaxDuration) async -> StartOutcome {
         if let inFlight {
@@ -107,7 +119,9 @@ final class LiveActivitySessionCoordinator {
         self.current = nil
         let report = snapshot.lastReport
         let startedAt = report?.startedAt ?? Date()
-        Task { await self.host.end(id: current.activityId, Self.ended(startedAt: startedAt, endsBy: report?.endedAt ?? Date())) }
+        pendingEnd = Task {
+            await self.host.end(id: current.activityId, Self.ended(startedAt: startedAt, endsBy: report?.endedAt ?? Date()))
+        }
     }
 
     /// Live Activity → session: stop the microphone when the activity is dismissed or ended.
@@ -135,6 +149,12 @@ final class ActivityKitHost: LiveActivityHosting {
     private var watchers: [String: Task<Void, Never>] = [:]
 
     var activitiesEnabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
+    var activeActivityCount: Int {
+        Activity<AuraActivityAttributes>.activities.filter {
+            $0.activityState != .ended && $0.activityState != .dismissed
+        }.count
+    }
 
     func start(_ state: AuraActivityAttributes.ContentState) throws -> String {
         let activity = try Activity.request(

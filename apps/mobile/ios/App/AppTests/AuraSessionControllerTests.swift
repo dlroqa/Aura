@@ -212,11 +212,222 @@ final class AuraSessionControllerTests: XCTestCase {
         XCTAssertEqual(StartConversationIntent.authenticationPolicy, .requiresAuthentication)
         XCTAssertEqual(StartConversationIntent.supportedModes, .foreground)
         XCTAssertEqual(StopConversationIntent.authenticationPolicy, .alwaysAllowed)
+        // KI-022 diagnostics must not change how the stop intent runs.
+        XCTAssertEqual(StopConversationIntent.supportedModes, .background)
         // ADR-0008 experiment: runs locked, in the background, without opening Aura.
         XCTAssertEqual(StartLockScreenCheckIntent.authenticationPolicy, .alwaysAllowed)
         XCTAssertEqual(StartLockScreenCheckIntent.supportedModes, .background)
         XCTAssertFalse(EndAuraSessionIntent.isDiscoverable)
         // Talk to Aura, lock screen check (ADR-0008), Stop.
         XCTAssertEqual(AuraShortcuts.appShortcuts.count, 3)
+    }
+}
+
+/// KI-022 diagnostic-only change: `StopConversationIntent` records what it found and reports
+/// success only when a session was stopped. Fake audio driver and fake ActivityKit host; the real
+/// on-device log implementation writes to a temporary directory.
+@MainActor
+final class StopIntentDiagnosticsTests: XCTestCase {
+    private var driver: FakeDriver!
+    private var controller: AuraSessionController!
+    private var host: FakeActivityHost!
+    private var coordinator: LiveActivitySessionCoordinator!
+    private var logURL: URL!
+    private var log: AuraDiagnosticsLog!
+
+    override func setUp() async throws {
+        driver = FakeDriver()
+        controller = AuraSessionController(driver: driver)
+        host = FakeActivityHost()
+        coordinator = LiveActivitySessionCoordinator(controller: controller, host: host)
+        logURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("aura-diag-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("ki022-diagnostics.json")
+        log = AuraDiagnosticsLog(url: logURL)
+        controller.diagnostics = log
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: logURL.deletingLastPathComponent())
+    }
+
+    private func runner() -> StopIntentRunner {
+        StopIntentRunner(
+            controller: controller, liveActivity: coordinator, log: log,
+            executionMode: "background", canContinueInForeground: false,
+            liveActivityGrace: .milliseconds(200)
+        )
+    }
+
+    func testStopRequestEndsLiveActivitySessionAndRecordsEvidence() async throws {
+        guard case .started(let id) = await coordinator.start() else { return XCTFail("not started") }
+        XCTAssertEqual(host.live.count, 1)
+
+        let record = await runner().run()
+
+        XCTAssertEqual(record.outcome, .stopped)
+        XCTAssertEqual(record.resultMessage, "Aura stopped listening.")
+        XCTAssertTrue(record.sessionFound)
+        XCTAssertEqual(record.controllerPhase, "active")
+        XCTAssertEqual(record.activeSessionId, id)
+        XCTAssertEqual(record.activeSessionSource, "audio-recording-intent")
+        XCTAssertTrue(record.terminationRequested)
+        XCTAssertEqual(record.microphoneStopped, true)
+        XCTAssertEqual(record.endedSessionId, id)
+        XCTAssertEqual(record.endReason, "stop-intent")
+        XCTAssertTrue(record.liveActivityCoupled)
+        XCTAssertEqual(record.liveActivitiesBefore, 1)
+        XCTAssertEqual(record.liveActivitiesAfter, 0)
+        XCTAssertEqual(record.liveActivityTermination, .completed)
+        XCTAssertEqual(record.processId, ProcessInfo.processInfo.processIdentifier)
+        XCTAssertEqual(record.controllerInstanceId, controller.instanceId)
+        XCTAssertEqual(record.executionMode, "background")
+        XCTAssertEqual(record.deviceLock, "unlocked-or-no-passcode")
+        XCTAssertNotNil(record.completedAt)
+
+        XCTAssertEqual(driver.stopCalls, 1)
+        XCTAssertEqual(controller.snapshot.phase, .idle)
+        XCTAssertEqual(controller.snapshot.lastReport?.endReason, .stopIntent)
+        XCTAssertTrue(host.live.isEmpty, "Live Activity must be ended by the time the intent returns")
+    }
+
+    func testStopRequestWithoutSessionIsReportedAsNoActiveSession() async {
+        let record = await runner().run()
+
+        XCTAssertEqual(record.outcome, .noActiveSession)
+        XCTAssertFalse(record.sessionFound)
+        XCTAssertNil(record.activeSessionId)
+        XCTAssertEqual(record.controllerPhase, "idle")
+        XCTAssertEqual(record.microphoneStopped, false)
+        XCTAssertNil(record.endedSessionId)
+        XCTAssertEqual(record.liveActivityTermination, .notApplicable)
+        XCTAssertEqual(driver.stopCalls, 0)
+        let message = try? XCTUnwrap(record.resultMessage)
+        XCTAssertTrue(message?.hasPrefix("No active Aura session was found, so nothing was stopped.") == true, "\(String(describing: message))")
+        XCTAssertFalse(message?.contains("stopped listening") == true, "must not claim success")
+        XCTAssertTrue(message?.contains(String(record.invocationId.uuidString.prefix(8))) == true)
+    }
+
+    func testStopRequestEndsInAppSessionWithoutLiveActivity() async {
+        guard case .started(let id) = await controller.start(source: .appButton) else { return XCTFail("not started") }
+        let record = await runner().run()
+        XCTAssertEqual(record.outcome, .stopped)
+        XCTAssertEqual(record.endedSessionId, id)
+        XCTAssertFalse(record.liveActivityCoupled)
+        XCTAssertEqual(record.liveActivityTermination, .notApplicable)
+    }
+
+    func testRemainingLiveActivityIsNotReportedAsSuccess() async throws {
+        _ = await controller.start(source: .appButton)
+        // An Aura Live Activity the coordinator does not own (e.g. left by another code path).
+        _ = try host.start(.init(status: .listening, startedAt: Date(), endsBy: Date().addingTimeInterval(60)))
+
+        let record = await runner().run()
+
+        XCTAssertEqual(record.microphoneStopped, true)
+        XCTAssertEqual(record.liveActivitiesAfter, 1)
+        XCTAssertEqual(record.liveActivityTermination, .incomplete)
+        XCTAssertEqual(record.outcome, .liveActivityRemaining)
+        XCTAssertNotEqual(record.resultMessage, "Aura stopped listening.")
+    }
+
+    func testPendingRecordIsPersistedBeforeTheStop() async {
+        _ = await controller.start(source: .appIntent)
+        var seenWhileStopping: [StopIntentRecord] = []
+        let currentLog: AuraDiagnosticsLog = log
+        controller.addObserver { snapshot in
+            if snapshot.phase == .stopping { seenWhileStopping = currentLog.load().stopIntents }
+        }
+        let record = await runner().run()
+        XCTAssertEqual(seenWhileStopping.map(\.invocationId), [record.invocationId])
+        XCTAssertEqual(seenWhileStopping.first?.outcome, .pending)
+        XCTAssertEqual(seenWhileStopping.first?.liveActivityTermination, .notMeasured)
+    }
+
+    func testRecordsAreReadableByAnotherLogInstance() async {
+        // Another process reads the same file: simulated by a second log instance on the same URL.
+        guard case .started(let id) = await controller.start(source: .appIntent) else { return XCTFail("not started") }
+        let record = await runner().run()
+        let other = AuraDiagnosticsLog(url: logURL).load()
+        // Dates are stored with millisecond precision, so compare fields rather than whole records.
+        XCTAssertEqual(other.stopIntents.map(\.invocationId), [record.invocationId])
+        let stored = try? XCTUnwrap(other.stopIntents.first)
+        XCTAssertEqual(stored?.outcome, .stopped)
+        XCTAssertEqual(stored?.endedSessionId, id)
+        XCTAssertEqual(stored?.controllerInstanceId, controller.instanceId)
+        XCTAssertEqual(stored?.processId, record.processId)
+        XCTAssertEqual(stored.map { abs($0.invokedAt.timeIntervalSince(record.invokedAt)) < 0.002 }, true)
+        XCTAssertEqual(other.sessions.count, 1)
+        let session = other.sessions[0]
+        XCTAssertEqual(session.sessionId, id)
+        XCTAssertEqual(session.source, "app-intent")
+        XCTAssertEqual(session.processId, ProcessInfo.processInfo.processIdentifier)
+        XCTAssertEqual(session.controllerInstanceId, controller.instanceId)
+        XCTAssertEqual(session.endReason, "stop-intent")
+        XCTAssertNotNil(session.endedAt)
+    }
+
+    func testLogIsBoundedAndClearable() async {
+        for _ in 0..<(AuraDiagnosticsLog.limit + 5) { _ = await runner().run() }
+        XCTAssertEqual(log.load().stopIntents.count, AuraDiagnosticsLog.limit)
+        log.clear()
+        XCTAssertEqual(log.load(), DiagnosticsFile())
+    }
+
+    func testUnwritableLogKeepsRecordInMemoryAndReportsTheError() async {
+        let blocker = FileManager.default.temporaryDirectory.appendingPathComponent("aura-blocker-\(UUID().uuidString)")
+        FileManager.default.createFile(atPath: blocker.path, contents: Data())
+        defer { try? FileManager.default.removeItem(at: blocker) }
+        log = AuraDiagnosticsLog(url: blocker.appendingPathComponent("sub/ki022.json"))
+        let record = await runner().run()
+        XCTAssertEqual(log.load().stopIntents, [record])
+        XCTAssertNotNil(log.lastError)
+        let report = SessionJSON.diagnostics(log: log, controller: controller)
+        XCTAssertNotNil(report["storageError"] as? String)
+    }
+
+    func testDiagnosticReportIsCompleteAndSerializable() async throws {
+        _ = await controller.start(source: .appIntent)
+        _ = await runner().run()
+        let missing = await runner().run()
+
+        let json = SessionJSON.diagnostics(log: log, controller: controller)
+        XCTAssertTrue(JSONSerialization.isValidJSONObject(json))
+        XCTAssertEqual(json["kind"] as? String, "aura-ki022-diagnostics")
+        let current = try XCTUnwrap(json["currentProcess"] as? [String: Any])
+        XCTAssertEqual(current["controllerInstanceId"] as? String, controller.instanceId.uuidString)
+        XCTAssertEqual(current["processId"] as? Int, Int(ProcessInfo.processInfo.processIdentifier))
+        let app = try XCTUnwrap(json["app"] as? [String: Any])
+        XCTAssertFalse((app["iosVersion"] as? String ?? "").isEmpty)
+
+        let intents = try XCTUnwrap(json["stopIntents"] as? [[String: Any]])
+        XCTAssertEqual(intents.map { $0["outcome"] as? String }, ["stopped", "no-active-session"])
+        let last = try XCTUnwrap(intents.last)
+        XCTAssertEqual(last["invocationId"] as? String, missing.invocationId.uuidString)
+        XCTAssertEqual(last["sessionFound"] as? Bool, false)
+        XCTAssertNotNil(last["invokedAt"] as? String)
+        XCTAssertEqual(last["deviceLock"] as? String, "unlocked-or-no-passcode")
+        let sessions = try XCTUnwrap(json["sessions"] as? [[String: Any]])
+        XCTAssertEqual(sessions.count, 1)
+        XCTAssertEqual(sessions[0]["endReason"] as? String, "stop-intent")
+
+        let session = try XCTUnwrap(json["session"] as? [String: Any])
+        let lastReport = try XCTUnwrap(session["lastReport"] as? [String: Any])
+        XCTAssertEqual(lastReport["controllerInstanceId"] as? String, controller.instanceId.uuidString)
+        XCTAssertNotNil(lastReport["processId"] as? Int)
+
+        let text = SessionJSON.text(json)
+        XCTAssertTrue(text.contains("\"no-active-session\""))
+    }
+
+    func testIntentHelpersAndErrorText() {
+        XCTAssertEqual(StopConversationIntent.describe(.background), "background")
+        XCTAssertEqual(StopConversationIntent.describe(.foreground), "foreground")
+        let error = AuraIntentError.stopNotPerformed("No active Aura session was found, so nothing was stopped.")
+        XCTAssertEqual(
+            String(localized: error.localizedStringResource),
+            "No active Aura session was found, so nothing was stopped."
+        )
+        XCTAssertEqual(StopIntentRecord.deviceLock(protectedDataAvailable: false), "locked")
     }
 }

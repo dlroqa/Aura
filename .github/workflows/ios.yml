@@ -69,7 +69,7 @@ jobs:
             echo "=== $fw: ${iface:-not found}"
             [ -n "$iface" ] || continue
             # Print each matching declaration with the preceding availability attributes.
-            grep -nE -B3 "protocol (AudioRecordingIntent|LiveActivityIntent|AppShortcutsProvider)\b|static var supportedModes|public struct IntentModes|case (requiresAuthentication|alwaysAllowed)\b|static func request\(attributes|func end\(_ content|var activityStateUpdates|var areActivitiesEnabled|public static var activities" "$iface" | head -80 || true
+            grep -nE -B3 "protocol (AudioRecordingIntent|LiveActivityIntent|AppShortcutsProvider)\b|static var supportedModes|public struct IntentModes|case (requiresAuthentication|alwaysAllowed)\b|static func request\(attributes|func end\(_ content|var activityStateUpdates|var areActivitiesEnabled|public static var activities|var systemContext|var currentMode|var canContinueInForeground|struct IntentSystemContext" "$iface" | head -100 || true
           done
 
       - run: npm ci
