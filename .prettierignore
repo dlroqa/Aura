@@ -3,6 +3,7 @@ dist
 dev-dist
 test-results
 apps/mobile/android
+apps/mobile/ios
 .venv
 *.md
 package-lock.json

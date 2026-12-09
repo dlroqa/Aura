@@ -3,6 +3,7 @@
  * actually delivered. It does not stream or store audio anywhere.
  */
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { NativeSession, nativeSessionAvailable } from './nativeSession';
 
 export interface ProbeReport {
   platform: 'web' | 'android' | 'ios';
@@ -20,7 +21,7 @@ export interface ProbeReport {
   error?: string;
 }
 
-/** Native plugin implemented in apps/mobile/android (AuraAudioProbePlugin.kt). */
+/** Android native plugin (apps/mobile/android, AuraAudioProbePlugin.kt). iOS uses nativeSession.ts. */
 interface AuraAudioProbePlugin {
   probe(options: { durationMs: number }): Promise<ProbeReport>;
 }
@@ -48,6 +49,14 @@ export async function runMicProbe(durationMs = 1000): Promise<ProbeReport> {
       return await NativeProbe.probe({ durationMs });
     } catch (e) {
       return { platform: 'android', permission: 'unknown', captured: false, error: String(e) };
+    }
+  }
+  if (nativeSessionAvailable()) {
+    // iOS: the probe is a short session on the shared native lifecycle (no second audio engine).
+    try {
+      return await NativeSession.probe({ durationMs });
+    } catch (e) {
+      return { platform: 'ios', permission: 'unknown', captured: false, error: String(e) };
     }
   }
   return runWebProbe(durationMs);

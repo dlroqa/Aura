@@ -315,3 +315,33 @@ button:disabled {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* iOS native session (M0.1). Rendered only inside the iOS shell. */
+.orb[data-state='listening'] {
+  animation-duration: 1.6s;
+}
+.mic-button[data-active='true'] {
+  background: #c62828;
+  color: #ffffff;
+}
+.mic-live {
+  font-weight: 600;
+  margin: 0;
+}
+.rec-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #d32f2f;
+  vertical-align: middle;
+}
+.level {
+  width: min(60vw, 240px);
+}
+.session-report {
+  width: 100%;
+  max-width: 560px;
+  padding: 8px 12px;
+}

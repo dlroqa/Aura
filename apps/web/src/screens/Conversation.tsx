@@ -1,9 +1,13 @@
 import type { HealthResult } from '../lib/backend';
+import { NativeConversation, useNativeSession } from './NativeConversation';
 import { NotYet } from './NotYet';
 
 export function Conversation({ health }: { health: HealthResult | null }) {
   const status =
     health === null ? 'Checking server…' : health.ok ? 'Server connected' : 'Server unreachable';
+  // iOS shell: the microphone button drives the native session (same lifecycle as Siri).
+  const native = useNativeSession();
+  if (native) return <NativeConversation state={native} status={status} />;
   return (
     <section className="conversation">
       <h1 id="screen-title" className="visually-hidden">

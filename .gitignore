@@ -17,3 +17,9 @@ __pycache__/
 local.properties
 .DS_Store
 *.tsbuildinfo
+# Apple signing material and App Store Connect keys never enter the repo
+*.p8
+*.p12
+*.mobileprovision
+*.cer
+AuthKey_*.p8

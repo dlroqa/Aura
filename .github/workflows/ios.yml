@@ -1,0 +1,268 @@
+name: iOS
+
+# Native iOS build and validation on a GitHub-hosted macOS runner (ADR-0005/0006).
+# Simulator results are NOT evidence of Siri, microphone or locked-device behaviour on an iPhone.
+
+on:
+  push:
+    branches: [main, 'milestone/**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: 'Sign and upload this build to TestFlight (needs the "testflight" environment and its secrets; owner authorisation required)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24'
+  # Pinned toolchain (runner image "xcode-27", actions/runner-images README at fb760e6, 2026-12-09).
+  XCODE_APP: /Applications/Xcode_27.2.app
+  SIM_DEVICE_TYPE: iPhone 17
+  SIM_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-2
+  BUNDLE_ID: io.github.dlroqa.aura
+
+jobs:
+  ios:
+    name: iOS (Swift build, unit + UI tests on simulator, App Intents metadata, unsigned archive)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Select and report toolchain
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+          swift --version
+          sw_vers
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun simctl list runtimes | grep -i ios
+          echo "--- xcodebuild export/auth options available in this Xcode ---"
+          xcodebuild -help | grep -E "authenticationKey|allowProvisioningUpdates|app-store-connect|destination : String" || true
+
+      - name: Report App Intents SDK declarations used by Aura (informational; compilation is the proof)
+        run: |
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          iface=$(find "$sdk/System/Library/Frameworks/AppIntents.framework" -name '*.swiftinterface' | head -1)
+          echo "interface: ${iface:-not found}"
+          if [ -n "$iface" ]; then
+            grep -nE "static var supportedModes|public struct IntentModes|case requiresAuthentication|protocol AppShortcutsProvider|protocol AudioRecordingIntent" "$iface" | head -20 || true
+          fi
+
+      - run: npm ci
+      - run: npm run build
+      - name: Capacitor sync (iOS)
+        working-directory: apps/web
+        run: npx cap sync ios
+
+      - name: Create and boot simulator
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl create aura-ci "$SIM_DEVICE_TYPE" "$SIM_RUNTIME")
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+
+      - name: Build for testing (simulator)
+        working-directory: apps/mobile/ios/App
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/logs"
+          xcodebuild build-for-testing -project App.xcodeproj -scheme App \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+            > "$RUNNER_TEMP/logs/build-for-testing.log" 2>&1 || { tail -150 "$RUNNER_TEMP/logs/build-for-testing.log"; exit 1; }
+          grep -E "warning:|error:" "$RUNNER_TEMP/logs/build-for-testing.log" | sort -u | head -60 || true
+          tail -3 "$RUNNER_TEMP/logs/build-for-testing.log"
+
+      - name: Verify App Intents metadata in the built app
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          meta="$app/Metadata.appintents"
+          test -d "$meta" || { echo "::error::Metadata.appintents missing"; ls -la "$app"; exit 1; }
+          ls -la "$meta"
+          mkdir -p "$RUNNER_TEMP/intents"
+          cp -R "$meta" "$RUNNER_TEMP/intents/"
+          grep -rq "StartConversationIntent" "$meta"
+          grep -rq "StopConversationIntent" "$meta"
+          grep -rq "Talk to" "$meta"
+          grep -rq "Start a conversation with" "$meta"
+          echo "App Intents + App Shortcut phrases present in extracted metadata"
+
+      - name: Install app and pre-grant microphone (simulator)
+        run: |
+          set -euo pipefail
+          xcrun simctl install "$UDID" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          xcrun simctl privacy "$UDID" grant microphone "$BUNDLE_ID"
+
+      - name: Unit and UI tests (simulator)
+        working-directory: apps/mobile/ios/App
+        run: |
+          set -euo pipefail
+          xcodebuild test-without-building -project App.xcodeproj -scheme App \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/ios-tests.xcresult" \
+            > "$RUNNER_TEMP/logs/test.log" 2>&1 || { tail -200 "$RUNNER_TEMP/logs/test.log"; exit 1; }
+          grep -E "Test Case .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" "$RUNNER_TEMP/logs/test.log" || true
+
+      - name: Test result summary and UI-test screenshots
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/ios-tests.xcresult" ]; then
+            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/ios-tests.xcresult" | tee "$RUNNER_TEMP/logs/test-summary.json" || true
+            mkdir -p "$RUNNER_TEMP/shots/uitest"
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ios-tests.xcresult" \
+              --output-path "$RUNNER_TEMP/shots/uitest" || true
+            ls -la "$RUNNER_TEMP/shots/uitest" || true
+          fi
+
+      - name: Launch screenshots (simulator, light and dark)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shots"
+          for mode in light dark; do
+            xcrun simctl ui "$UDID" appearance "$mode"
+            xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+            xcrun simctl launch "$UDID" "$BUNDLE_ID"
+            sleep 10
+            xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/shots/launch-$mode.png"
+          done
+          ls -la "$RUNNER_TEMP/shots"
+
+      - name: Unsigned device archive (generic iOS, Release)
+        working-directory: apps/mobile/ios/App
+        run: |
+          set -euo pipefail
+          xcodebuild archive -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Aura.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/dd-archive" \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            > "$RUNNER_TEMP/logs/archive.log" 2>&1 || { tail -150 "$RUNNER_TEMP/logs/archive.log"; exit 1; }
+          tail -3 "$RUNNER_TEMP/logs/archive.log"
+
+      - name: Verify archive contents
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/Aura.xcarchive/Products/Applications/App.app"
+          plist="$app/Info.plist"
+          version=$(node -p "require('./package.json').version")
+          check() { local got; got=$(plutil -extract "$1" raw -o - "$plist"); echo "$1 = $got"; [ "$got" = "$2" ] || { echo "::error::$1 expected $2"; exit 1; }; }
+          check CFBundleIdentifier "$BUNDLE_ID"
+          check CFBundleShortVersionString "$version"
+          check CFBundleVersion "${{ github.run_number }}"
+          check MinimumOSVersion 26.0
+          check CFBundleDisplayName Aura
+          check UIBackgroundModes.0 audio
+          plutil -extract NSMicrophoneUsageDescription raw -o - "$plist"
+          test -f "$app/public/index.html"
+          test -d "$app/Metadata.appintents"
+          archs=$(lipo -archs "$app/App"); echo "archs: $archs"; [[ "$archs" == *arm64* ]]
+          mkdir -p "$RUNNER_TEMP/archive-info"
+          plutil -convert xml1 -o "$RUNNER_TEMP/archive-info/Info.plist" "$plist"
+          echo "Unsigned archive verified. It is NOT installable on a device (no signature)."
+
+      - name: Package simulator app (simulator only, not installable on iPhone)
+        run: |
+          set -euo pipefail
+          mkdir -p dist-ios
+          name="aura-${{ github.run_number }}-simulator-${GITHUB_SHA::12}"
+          (cd "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" && zip -qry "$GITHUB_WORKSPACE/dist-ios/$name.app.zip" App.app)
+          (cd dist-ios && shasum -a 256 "$name.app.zip" | tee "$name.app.zip.sha256")
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-screenshots-${{ github.sha }}
+          path: ${{ runner.temp }}/shots/
+          if-no-files-found: warn
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-test-results-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/ios-tests.xcresult
+            ${{ runner.temp }}/logs/
+            ${{ runner.temp }}/intents/
+            ${{ runner.temp }}/archive-info/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aura-ios-simulator-app-${{ github.sha }}
+          path: dist-ios/
+          if-no-files-found: error
+
+  testflight:
+    name: TestFlight upload (authorised manual runs only)
+    needs: ios
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight
+    runs-on: xcode-27
+    timeout-minutes: 60
+    # The owner creates this environment with required reviewers; secrets live only there.
+    environment: testflight
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Check signing configuration
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          missing=0
+          for v in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_BASE64; do
+            if [ -z "${!v}" ]; then echo "::error::BLOCKED: secret $v is not set in the testflight environment"; missing=1; fi
+          done
+          exit $missing
+      - run: sudo xcode-select -s "$XCODE_APP" && xcodebuild -version
+      - run: npm ci
+      - run: npm run build
+      - working-directory: apps/web
+        run: npx cap sync ios
+      - name: Archive (automatic signing via App Store Connect API key)
+        working-directory: apps/mobile/ios/App
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/AuthKey.p8"
+          umask 077
+          printf '%s' "$ASC_KEY_P8_BASE64" | base64 --decode > "$key"
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild archive -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Aura.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" "${auth[@]}"
+          cp ../ExportOptions-TestFlight.plist "$RUNNER_TEMP/ExportOptions.plist"
+          plutil -replace teamID -string "$APPLE_TEAM_ID" "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Aura.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}"
+          echo "Uploaded build ${{ github.run_number }} (version $(node -p "require('../../../../package.json').version")) to App Store Connect."
+      - name: Remove API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
