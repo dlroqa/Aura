@@ -45,8 +45,8 @@ a dependable way to end a conversation.
 | A′. Same with `SFSpeechRecognizer` + `requiresOnDeviceRecognition` | Honoured only if `supportsOnDeviceRecognition` is true. Otherwise it is a network service. Apple documents per-device/per-app limits and plans for a **one-minute audio limit**. Requires `NSSpeechRecognitionUsageDescription` and authorisation | Whether the documented limits apply on-device. Likely unsuited to long sessions (one-minute limit) → lower priority than A |
 | **B. Verified conversational termination intent** (the conversation model or a dialogue policy decides the user means to end, for example "that's all, thanks") | — (no Aura conversation exists yet; M1/M2) | Precision and recall on a labelled set; needs the remote provider, so **cannot satisfy rule 4 alone**. At most a second path alongside A or the manual paths |
 
-A spike to gather this evidence needs owner authorisation and a milestone assignment. The earliest
-useful point is M2 (the first milestone with a streaming voice conversation). Required evidence
+Proposed milestone: **M2** (the first milestone with a streaming voice conversation). It needs
+owner approval, and the evidence spike runs first within M2. Required evidence
 before selection: an on-device measurement on the owner's iPhone covering items in the UNVERIFIED
 column, recorded as MEASURED RESULT, plus a privacy review.
 

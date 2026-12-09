@@ -195,3 +195,9 @@ Read from `developer.apple.com/tutorials/data/documentation/<path>.json` (HTTP 2
   `supportsOnDeviceRecognition` is true; `NSSpeechRecognitionUsageDescription` required.
 - NOT FOUND: Apple statement on SpeechAnalyzer with a voice-processing (`.voiceChat`) input tap,
   locked/background operation, or resource cost → UNVERIFIED (ADR-0009 evidence list).
+
+## App Intents modes (2026-12-09) — KI-022
+Read `appintents/intentmodes`, `appintents/intentmodes/background`, `appintents/appintent/supportedmodes`
+(documentation JSON, HTTP 200). VERIFIED: iOS 26.0+; "Specify `background` to run the action entirely in
+the background"; `perform()` can read `systemContext.currentMode`. NOT FOUND: whether a `.background`
+intent runs inside an already-running app process → UNVERIFIED.

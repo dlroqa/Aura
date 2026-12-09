@@ -142,4 +142,32 @@ its `events` show whether iOS sent Aura any interruption during the attempt.
 Also report: iOS version; Settings → Siri → "Talk to Siri" / "Listen for" value; whether Siri
 works normally when no Aura session is active.
 
+### 2026-12-09 — D-1…D-6 results (owner)
+Device iPhone 15 Pro Max, **iOS 26.6.2**, commit `705d875`, Xcode install. Owner gave the build as
+`705d8758965d`, which is the commit SHA prefix, not a `CFBundleVersion`. Siri setting (Talk to Siri /
+Listen for): "Siri or Hey Siri". **No session report JSON was provided for any row**, so every
+result below is owner-reported. None is instrumented.
+
+| ID | Test | Owner result | Owner observation (verbatim) | JSON |
+| --- | --- | --- | --- | --- |
+| D-1 | "Hey Siri" during active listening | PASS | "Listens" | Not provided |
+| D-2 | Side-button Siri, Aura foreground | BLOCKED | "Siri with Keyboard only" | Not provided |
+| D-3 | Side-button Siri, Aura background | BLOCKED | "Siri with Keyboard only" | Not provided |
+| D-4 | Shortcuts app → Stop Aura | NOT RUN | Not recorded | Not provided |
+| D-5a | Action button → Stop Aura, unlocked | FAILED | Not recorded | Not provided |
+| D-5b | Action button → Stop Aura, locked | FAILED | Not recorded | Not provided |
+| D-6 | Locked-screen activation without unlocking (owner-added row) | PASS | "Works via Siri handoff to Aura" | Not provided |
+
+Agent reading (owner statuses unchanged; interpretation in
+`docs/validation/m0.1-ki022-termination.md` §7):
+- D-1 reports that the voice trigger responds while a session is active. This differs from the
+  first report ("Siri not responding"). Whether "Listens" means the Siri orb appeared still needs
+  confirming.
+- D-2/D-3 were blocked by the side button opening Siri with the keyboard. That is a device
+  setting, not an Aura result.
+- D-5 failed **without Siri voice involved**, and D-4 was not run. It is not recorded whether the
+  Action button was assigned to "Stop Aura" or what happened on screen.
+- D-6: which intent ran, whether iOS asked to unlock, and whether the microphone captured while
+  locked are not evidenced. The L-2/L-3 session report fields are needed (see §7.3 of the note).
+
 Android remains secondary: its M0 checklist is [DEVICE-TESTING.md](DEVICE-TESTING.md).

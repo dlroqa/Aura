@@ -17,6 +17,8 @@
 - KI-022 investigation note (`docs/validation/m0.1-ki022-termination.md`): established behaviour by
   evidence type, D-test interpretation, supported termination paths, proposal (defer as a documented
   limitation under conditions, or keep as blocker — owner decides).
+- D-1…D-6 owner results recorded (iOS 26.6.2, no JSON); KI-022 reassessed: the evidence points to the
+  `StopConversationIntent` path (Action-button stop also fails), not to wake-word availability.
 - ADR-0009 (PROPOSED): Siri as activation; Aura-owned in-session lifecycle and on-device voice
   termination for future milestones; candidates documented from Apple docs, none selected.
 ### Changed (2026-12-09)

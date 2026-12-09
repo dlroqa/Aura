@@ -3,7 +3,17 @@
 _Last updated: 2026-12-09, M0.1 owner-authorisation session (security, lock-screen experiment,
 TestFlight review, ADR-0007 server auth)._ Stayed inside M0/M0.1. Nothing merged, tagged or uploaded.
 
-## Latest: KI-022 investigation + ADR-0009 proposal (2026-12-09, docs only)
+## Latest: D-1…D-6 results and revised KI-022 assessment (2026-12-09, docs only)
+Owner results (iOS 26.6.2, no JSON for any row) recorded verbatim in DEVICE-TESTING-IOS.md. D-1 PASS
+("Hey Siri" during a session), D-2/D-3 BLOCKED (side button → Siri with keyboard), D-4 NOT RUN,
+D-5a/b FAILED (Action button → Stop Aura), D-6 PASS (locked activation, "Siri handoff", unverified).
+Assessment (note §7): both failing paths share `StopConversationIntent`; the passing paths do not.
+Code fact: the intent returns success silently when `stop()` finds no session. Deferral conditions
+are not met. Recommended (owner approval pending): diagnostic-only stop-intent instrumentation, then
+re-run D-4/D-5 with JSON; fix in M0.1; defer only a Siri-specific remainder; voice termination in
+M2 (ADR-0009). No code changed; M1 not started.
+
+## KI-022 investigation + ADR-0009 proposal (2026-12-09, docs only)
 Owner authorised committing the diagnostic docs (`07ddcf1`; owner-reported vs instrumented evidence
 now an explicit column) and recording a direction for future milestones. Added
 `docs/validation/m0.1-ki022-termination.md` (established behaviour, D-test interpretation table,

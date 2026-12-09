@@ -6,7 +6,7 @@
 | Platforms | **iOS primary**, Android secondary, PWA |
 | Version | 0.0.1 (release candidate) |
 | Branch | `milestone/m00-foundation` (not merged; no PR opened) |
-| Acceptance state | **DEVICE ACCEPTANCE PENDING** — first owner results 2026-12-09 (iPhone 15 Pro Max, `705d875`): 9 categories PASS, **hands-free termination FAILED** (KI-022). Diagnostic report same day: only **Siri** termination fails (Siri does not respond while a session is active, locked and unlocked); Live Activity dismissal, End button, time limit, app button PASS. Android checklist pending |
+| Acceptance state | **DEVICE ACCEPTANCE PENDING** — D-1…D-6 (2026-12-09, iOS 26.6.2): D-5 Action-button stop FAILED; KI-022 now points to the stop intent (validation/m0.1-ki022-termination.md §7). Earlier: first owner results 2026-12-09 (iPhone 15 Pro Max, `705d875`): 9 categories PASS, **hands-free termination FAILED** (KI-022). Diagnostic report same day: only **Siri** termination fails (Siri does not respond while a session is active, locked and unlocked); Live Activity dismissal, End button, time limit, app button PASS. Android checklist pending |
 | Last accepted release | none |
 | Release candidate | `705d875` (code); docs-only commits after it. iOS build 8.1 (unsigned archive + simulator app) |
 | M1 | **Not started** — needs owner acceptance or explicit authorisation, and the rest of ADR-0007 (KI-021) |
@@ -76,7 +76,13 @@ and session reports are still needed; acceptance cannot be recorded while a row 
 - Haru / Memorilla execution needs a GPU host (KI-007). Not needed for M0/M0.1.
 
 ## Immediate next action
-KI-022 (unresolved): owner runs D-1…D-5 (`DEVICE-TESTING-IOS.md`) with session reports and reports
+KI-022 (unresolved), D-1…D-6 results 2026-12-09 (iOS 26.6.2, owner-reported, no JSON): "Hey Siri"
+responds during a session (D-1), Action button → Stop Aura FAILED (D-5), D-4 not run, D-2/D-3 blocked
+(Type to Siri). Evidence now points to the `StopConversationIntent` path, not wake-word availability
+(hypothesis). Proposed next step, **awaiting owner approval**: a diagnostic-only change to the stop
+intent (record whether a session was found + intent mode; visible "no session" result), then
+D-4/D-5 with JSON. Locked activation (D-6 PASS) is owner-reported only and needs an L-2/L-3
+session report. Previous plan: owner runs D-1…D-5 (`DEVICE-TESTING-IOS.md`) with session reports and reports
 the iOS version. These separate "voice trigger blocked while Aura's voice-processing session is
 active" (hypothesis, forum-reported, not Apple-documented) from an intent defect. No code or
 audio-configuration change until a root cause is evidenced. Agent then completes
