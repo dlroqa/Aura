@@ -27,15 +27,18 @@ class Settings:
     web_dist: Path | None = None  # built web client to serve at "/", if present
     host: str = "127.0.0.1"
     port: int = 8000
+    tokens_file: Path | None = None  # hashed device tokens (ADR-0007); None = no device can authenticate
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Settings:
         env = dict(os.environ) if env is None else env
         origins = _split(env.get("AURA_ALLOWED_ORIGINS", "")) or DEFAULT_ALLOWED_ORIGINS
         dist = env.get("AURA_WEB_DIST", "").strip()
+        tokens = env.get("AURA_TOKENS_FILE", "").strip()
         return cls(
             allowed_origins=origins,
             web_dist=Path(dist) if dist else None,
             host=env.get("AURA_HOST", "127.0.0.1"),
             port=int(env.get("AURA_PORT", "8000")),
+            tokens_file=Path(tokens) if tokens else None,
         )

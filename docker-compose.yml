@@ -11,7 +11,12 @@ services:
       - '${AURA_BIND:-127.0.0.1}:8000:8000'
     environment:
       AURA_ALLOWED_ORIGINS: ${AURA_ALLOWED_ORIGINS:-}
+    volumes:
+      - aura-data:/data # hashed device tokens only (ADR-0007)
     restart: unless-stopped
     read_only: true
     tmpfs: [/tmp]
     security_opt: ['no-new-privileges:true']
+
+volumes:
+  aura-data:

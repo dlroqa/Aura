@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkHealth, isHealth, NO_SERVER_ERROR, normalizeBackendUrl } from './backend';
+import {
+  authHeaders,
+  checkHealth,
+  credentialsAllowed,
+  isHealth,
+  NO_SERVER_ERROR,
+  normalizeBackendUrl,
+} from './backend';
 import { dbfs, levels } from './micProbe';
 import { hashFor, screenFromHash } from './routes';
 import { loadThemePreference, resolveTheme } from './theme';
@@ -87,5 +94,38 @@ describe('mic levels', () => {
     expect(l.peak).toBeCloseTo(0.5);
     expect(dbfs(1)).toBe(0);
     expect(dbfs(0)).toBe(-Infinity);
+  });
+});
+
+describe('credentialsAllowed (ADR-0007)', () => {
+  const page = 'capacitor://localhost';
+  it('allows HTTPS and loopback HTTP only', () => {
+    expect(credentialsAllowed('https://aura.tailnet-name.ts.net', page)).toBe(true);
+    expect(credentialsAllowed('http://localhost:8000', page)).toBe(true);
+    expect(credentialsAllowed('http://127.0.0.1:8000', page)).toBe(true);
+    expect(credentialsAllowed('http://[::1]:8000', page)).toBe(true);
+  });
+  it('refuses plain HTTP to any other host, including LAN and look-alike names', () => {
+    expect(credentialsAllowed('http://192.168.1.5:8000', page)).toBe(false);
+    expect(credentialsAllowed('http://aura.local', page)).toBe(false);
+    expect(credentialsAllowed('http://localhost.evil.example', page)).toBe(false);
+    expect(credentialsAllowed('http://127.0.0.1.nip.io', page)).toBe(false);
+    expect(credentialsAllowed('ws://localhost', page)).toBe(false);
+    expect(credentialsAllowed('not a url', page)).toBe(false);
+  });
+  it('judges an empty address by the page origin', () => {
+    expect(credentialsAllowed('', 'https://aura.example')).toBe(true);
+    expect(credentialsAllowed('', 'http://192.168.1.5:8000')).toBe(false);
+    expect(credentialsAllowed('', 'capacitor://localhost')).toBe(false);
+  });
+  it('never builds an Authorization header for an insecure URL', () => {
+    expect(authHeaders('http://192.168.1.5:8000', 'secret', page)).toEqual({
+      ok: false,
+      error: 'Refusing to send credentials without HTTPS',
+    });
+    expect(authHeaders('https://aura.example', 'secret', page)).toEqual({
+      ok: true,
+      headers: { Authorization: 'Bearer secret' },
+    });
   });
 });

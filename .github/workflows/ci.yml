@@ -187,11 +187,30 @@ jobs:
       - name: Smoke test
         run: |
           set -euo pipefail
-          docker run -d --name aura --read-only --tmpfs /tmp -p 127.0.0.1:8000:8000 aura-server:ci
+          docker run -d --name aura --read-only --tmpfs /tmp -v aura-ci-data:/data -p 127.0.0.1:8000:8000 aura-server:ci
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/api/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:8000/api/health | tee health.json
           python3 -c "import json; d=json.load(open('health.json')); assert d['status']=='ok' and d['version']=='$(node -p "require('./package.json').version")', d"
           curl -fsS http://127.0.0.1:8000/ | grep -q '<title>Aura</title>'
           test "$(docker exec aura id -u)" = "10001"
+      - name: Authentication smoke test (ADR-0007, real image)
+        run: |
+          set -euo pipefail
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(code http://127.0.0.1:8000/api/session)" = 401
+          out=$(docker exec aura python -m aura_server.tokens issue ci-device)
+          token=$(printf '%s\n' "$out" | tail -1)
+          echo "::add-mask::$token"
+          id=$(printf '%s\n' "$out" | sed -n 's/^Device id: \([0-9a-f]*\).*/\1/p')
+          test "$(code -H "Authorization: Bearer $token" http://127.0.0.1:8000/api/session)" = 200
+          test "$(code -H "Authorization: Bearer wrong$token" http://127.0.0.1:8000/api/session)" = 401
+          test "$(code "http://127.0.0.1:8000/api/session?token=$token")" = 401
+          docker exec aura sh -c 'stat -c %a /data/tokens.json' | grep -qx 600
+          if docker exec aura cat /data/tokens.json | grep -qF "$token"; then echo "::error::plaintext token on disk"; exit 1; fi
+          docker exec aura python -m aura_server.tokens revoke "$id"
+          test "$(code -H "Authorization: Bearer $token" http://127.0.0.1:8000/api/session)" = 401
+          if docker logs aura 2>&1 | grep -qF "$token"; then echo "::error::token in container logs"; exit 1; fi
+          docker logs aura 2>&1 | grep -F '/api/session?[redacted]'
+          echo "auth smoke test passed"
       - if: always()
         run: docker logs aura || true

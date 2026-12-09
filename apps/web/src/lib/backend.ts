@@ -82,3 +82,33 @@ export async function checkHealth(
     return { ok: false, error: e instanceof Error ? e.message : 'Network error' };
   }
 }
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * ADR-0007: a device credential may only be sent over HTTPS, or to this device itself (loopback).
+ * Plain-HTTP LAN addresses remain usable for the unauthenticated M0 health check (ADR-0003) but must
+ * never receive a token. An empty base URL means the web app's own origin.
+ */
+export function credentialsAllowed(baseUrl: string, pageOrigin: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(baseUrl === '' ? pageOrigin : baseUrl);
+  } catch {
+    return false;
+  }
+  if (url.protocol === 'https:') return true;
+  return url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname);
+}
+
+/** Authorization header for a request, or an error when the transport is not secure. */
+export function authHeaders(
+  baseUrl: string,
+  token: string,
+  pageOrigin: string,
+): { ok: true; headers: Record<string, string> } | { ok: false; error: string } {
+  if (!credentialsAllowed(baseUrl, pageOrigin)) {
+    return { ok: false, error: 'Refusing to send credentials without HTTPS' };
+  }
+  return { ok: true, headers: { Authorization: `Bearer ${token}` } };
+}

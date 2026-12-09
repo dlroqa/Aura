@@ -24,9 +24,11 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY server server
 RUN uv sync --frozen --no-dev && rm /usr/local/bin/uv
 COPY --from=web /src/apps/web/dist /app/web
-RUN useradd --system --uid 10001 aura
+RUN useradd --system --uid 10001 aura && mkdir /data && chown aura /data && chmod 700 /data
 USER aura
-ENV AURA_HOST=0.0.0.0 AURA_PORT=8000 AURA_WEB_DIST=/app/web PATH=/app/.venv/bin:$PATH
+# /data holds only hashed device tokens (ADR-0007); mount a volume there to keep pairings.
+ENV AURA_HOST=0.0.0.0 AURA_PORT=8000 AURA_WEB_DIST=/app/web AURA_TOKENS_FILE=/data/tokens.json \
+    PATH=/app/.venv/bin:$PATH
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
   CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).status == 200 else 1)"]
