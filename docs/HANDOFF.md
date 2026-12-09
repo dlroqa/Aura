@@ -1,42 +1,60 @@
 # Handoff
 
-_Last updated: 2026-12-09, M0 implementation session._
+_Last updated: 2026-12-09, M0.1 iOS session._ Previous M0 context is summarised at the end.
 
-## Environment found (Step 1 inspection)
-- Repo `dlroqa/Aura` (public), only `README.md` + one commit `6265e69` on `main`; clean tree.
-- Codespace: 4 CPU, 15 GiB RAM, no GPU. Node 24.22.2, npm 11.19.1, Python 3.14.2, Java 25 (default) + 21,
-  Gradle 9.8.2, Docker 29.9.2, gh 2.103.3 (Codespace token; Actions-permissions API returns 403).
-- No Android SDK preinstalled → installed cmdline-tools 17093898 (SHA-1 verified against Google's
-  repository2-3.xml), `platforms;android-37.0`, `build-tools;37.0.0`, `platform-tools` into `~/android-sdk`.
-- No inference infrastructure (no provider credentials, no GPU).
+## What this session did
+Owner directives: iOS primary; Siri/App Intents activation; TestFlight; consolidated M0.1 readiness
+requirements (`docs/milestones/M0.1.md`). Stayed inside M0/M0.1.
 
-## Decisions this session
-ADR-0001…0004. TypeScript 6.0.3 (typescript-eslint peer limit). httpx2 for TestClient. App id
-`io.github.dlroqa.aura`. SW not registered in native shell. Document scrolling + fixed tab bar.
+1. Research (VERIFIED, recorded in `docs/validation/m0.1-ios-siri-activation.md` and
+   `REFERENCE-VERIFICATION.md`): Apple documentation JSON for App Intents, App Shortcuts, auth policies,
+   intent modes (iOS 26+), AudioRecordingIntent (Live Activity required), AVAudioSession/AVAudioApplication,
+   background modes, App Review 2.5.4/2.5.14; Capacitor 9.1.1 iOS source; runner-images README (`xcode-27`).
+2. `npx cap add ios` (SPM template) → `apps/mobile/ios`; project edited once with the `xcodeproj` gem
+   (sources, `AppTests`, `AppUITests`, shared scheme, iOS 26.0, version 0.0.1).
+3. Swift: `Aura/Session` (controller, types), `Aura/Audio` (driver, levels, tone), `Aura/Intents`,
+   `Aura/Bridge` (plugin, JSON, bridge VC). Web: `lib/nativeSession.ts`, `screens/NativeConversation.tsx`
+   (iOS shell only), iOS probe routed through the native session.
+4. `.github/workflows/ios.yml` (simulator build/test, metadata, screenshots, unsigned archive, gated TestFlight job).
+5. Docs: ADR-0005/0006/0007, M0.1, feasibility study, `DEVICE-TESTING-IOS.md`, `IOS-DISTRIBUTION.md`;
+   ROADMAP/ARCHITECTURE/PRODUCT-REQUIREMENTS/SECURITY/TEST-STRATEGY/KNOWN-ISSUES/AGENTS updated
+   (Android-first statements removed).
 
-## Defects found and fixed during M0
-1. Playwright manifest test built `//manifest.webmanifest` (protocol-relative) → resolve with `new URL(href, page.url())`.
-2. Inner scroll container hid content from full-page screenshots → document scrolling, fixed tab bar,
-   capture-time CSS puts the bar in flow for full-page images only.
-3. Fake-mic spec leaked into WebKit/Firefox projects (per-project `testIgnore` overrides global) → explicit ignores; 95 tests listed.
-4. Kotlin: `EdgeToEdge.enable` is `enableEdgeToEdge()` in Kotlin.
-5. Lint SARIF reporter crash → SARIF output disabled (KI-004).
-
-6. CI run 1: the run summary listed no screenshot/report artifacts — they had uploaded, the summary was read
-   before the job finished (verified in the job log). The baseline-candidate artifact was also uploaded on normal
-   runs → now only on bootstrap runs.
+## Defects found and fixed (capture → root cause → fix → regression evidence)
+1. Test targets without `PRODUCT_NAME` ('.xctest' / '-Runner.app' "Multiple commands produce") — xcodeproj
+   gem default. Fixed `7e183ed`.
+2. **Duplicate-session race:** `start()` checked only the phase, which turns `.starting` when the start task
+   runs, not when it is created → two concurrent activations started the audio driver twice. Caught by
+   `testConcurrentStartsCreateOneSession` (run 48272171908); fixed `cb9d36b` (join the in-flight task); test
+   passes in runs 48275803552 and 48279674552. `stop()` had the same window; fixed identically.
+3. WebKit exposed the `aria-pressed` mic button as a Switch, so XCUITest found no button (hierarchy
+   attachment, run 48275803552). Fixed `fa8871c` (no `aria-pressed`; label names the action).
+4. Native shells with an empty server address fetched the bundled UI origin and showed WebKit's
+   "The string did not match the expected pattern" (simulator screenshot). Fixed `fa8871c`: "No server
+   address set"; unit test added; browser behaviour unchanged (CI e2e visual baselines pass).
+5. `cap sync` writes `.iOS(.v26)`, which needs Swift tools 6.2 → `experimental.ios.spm.swiftToolsVersion` (KI-016).
 
 ## CI evidence
-- Run 1 [48226845590](https://github.com/dlroqa/Aura/actions/runs/48226845590) (`fa38601`): 4/5 jobs ✓; e2e failed at the baseline bootstrap gate as designed.
-- Baselines: 24 candidates downloaded, reviewed on a contact sheet (all screens, both themes, 3 viewports; masked
-  latency and commit shown in magenta), committed in `330b2dc`.
-- Run 2 [48227310307](https://github.com/dlroqa/Aura/actions/runs/48227310307) (`330b2dc`): 5/5 jobs ✓, Playwright 93 passed / 2 skipped.
-- APK sha256 `45783b24…8708` verified locally after download.
+See `PROJECT-STATE.md` table. Green: iOS 48279674552 and CI 48279674489 on `fa8871c`.
 
-## Remaining validation
-Physical device checklist (owner). Emulator tests, secret scanning and benchmarks are planned for later milestones.
+## Not done / needs the owner
+- **Secret scanning / full dependency audit:** `.github/workflows/security.yml` is drafted but **not
+  committed**. It runs the MIT gitleaks CLI 8.30.1 (checksum-pinned) over full history, `npm audit`
+  (prod gate + full report) and `pypa/gh-action-pip-audit` v1.1.0 on the hashed `uv export`. Running gitleaks
+  and actionlint locally in this Codespace was refused by the session's permission policy, so the
+  file is unvalidated. `gitleaks-action` was rejected because of its commercial EULA. Owner: approve
+  committing it (CI then validates it), or choose an alternative (GitHub's built-in secret scanning and
+  push protection are repository settings the owner can enable).
+- TestFlight: owner steps in `IOS-DISTRIBUTION.md`; the agent must not trigger it without authorisation.
+- ADR-0007 (HTTPS + device token) — M1 gate, PROPOSED.
+- Device matrix: all rows NOT RUN.
 
 ## Next steps
-1. Owner runs DEVICE-TESTING.md and reports results → record in DEVICE-TESTING.md results log.
-2. With owner approval: open a PR `milestone/m00-foundation` → `main`, merge, tag `v0.0.1`.
-3. M1 starts only after acceptance or explicit authorisation; first M1 task is ADR for transport + closing ADR-0003.
+1. Owner reports iPhone model/iOS version; installs; runs `DEVICE-TESTING-IOS.md`.
+2. Record results; decide on `UIBackgroundModes audio` (KI-014) and L3 (KI-012) from S-3/S-5.
+3. Implement ADR-0007 if authorised within M0.1; then owner acceptance → PR to `main`, tag `v0.0.1`.
+
+## Earlier (M0) context
+Codespace: 4 CPU, no GPU, Node 24.22.2, Python 3.14.2, Android SDK installed locally (cmdline-tools
+17093898, platform 37). ADR-0001…0004. M0 defects 1–6 and CI runs 48226845590 / 48227310307 are recorded
+in git history (`f4c98d2`) and `PROJECT-STATE.md`.

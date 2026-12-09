@@ -23,10 +23,10 @@ A requirement is never ACCEPTED while device acceptance is pending.
 | AURA-SEC-001 | No secrets in repo/artifacts; least-privilege CI | M0 | `.gitignore`, `ci.yml` permissions | Review | — | IMPLEMENTED (no scanner yet) |
 | AURA-SEC-002 | CORS allow-list, no docs exposure, non-root container | M0 | `app.py`, `Dockerfile` | `test_api.py`, docker job | CI run 48227310307 | AUTO-VERIFIED |
 | AURA-SEC-003 | Remove M0 cleartext/mixed-content allowance before credentials | M1 | ADR-0003 | — | — | PLANNED |
-| AURA-IOS-001 | iOS native shell, stable bundle id, version/build numbering | M0.1 | `apps/mobile/ios`, ADR-0006 | `ios.yml` archive checks | CI (see PROJECT-STATE) | CI_PENDING |
-| AURA-IOS-002 | One idempotent session lifecycle for all activation surfaces | M0.1 | `AuraSessionController.swift` | `AuraSessionControllerTests` (fake driver) | CI | CI_PENDING |
-| AURA-IOS-003 | Siri App Intent + App Shortcuts activation ("Talk to Aura") | M0.1 | `Aura/Intents/*` | Metadata check; device S-1…S-8, S-11 | CI; device | DEVICE PENDING |
-| AURA-IOS-004 | Native audio session feasibility (permission, tone, interruptions, Bluetooth, release) | M0.1 | `NativeAudioSessionDriver.swift`, `ActivationTone.swift` | XCUITest wiring (simulator); device S-4, S-5, S-9, S-10 | CI; device | DEVICE PENDING |
+| AURA-IOS-001 | iOS native shell, stable bundle id, version/build numbering | M0.1 | `apps/mobile/ios`, ADR-0006 | `ios.yml` archive checks | iOS run 48279674552 | AUTO-VERIFIED; DEVICE PENDING (U-3) |
+| AURA-IOS-002 | One idempotent session lifecycle for all activation surfaces | M0.1 | `AuraSessionController.swift` | `AuraSessionControllerTests` (fake driver; caught a real race, fixed `cb9d36b`) | iOS run 48279674552 | AUTO-VERIFIED |
+| AURA-IOS-003 | Siri App Intent + App Shortcuts activation ("Talk to Aura") | M0.1 | `Aura/Intents/*` | Metadata check (run 48279674552); device S-1…S-8, S-11 | CI; device | DEVICE PENDING |
+| AURA-IOS-004 | Native audio session feasibility (permission, tone, interruptions, Bluetooth, release) | M0.1 | `NativeAudioSessionDriver.swift`, `ActivationTone.swift` | XCUITest wiring on simulated input (run 48279674552); device S-4, S-5, S-9, S-10 | CI; device | DEVICE PENDING |
 | AURA-IOS-005 | Locked/background activation capability levels documented, no over-claiming | M0.1 | `docs/validation/m0.1-ios-siri-activation.md` | Desk study | Doc | DONE (desk) |
 | AURA-IOS-006 | TestFlight distribution pipeline with protected secrets | M0.1 | `ios.yml` `testflight`, ADR-0006, `IOS-DISTRIBUTION.md` | — | — | BLOCKED (owner setup + authorisation) |
 | AURA-SEC-004 | Secure transport + device auth before M1 | M0.1 gate | ADR-0007 | — | — | PROPOSED |

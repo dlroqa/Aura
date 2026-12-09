@@ -15,6 +15,12 @@
   PROPOSED), M0.1 milestone, iOS feasibility study, iPhone device matrix, owner distribution guide.
 ### Changed
 - Platform priority: iOS primary, Android secondary (roadmap M5/M6 re-scoped per platform).
+- Native shells show "No server address set" instead of fetching the bundled UI origin.
+### Fixed
+- Duplicate-session race in `AuraSessionController` (concurrent activations started audio twice).
+- Native mic button exposed as a Switch to accessibility (`aria-pressed` removed).
+### Validation
+- iOS run 48279674552 and CI run 48279674489 on `fa8871c`: all green (iOS 20/20 tests, simulator only).
 
 ## [0.0.1] — M0 installable foundation (release candidate, not owner-accepted)
 ### Added
