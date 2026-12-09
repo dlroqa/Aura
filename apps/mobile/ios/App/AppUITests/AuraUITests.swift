@@ -53,7 +53,13 @@ final class AuraUITests: XCTestCase {
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.staticTexts["Standby"].waitForExistence(timeout: 30))
 
-        web.buttons["Start talking"].tap()
+        let start = web.buttons["Start talking"]
+        if !start.waitForExistence(timeout: 15) {
+            add(XCTAttachment(string: web.debugDescription))
+            XCTFail("Start talking button not exposed to accessibility")
+            return
+        }
+        start.tap()
         allowMicrophoneIfAsked()
 
         let listening = web.staticTexts["Listening"]

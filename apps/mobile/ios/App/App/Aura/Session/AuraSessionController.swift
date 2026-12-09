@@ -74,18 +74,20 @@ final class AuraSessionController {
     // MARK: Lifecycle
 
     func start(source: ActivationSource, maxDuration: Duration = defaultMaxDuration) async -> StartOutcome {
+        // Join an in-flight start first: `startTask` is set synchronously below, while the phase only
+        // becomes `.starting` once that task runs. Checking the phase alone let two concurrent
+        // requests create two sessions (caught by testConcurrentStartsCreateOneSession, CI run 48272171908).
+        if let startTask {
+            let outcome = await startTask.value
+            if case .started(let id) = outcome { return .alreadyActive(id) }
+            return outcome
+        }
         switch snapshot.phase {
         case .active:
             if let running { return .alreadyActive(running.id) }
-        case .starting:
-            if let startTask {
-                let outcome = await startTask.value
-                if case .started(let id) = outcome { return .alreadyActive(id) }
-                return outcome
-            }
         case .stopping:
             return .failed("A session is still stopping; try again.")
-        case .idle:
+        case .idle, .starting:
             break
         }
         let task = Task { @MainActor in await self.performStart(source: source, maxDuration: maxDuration) }
@@ -147,7 +149,7 @@ final class AuraSessionController {
     /// Ends the current session. Returns its report, or nil if no session was active.
     @discardableResult
     func stop(reason: EndReason) async -> SessionReport? {
-        if snapshot.phase == .starting, let startTask { _ = await startTask.value }
+        if let startTask { _ = await startTask.value }
         guard snapshot.phase == .active, running != nil else { return nil }
         // No suspension point from here on: a concurrent stop sees `.stopping`/`.idle` and returns nil.
         update { $0.phase = .stopping }

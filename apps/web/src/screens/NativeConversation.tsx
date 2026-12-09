@@ -77,13 +77,13 @@ export function NativeConversation({ state, status }: { state: SessionState; sta
         className="mic-button"
         data-active={active}
         aria-pressed={active}
+        aria-label={active ? 'End session' : 'Start talking'}
         disabled={busy || state.phase === 'starting' || state.phase === 'stopping'}
         onClick={() => void toggle()}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />
         </svg>
-        <span className="visually-hidden">{active ? 'End session' : 'Start talking'}</span>
       </button>
       <NotYet milestone="M1–M3">
         Voice session test only: Aura listens on this device and shows levels, but does not reply
