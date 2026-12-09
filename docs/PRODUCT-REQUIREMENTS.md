@@ -8,8 +8,11 @@ lightweight: a small conversational harness, not an agent framework.
   provider supports it, and an interruptible cascaded STT → LLM → TTS pipeline otherwise.
 - User-chosen inference providers (OpenAI-compatible first, Haru second).
 - Efficient, correctable, deletable personal memory (Aura Lite Memory; optional native Memorilla).
-- Local wake word and screen-off / locked-screen operation **where the OS permits** (Android first).
-- Mobile-first PWA plus a thin native Android shell (iOS later).
+- Hands-free activation **where the OS permits**: on iOS through Siri / App Shortcuts / Action
+  button (App Intents), on Android through a local wake word in a user-started foreground service.
+  No continuous standby microphone on iOS.
+- Mobile-first shared UI in thin native shells: **iOS primary**, Android secondary, PWA for browsers.
+  Milestones are distributed to the owner's iPhone through TestFlight (Xcode install as fallback).
 - Minimal configuration: provider, endpoint, API key, model, voice, personality, wake word, memory on/off.
 
 ## Non-goals
@@ -21,6 +24,7 @@ Unimplemented features must be visibly marked as unavailable.
 
 ## Privacy defaults
 Raw audio storage off. Standby audio never leaves the device. Microphone can be disabled instantly.
-Wake words are not authentication.
+Wake words and Siri phrases are not authentication. Server access requires TLS and a device token
+before any credential or conversation content is sent (ADR-0007).
 
 Requirement IDs and status: [REQUIREMENTS-TRACEABILITY.md](REQUIREMENTS-TRACEABILITY.md).

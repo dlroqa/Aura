@@ -11,4 +11,10 @@
 | KI-007 | BLOCKED | Haru (≈12 GB NVIDIA GPU) and Memorilla (80 GB GPU, Python 3.11) cannot run in the current environment (no GPU). | Owner to provide GPU host for M3/M7 |
 | KI-008 | OWNER DECISION | No LICENSE file: license choice belongs to the owner. Haru and Memorilla code are Apache-2.0. | Owner |
 | KI-009 | KNOWN LIMITATION | Service-worker registration is only tested on Chromium. | — |
-| KI-010 | KNOWN LIMITATION | iOS not started; `capacitor://localhost` origin pre-allowed only. | Post-M8 |
+| KI-010 | KNOWN LIMITATION | iOS requires iOS 26.0+ (App Intents `supportedModes`); older iPhones cannot install Aura. | Owner to confirm test device OS |
+| KI-011 | UNVERIFIED | Siri activation, locked-device behaviour, continued capture after locking, Bluetooth routing and Siri audio hand-off are untested on hardware. | `DEVICE-TESTING-IOS.md` |
+| KI-012 | KNOWN LIMITATION | iOS cannot start microphone capture from a locked phone without unlocking via an ordinary foreground intent; the documented route (`AudioRecordingIntent`) requires a Live Activity / Widget extension and is not implemented (L3). | Decide after device results (M5) |
+| KI-013 | KNOWN LIMITATION | The iOS app reaches only HTTPS servers (no ATS exception); the M0 LAN-HTTP health check works on Android only. | ADR-0007 |
+| KI-014 | DESIGN RISK | `UIBackgroundModes audio` is declared for the S-5 experiment; Apple describes it as playback. Remove if unneeded or not justifiable under App Review 2.5.4. | After S-5 |
+| KI-015 | KNOWN LIMITATION | iOS app icon and launch screen are Capacitor template assets. | Before M8 |
+| KI-016 | TOOLING | `CapApp-SPM/Package.swift` uses Swift tools 6.2 (needed for `.iOS(.v26)`); Capacitor documents tools ≥ 6.0 as not officially supported. CI compiles it. | Re-check on Capacitor updates |

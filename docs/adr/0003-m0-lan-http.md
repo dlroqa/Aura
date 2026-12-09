@@ -1,6 +1,7 @@
 # ADR-0003: Temporary cleartext/mixed content in the M0 debug APK
 
-Status: Accepted for M0 only, 2026-12-09. Must be revisited before M1 handles credentials.
+Status: Accepted for the M0 Android debug build only, 2026-12-09. Exit superseded by ADR-0007
+(PROPOSED). The iOS build has no cleartext exception.
 
 - **Requirement:** M0 physical acceptance includes "connect to backend" from a phone. The Capacitor
   WebView origin is `https://localhost`; a developer server on the LAN is usually plain `http://`.

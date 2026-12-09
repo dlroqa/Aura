@@ -1,7 +1,8 @@
 # Aura — instructions for coding agents
 
-Aura is a lightweight, voice-first personal conversational companion (React/Vite PWA + Capacitor
-Android shell + FastAPI backend). This file is the entry point for any agent or new session.
+Aura is a lightweight, voice-first personal conversational companion (React/Vite UI in Capacitor
+shells — **iOS primary**, Android secondary, PWA — + FastAPI backend). Platform priorities and the
+current readiness requirements: `docs/milestones/M0.1.md`. This file is the entry point for any agent or new session.
 **The repository is the source of truth; do not rely on conversation memory.**
 
 ## Read first, in this order
@@ -31,7 +32,10 @@ Android shell + FastAPI backend). This file is the entry point for any agent or 
 - **Privacy.** No credentials in source, logs, screenshots or artifacts. Never stream standby
   microphone audio off-device. Raw audio storage is off by default.
 - **Honesty about platforms.** Do not claim background/locked-screen mic or wake-word ability
-  that the OS does not grant. A cascaded STT→LLM→TTS pipeline is not "full-duplex".
+  that the OS does not grant. Siri only activates Aura. A single-request intent is not a
+  conversation; a cascaded STT→LLM→TTS pipeline is not "full-duplex". Simulator ≠ iPhone.
+- **Apple accounts.** Never trigger TestFlight uploads, create App Store Connect/Developer resources
+  or request credentials in chat without explicit owner authorisation (`docs/IOS-DISTRIBUTION.md`).
 - **Git.** Work on `milestone/mNN-*` branches; never force-push, rewrite history, delete
   branches, merge to `main`, tag or publish releases without owner authorisation.
 
@@ -42,6 +46,7 @@ npm run format:check && npm run lint && npm run typecheck && npm test && npm run
 uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest -W error
 npx playwright install --with-deps && npm run e2e    # needs `npm run build` first
 npm run cap:sync && (cd apps/mobile/android && ./gradlew assembleDebug testDebugUnitTest lintDebug)  # JDK 21 + Android SDK 37
+npm run cap:sync:ios     # then on macOS with Xcode 27.2: open apps/mobile/ios/App/App.xcodeproj (CI: .github/workflows/ios.yml)
 docker compose up --build                # backend + web on http://127.0.0.1:8000
 ```
 

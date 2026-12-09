@@ -91,3 +91,42 @@ Pinned exactly in `package.json`/`package-lock.json` and `pyproject.toml`/`uv.lo
 - Generated Android project: AGP 9.4.1, Gradle 9.8.2, compileSdk/targetSdk 37, minSdk 26, Java 21.
   AGP 9.4.1 compiles Kotlin without the separate Kotlin plugin (built-in Kotlin; verified by building).
 - Starlette's TestClient warns that `httpx` is deprecated in favour of `httpx2` → we use `httpx2==2.18.1`.
+
+## Apple platform documentation — VERIFIED (read 2026-12-09)
+Read from Apple's documentation JSON (`developer.apple.com/tutorials/data/documentation/<path>.json`)
+and the App Store Review Guidelines page. Facts, URLs and their use are listed in
+`docs/validation/m0.1-ios-siri-activation.md`. Key availability: `AppShortcutsProvider`, `AppShortcut`,
+`IntentAuthenticationPolicy` iOS 16.0+; `IntentModes`/`supportedModes`/`continueInForeground` iOS 26.0+;
+`openAppWhenRun` deprecated iOS 26.0; `AudioRecordingIntent` iOS 18.0+ (Live Activity required);
+`AVAudioApplication.requestRecordPermission`/`recordPermission` iOS 17.0+;
+`AVAudioSession.CategoryOptions.allowBluetoothHFP` (replaces deprecated `allowBluetooth`).
+
+## Capacitor iOS 9.1.1 — VERIFIED from installed source (`node_modules/@capacitor/ios`, `@capacitor/cli`)
+- `Package.swift`: `platforms: [.iOS(.v16)]`; package scripts test against an iOS 27.0 simulator.
+- `cap add ios` uses `ios-spm-template.tar.gz` (Swift Package Manager; no CocoaPods). The template app is
+  SwiftUI (`App.swift`, `CapacitorView.swift` returning a `CAPBridgeViewController`).
+- `CAPBridgeViewController.capacitorDidLoad()` is `open` and runs after the bridge is created;
+  `CapacitorBridge.registerPluginInstance(_:)` requires `CAPBridgedPlugin` (`identifier`, `jsName`,
+  `pluginMethods`); `addListener`/`removeListener` are exported automatically (`JSExport.swift`).
+- `cap sync ios` rewrites `CapApp-SPM/Package.swift` with `.iOS(.v<major deployment target>)` and
+  `// swift-tools-version: <experimental.ios.spm.swiftToolsVersion, default 5.9>` (`util/spm.js`).
+  It does not modify `project.pbxproj` (checked: md5 unchanged after sync).
+
+## GitHub-hosted macOS runner — VERIFIED (actions/runner-images @ `fb760e6754e2`, 2026-12-09)
+- Label `xcode-27` (GA, runner-images issue #15397): macOS 27.0.1, Xcode 27.0 / 27.1 (default) /
+  27.2 at `/Applications/Xcode_27.2.app`, iOS 27.2 simulator runtime with "iPhone 17".
+- `macos-26` image: Xcode 26.0.1–26.6, iOS 26.x simulators (not used).
+
+## Xcode project edits — tool record
+The Capacitor-generated `App.xcodeproj` was edited once with the `xcodeproj` Ruby gem 1.28.1
+(CocoaPods project library): `Aura/*` sources added to the App target, hosted `AppTests` and
+`AppUITests` targets created, deployment target 26.0, `MARKETING_VERSION` 0.0.1, shared scheme `App`.
+SDK-pinned `Foundation.framework` references that the gem adds were removed. Validated by the CI build.
+
+## Python and inference dependency compatibility (R12) — VERIFIED from sources above
+| Component | Python / runtime | Hardware | Relation to the Aura server (Python 3.14, uv 0.13.13) |
+| --- | --- | --- | --- |
+| Aura server | 3.14 (`pyproject.toml`, `uv.lock`) | CPU | — |
+| Haru 0.2.1 | its own environment (PyTorch / vLLM-Omni / MLX backends) | NVIDIA ≈12 GB (4B) | Separate process on a GPU host; Aura talks to its HTTP/WebSocket API. No shared interpreter. |
+| Memorilla 1.0.0 | `>=3.11`, hard pins torch 2.7.0, vLLM 0.9.1, transformers 4.53.3 | Linux + CUDA, 80 GB GPU | Separate service with its own Python 3.11 environment; text recall bridge (M7). Cannot be imported into the 3.14 server. |
+| OpenAI-compatible providers | n/a (HTTP API) | remote | HTTP adapter inside the server (M1). |

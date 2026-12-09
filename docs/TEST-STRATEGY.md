@@ -11,7 +11,13 @@
 | Android lint | AGP Lint | — | `android` | Static |
 | APK verification | `aapt2 dump badging`, `unzip -l` | `ci.yml` | `android` | Package id, versionName, RECORD_AUDIO permission, bundled web assets |
 | Container | docker build + run + curl | `ci.yml` | `docker` | Real image, read-only FS, non-root |
-| Physical device | Manual checklist | `docs/DEVICE-TESTING.md` | — | Owner's hardware; results only from the owner |
+| iOS unit | XCTest (hosted in the app) | `apps/mobile/ios/App/AppTests` | `ios` (ios.yml) | Session lifecycle with a **fake** audio driver; level math; JSON bridge; intent policies. iOS 27.2 **simulator** |
+| iOS UI | XCUITest | `apps/mobile/ios/App/AppUITests` | `ios` | Real app + real WebView in the **simulator**; mic button → native controller (simulator audio input, not a microphone) |
+| iOS App Intents metadata | grep of `Metadata.appintents` | `ios.yml` | `ios` | Compiler-extracted intents and phrases (Siri itself not exercised) |
+| iOS packaging | `xcodebuild archive` unsigned + `plutil` checks | `ios.yml` | `ios` | Bundle id, versions, min OS, mic purpose, background mode, assets, arm64 |
+| iOS screenshots | `simctl io screenshot` + XCUITest attachments | `ios.yml` | `ios` | Simulator rendering, light/dark |
+| Physical iPhone (primary gate) | Manual matrix | `docs/DEVICE-TESTING-IOS.md` | — | Owner's iPhone; Siri, mic, lock, Bluetooth; results only from the owner |
+| Physical Android | Manual checklist | `docs/DEVICE-TESTING.md` | — | Owner's hardware; results only from the owner |
 
 Playwright projects: `chromium-mobile-small` (360×640), `chromium-mobile-large` (Pixel 7),
 `chromium-desktop` (1280×800), `webkit-mobile` (iPhone 15 emulation), `firefox-desktop`,
@@ -34,4 +40,5 @@ Each run uploads `screenshots-<sha>`: per project, `<screen>-<theme>.png` (viewp
 
 ## Not yet covered (planned)
 Android emulator/instrumentation (M6), provider contract tests (M1), performance benchmarks (M1+),
-secret scanning workflow, recorded-audio fixtures (M2), memory recall evaluation (M4).
+secret scanning workflow (drafted, pending owner decision), recorded-audio fixtures (M2), memory
+recall evaluation (M4). Siri, locking and Bluetooth cannot be automated in CI — device matrix only.
