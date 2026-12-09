@@ -3,6 +3,12 @@
 _Last updated: 2026-12-09, M0.1 owner-authorisation session (security, lock-screen experiment,
 TestFlight review, ADR-0007 server auth)._ Stayed inside M0/M0.1. Nothing merged, tagged or uploaded.
 
+## Latest: first physical-device results (2026-12-09)
+Owner, iPhone 15 Pro Max, `705d875`: 9 categories PASS, **hands-free termination FAIL** (verbatim in
+DEVICE-TESTING-IOS.md). Awaiting: iOS version, build number, which rows each category covered, the
+failing termination path(s) and session report JSON. KI-022 lists untested hypotheses. No fix made
+yet: the root cause is unknown, and guessing would violate ENGINEERING-RULES.
+
 ## What this session did (owner authorisation items 1–7)
 1. **Security workflow** committed (`9b714ca`) after verifying every action SHA against its tag and the
    gitleaks/actionlint binaries against their release checksum files. Added actionlint; made the full

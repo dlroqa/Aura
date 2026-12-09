@@ -6,7 +6,7 @@
 | Platforms | **iOS primary**, Android secondary, PWA |
 | Version | 0.0.1 (release candidate) |
 | Branch | `milestone/m00-foundation` (not merged; no PR opened) |
-| Acceptance state | **DEVICE ACCEPTANCE PENDING** (iPhone primary; Android checklist also pending) |
+| Acceptance state | **DEVICE ACCEPTANCE PENDING** — first owner results 2026-12-09 (iPhone 15 Pro Max, `705d875`): 9 categories PASS, **hands-free termination FAILED** (KI-022, investigation). Android checklist pending |
 | Last accepted release | none |
 | Release candidate | `705d875` (code); docs-only commits after it. iOS build 8.1 (unsigned archive + simulator app) |
 | M1 | **Not started** — needs owner acceptance or explicit authorisation, and the rest of ADR-0007 (KI-021) |
@@ -60,7 +60,11 @@ an iPhone, Bluetooth, TestFlight upload, signed build, HTTPS deployment, Android
 ## Device acceptance
 PENDING. Owner: install via Xcode or TestFlight (`docs/IOS-DISTRIBUTION.md`), run
 `docs/DEVICE-TESTING-IOS.md` (U-1…U-4, S-1…S-11, **L-1…L-8** lock-screen experiment). Android:
-`docs/DEVICE-TESTING.md`. No device row has been run; none is PASSED.
+`docs/DEVICE-TESTING.md`. Owner summary of 2026-12-09 (iPhone 15 Pro Max, `705d875`): installation, interface, appearance,
+microphone permission, microphone capture, Siri activation, background audio, locked-screen
+activation, Live Activity — PASS; **hands-free termination — FAIL**. Recorded verbatim in
+`DEVICE-TESTING-IOS.md` → Results log. Per-row mapping (which U/S/L rows), iOS version, build number
+and session reports are still needed; acceptance cannot be recorded while a row has FAILED.
 
 ## Blockers
 - TestFlight: owner setup — App IDs (`io.github.dlroqa.aura`, `…aura.LiveActivity`), App Store Connect

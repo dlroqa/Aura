@@ -83,6 +83,14 @@ Notes:
 ## Results log
 | Date | Commit / build | Device / iOS | Tester | Result |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | NOT RUN |
+| 2026-12-09 | `705d875` (build number not reported) | iPhone 15 Pro Max / iOS not reported | Owner | Summary report, verbatim: Installation PASSED; Application interface PASS; Appearance PASS; Microphone permission PASS; Microphone capture PASS; Siri activation PASS; Background audio PASS; Locked-screen activation PASS; Live Activity PASS; **Hands-free termination FAIL**. Per-row (U/S/L) mapping, session reports and the failure details are pending — see notes below |
+
+Notes on the 2026-12-09 report (agent, no interpretation added to the owner's statuses):
+- The summary categories are not mapped onto individual rows until the owner confirms which
+  procedure each covered. In particular "Locked-screen activation" may be S-3 (Siri, then unlock) or
+  L-2/L-3 (lock-screen check without unlock) — these are different capability levels (L1 vs L3).
+- "Hands-free termination: FAIL" is recorded as **FAILED**; the path(s) that failed (Siri "stop talking
+  to Aura", swiping the Live Activity away, End button, time limit) and the session report
+  `endReason`/`events` are needed to reproduce and find the root cause (KI-022).
 
 Android remains secondary: its M0 checklist is [DEVICE-TESTING.md](DEVICE-TESTING.md).
