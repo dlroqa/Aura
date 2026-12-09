@@ -56,14 +56,17 @@ jobs:
           echo "--- xcodebuild export/auth options available in this Xcode ---"
           xcodebuild -help | grep -E "authenticationKey|allowProvisioningUpdates|app-store-connect|destination : String" || true
 
-      - name: Report App Intents SDK declarations used by Aura (informational; compilation is the proof)
+      - name: Report SDK declarations used by Aura (App Intents, ActivityKit; compilation is the proof)
         run: |
           sdk=$(xcrun --sdk iphoneos --show-sdk-path)
-          iface=$(find "$sdk/System/Library/Frameworks/AppIntents.framework" -name '*.swiftinterface' | head -1)
-          echo "interface: ${iface:-not found}"
-          if [ -n "$iface" ]; then
-            grep -nE "static var supportedModes|public struct IntentModes|case requiresAuthentication|protocol AppShortcutsProvider|protocol AudioRecordingIntent" "$iface" | head -20 || true
-          fi
+          for fw in AppIntents ActivityKit; do
+            iface=$(find "$sdk/System/Library/Frameworks/$fw.framework" -name 'arm64e-apple-ios.swiftinterface' | head -1)
+            [ -n "$iface" ] || iface=$(find "$sdk/System/Library/Frameworks/$fw.framework" -name '*.swiftinterface' | head -1)
+            echo "=== $fw: ${iface:-not found}"
+            [ -n "$iface" ] || continue
+            # Print each matching declaration with the preceding availability attributes.
+            grep -nE -B3 "protocol (AudioRecordingIntent|LiveActivityIntent|AppShortcutsProvider)\b|static var supportedModes|public struct IntentModes|case (requiresAuthentication|alwaysAllowed)\b|static func request\(attributes|func end\(_ content|var activityStateUpdates|var areActivitiesEnabled|public static var activities" "$iface" | head -80 || true
+          done
 
       - run: npm ci
       - run: npm run build
@@ -103,7 +106,14 @@ jobs:
           grep -rq "StopConversationIntent" "$meta"
           grep -rq "Talk to" "$meta"
           grep -rq "Start a conversation with" "$meta"
+          grep -rq "StartLockScreenCheckIntent" "$meta"
+          grep -rq "lock screen check" "$meta"
+          grep -rq "EndAuraSessionIntent" "$meta"
           echo "App Intents + App Shortcut phrases present in extracted metadata"
+          appex="$app/PlugIns/AuraLiveActivity.appex"
+          test -d "$appex" || { echo "::error::Live Activity widget extension not embedded"; ls -la "$app"; exit 1; }
+          plutil -extract NSExtension.NSExtensionPointIdentifier raw -o - "$appex/Info.plist"
+          [ "$(plutil -extract NSSupportsLiveActivities raw -o - "$app/Info.plist")" = "true" ]
 
       - name: Install app and pre-grant microphone (simulator)
         run: |
@@ -169,12 +179,25 @@ jobs:
           check MinimumOSVersion 26.0
           check CFBundleDisplayName Aura
           check UIBackgroundModes.0 audio
+          check NSSupportsLiveActivities true
+          # Live Activity widget extension: embedded, same version and build as the app (App Store
+          # Connect rejects mismatches), bundle id prefixed by the app's.
+          appex="$app/PlugIns/AuraLiveActivity.appex"
+          test -d "$appex"
+          plist="$appex/Info.plist"
+          check CFBundleIdentifier "$BUNDLE_ID.LiveActivity"
+          check CFBundleShortVersionString "$version"
+          check CFBundleVersion "${{ github.run_number }}"
+          check MinimumOSVersion 26.0
+          check NSExtension.NSExtensionPointIdentifier com.apple.widgetkit-extension
+          plist="$app/Info.plist"
           plutil -extract NSMicrophoneUsageDescription raw -o - "$plist"
           test -f "$app/public/index.html"
           test -d "$app/Metadata.appintents"
           archs=$(lipo -archs "$app/App"); echo "archs: $archs"; [[ "$archs" == *arm64* ]]
           mkdir -p "$RUNNER_TEMP/archive-info"
           plutil -convert xml1 -o "$RUNNER_TEMP/archive-info/Info.plist" "$plist"
+          plutil -convert xml1 -o "$RUNNER_TEMP/archive-info/AuraLiveActivity-Info.plist" "$appex/Info.plist"
           echo "Unsigned archive verified. It is NOT installable on a device (no signature)."
 
       - name: Package simulator app (simulator only, not installable on iPhone)

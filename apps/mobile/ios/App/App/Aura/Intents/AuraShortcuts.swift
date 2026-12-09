@@ -14,6 +14,16 @@ struct AuraShortcuts: AppShortcutsProvider {
             shortTitle: "Talk to Aura",
             systemImageName: "waveform"
         )
+        // M0.1 experiment (ADR-0008): may start the microphone without unlocking; see the intent.
+        AppShortcut(
+            intent: StartLockScreenCheckIntent(),
+            phrases: [
+                "Start a lock screen check with \(.applicationName)",
+                "Run the \(.applicationName) lock screen check",
+            ],
+            shortTitle: "Aura Lock Screen Check",
+            systemImageName: "mic.fill"
+        )
         AppShortcut(
             intent: StopConversationIntent(),
             phrases: [

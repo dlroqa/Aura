@@ -172,6 +172,12 @@ final class AuraSessionController {
         return report
     }
 
+    /// Appends a diagnostic event to the running session's report (no-op when idle).
+    func note(_ name: String, _ detail: String? = nil) {
+        guard let id = running?.id else { return }
+        handle(.note(name, detail), sessionId: id)
+    }
+
     /// Bounded diagnostic capture through the same lifecycle (no second audio engine).
     func probe(duration: Duration) async -> (outcome: StartOutcome, report: SessionReport?) {
         let outcome = await start(source: .probe, maxDuration: duration + .seconds(1))

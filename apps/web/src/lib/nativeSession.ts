@@ -8,7 +8,7 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 import type { ProbeReport } from './micProbe';
 
 export type SessionPhase = 'idle' | 'starting' | 'active' | 'stopping';
-export type ActivationSource = 'app-button' | 'app-intent' | 'probe';
+export type ActivationSource = 'app-button' | 'app-intent' | 'audio-recording-intent' | 'probe';
 
 export interface SessionReport {
   sessionId: string;
@@ -79,6 +79,7 @@ export function nativeSessionAvailable(): boolean {
 const SOURCE_LABELS: Record<ActivationSource, string> = {
   'app-button': 'microphone button',
   'app-intent': 'Siri or Shortcuts',
+  'audio-recording-intent': 'lock screen check (Siri or Shortcuts)',
   probe: 'microphone probe',
 };
 

@@ -22,6 +22,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Aura listens to you during a voice session you start. In this build audio stays on the device and is not recorded or sent.</string>
 	<key>UIApplicationSceneManifest</key>

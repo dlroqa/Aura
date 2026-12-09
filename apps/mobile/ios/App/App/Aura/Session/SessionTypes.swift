@@ -5,6 +5,9 @@ import Foundation
 enum ActivationSource: String, Sendable, CaseIterable {
     case appButton = "app-button"
     case appIntent = "app-intent"
+    /// Experimental lock-screen start (`StartLockScreenCheckIntent`, an `AudioRecordingIntent`
+    /// with a Live Activity). See docs/validation/m0.1-locked-activation-feasibility.md.
+    case audioRecordingIntent = "audio-recording-intent"
     case probe
 }
 
@@ -20,6 +23,11 @@ enum EndReason: String, Sendable {
     case interrupted
     case mediaServicesReset = "media-services-reset"
     case startFailed = "start-failed"
+    /// The Live Activity's End button (runs `EndAuraSessionIntent` in the app process).
+    case liveActivityButton = "live-activity-button"
+    /// The person dismissed the Live Activity, or the system ended it. Apple: an
+    /// `AudioRecordingIntent` recording stops without a Live Activity, so the session ends too.
+    case liveActivityEnded = "live-activity-ended"
 }
 
 enum MicPermission: String, Sendable {

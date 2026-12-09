@@ -41,6 +41,10 @@ describe('native session labels', () => {
   it('names the activation source while active', () => {
     const s: SessionState = { phase: 'active', permission: 'granted', source: 'app-intent' };
     expect(detailLabel(s)).toBe('Microphone on · started by Siri or Shortcuts');
+    const locked: SessionState = { ...s, source: 'audio-recording-intent' };
+    expect(detailLabel(locked)).toBe(
+      'Microphone on · started by lock screen check (Siri or Shortcuts)',
+    );
   });
 
   it('prefers the start error over the last report when idle', () => {
