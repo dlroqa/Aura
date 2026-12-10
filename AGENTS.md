@@ -50,7 +50,18 @@ npm run cap:sync:ios     # then on macOS with Xcode 27.2: open apps/mobile/ios/A
 docker compose up --build                # backend + web on http://127.0.0.1:8000
 ```
 
+## Documentation maintenance (binding; part of every milestone's completion criteria)
+At every milestone: (1) update `README.md` to the actual project status; (2) update its milestone
+progress table; (3) update implemented vs planned capabilities; (4) update installation
+instructions when they change; (5) update representative UI screenshots (from CI rendering
+artifacts, never mockups) when the interface changes; (6) update validation evidence from actual
+GitHub Actions results; (7) update `CHANGELOG.md`; (8) update `docs/PROJECT-STATE.md` and
+`docs/REQUIREMENTS-TRACEABILITY.md`; (9) update known limitations and ADRs as necessary; (10) verify
+documentation links and formatting (`npx prettier --check`). The README stays a concise landing
+page and does not duplicate internal records. Do not create documentation commits solely to record
+the CI results of the preceding documentation commit; cite stable workflow run links instead.
+
 ## When you finish a work cycle
-Update `docs/PROJECT-STATE.md`, `docs/HANDOFF.md`, `docs/REQUIREMENTS-TRACEABILITY.md` and
-`CHANGELOG.md` with **actual** results (commands, exit codes, commit SHA, CI run links), then give
+Update `docs/PROJECT-STATE.md`, `docs/HANDOFF.md`, `docs/REQUIREMENTS-TRACEABILITY.md`,
+`CHANGELOG.md` (and `README.md` at milestones, per *Documentation maintenance*) with **actual** results (commands, exit codes, commit SHA, CI run links), then give
 the engineering report described in `docs/ENGINEERING-RULES.md` §Reporting.

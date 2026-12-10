@@ -6,6 +6,10 @@
   `87b39c1`, verified docs head `eb40948`). Not production readiness, conversation or completed
   security. All deferrals and open known issues preserved. Merge to `main`, tag `v0.0.1` and the M1
   entry security gate (G-1…G-9) authorised.
+- README rewritten as the project landing page (vision, implemented vs planned, milestone table,
+  architecture diagram, build/install, CI-verified evidence, CI-rendered screenshots in
+  `docs/images/`, limitations, documentation index). Binding documentation-maintenance rule added
+  to `AGENTS.md`, `CLAUDE.md` and `ENGINEERING-RULES.md`.
 ### Added (owner authorisation of 2026-12-09)
 - Security workflow: gitleaks 8.30.1 full-history scan (redacted), actionlint 1.7.12, npm audit (shipped
   gate + full gate on reviewed advisories), pip-audit; all binaries/actions pinned and checksum-verified.

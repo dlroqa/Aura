@@ -1,37 +1,213 @@
 # Aura
 
-A lightweight, voice-first personal conversational companion.
+[![CI](https://github.com/dlroqa/Aura/actions/workflows/ci.yml/badge.svg)](https://github.com/dlroqa/Aura/actions/workflows/ci.yml)
+[![iOS](https://github.com/dlroqa/Aura/actions/workflows/ios.yml/badge.svg)](https://github.com/dlroqa/Aura/actions/workflows/ios.yml)
+[![Security](https://github.com/dlroqa/Aura/actions/workflows/security.yml/badge.svg)](https://github.com/dlroqa/Aura/actions/workflows/security.yml)
 
-> **Status: M0 — installable foundation (v0.0.1).** The app shell, backend health check, PWA,
-> Android packaging and a microphone feasibility probe exist. **Conversation, voice, memory and
-> wake word are not implemented yet.** See [docs/PROJECT-STATE.md](docs/PROJECT-STATE.md).
+A lightweight, voice-first personal AI companion with natural conversation, persistent memory,
+configurable inference and private connectivity. **iOS-first.**
 
-| Part | Path | Stack |
-| --- | --- | --- |
-| Web client / PWA | `apps/web` | React 19, TypeScript 6, Vite 8, vite-plugin-pwa |
-| Android shell | `apps/mobile/android` | Capacitor 9, Kotlin (AGP 9.4 built-in Kotlin) |
-| Backend | `server/aura_server` | Python 3.14, FastAPI, uvicorn |
-| Tests | `tests/` | pytest, Vitest, Playwright + axe |
-| CI | `.github/workflows/ci.yml` | GitHub Actions |
+> **Status — v0.0.1, diagnostic foundation (M0 + M0.1), owner-accepted 2026-12-10.**
+> Aura today is an installable app shell with native iOS audio-session diagnostics, a FastAPI
+> backend and a CI/test pipeline. **It does not hold conversations yet**: no speech recognition,
+> no AI replies, no synthesized speech, no conversational memory. The next step is the mandatory
+> M1 entry **security gate**, followed by the text conversation harness (M1).
+> Live status: [docs/PROJECT-STATE.md](docs/PROJECT-STATE.md).
 
-## Quick start
+## Vision
 
-```bash
-# Backend + built web client in one container (http://127.0.0.1:8000)
-docker compose up --build
+Aura is meant to be a companion you simply talk to throughout the day: say "Talk to Aura", speak
+naturally, interrupt it, and end the conversation by voice, with the phone in your pocket or on the
+table. It should remember what matters to you, under your control, and run against inference
+providers you choose, over a private connection you own.
 
-# Or for development
-npm ci && uv sync --frozen
-uv run python -m aura_server &          # API on 127.0.0.1:8000
-npm run dev -w apps/web                 # UI on http://localhost:5173 (proxies /api)
+**iOS-first strategy.** The iPhone is the primary platform and the primary acceptance gate
+(physical-device testing for every milestone). Android is secondary; the PWA is a convenience
+client. Siri and App Intents *activate* Aura; once a session is running, Aura owns its lifecycle.
+There is no continuous standby microphone on iOS.
+
+## Core objectives
+
+| Objective | State |
+| --- | --- |
+| Natural voice-first conversation (streaming STT → LLM → TTS first) | PLANNED (M1 text, M2 voice) |
+| Configurable inference providers behind adapters (OpenAI-compatible first) | PLANNED (M1) |
+| Lightweight modular-monolith architecture | IMPLEMENTED (foundation) |
+| Native full-duplex speech via [Haru](https://github.com/higurashi-ai/Haru) | PLANNED integration (M3; needs a GPU host) |
+| Independent persistent memory subsystem ("Lite Memory") | PLANNED (M4) |
+| Optional [Memorilla](https://github.com/snap-stanford/memorilla) integration | PLANNED, optional (M7; needs an 80 GB GPU) |
+| Hands-free activation and termination | PARTIAL: Siri/Shortcuts activation and Shortcuts/Action-button stop work under tested conditions; voice termination planned (M2) |
+| Locked-screen and background conversational operation | PARTIAL: diagnostic capture only; conversation planned (M5/M6) |
+| Private, secure connectivity | PARTIAL: server token auth done; pairing, Keychain and HTTPS deployment in the M1 security gate |
+
+Haru and Memorilla are **planned integrations**; neither is implemented or verified in Aura.
+
+## What exists today (v0.0.1)
+
+- Shared **React + TypeScript** UI (Talk, History, Memory, Settings; light/dark themes; accessible).
+- **Native iOS shell** (Capacitor, Swift) and **Android shell** (Capacitor, Kotlin); **PWA**.
+- **FastAPI backend**: health endpoint, per-device bearer-token authentication with hashed token
+  storage (tokens issued from the server CLI).
+- **Native iOS audio session** diagnostics: microphone capture with the `.voiceChat` mode and voice
+  processing enabled; levels only — **nothing is recorded or sent**.
+- **Diagnostic background capture** and **warm-process locked-screen microphone start**
+  (`AudioRecordingIntent` + Live Activity), verified on an iPhone with instrumented reports.
+- **Live Activity** lifecycle coupled to the session in both directions.
+- Termination via **Shortcuts and the Action button** (`StopConversationIntent`), the in-app button,
+  Live Activity dismissal and a time limit — under the tested conditions (see limitations).
+- **GitHub Actions-first** build and test: web, backend, browser e2e/visual/a11y, Android APK, iOS
+  simulator tests + unsigned archive, container smoke test, secret scan and dependency audits.
+
+Not implemented: conversation, speech recognition, synthesized replies, memory, wake word,
+production-ready locked-screen conversation.
+
+## Screenshots
+
+Rendered by the CI Playwright suite (WebKit, iPhone 15 viewport) on the foundation commit
+`c5f2198` — artifact `screenshots-86bdd04…` of
+[CI run 48538230444](https://github.com/dlroqa/Aura/actions/runs/48538230444). These are browser
+renderings of the shared UI, not device photos.
+
+| Talk (light) | Talk (dark) | History (light) | Memory (dark) | Settings (light) | Settings (dark) |
+| --- | --- | --- | --- | --- | --- |
+| <img src="docs/images/talk-light.png" width="140" alt="Talk screen, light theme: Standby orb, server connected, microphone button, not-available-yet notice"> | <img src="docs/images/talk-dark.png" width="140" alt="Talk screen, dark theme"> | <img src="docs/images/history-light.png" width="140" alt="History screen, light theme, marked not available yet"> | <img src="docs/images/memory-dark.png" width="140" alt="Memory screen, dark theme, marked not available yet"> | <img src="docs/images/settings-light.png" width="140" alt="Settings screen, light theme: appearance, server address, microphone probe"> | <img src="docs/images/settings-dark.png" width="140" alt="Settings screen, dark theme"> |
+
+## Development progress
+
+| Milestone | Status | Objective | Delivered / notes | Docs |
+| --- | --- | --- | --- | --- |
+| M0 — Foundation | **ACCEPTED** (2026-12-10) | Installable shell, backend, CI | UI shell, health API, PWA, Android APK, mic probe, CI | [M0](docs/milestones/M0.md) |
+| M0.1 — iOS engineering readiness | **ACCEPTED** (2026-12-10, RC `87b39c1`) | iOS shell, Siri activation, native audio feasibility | iOS shell, App Intents, `.voiceChat` capture, Live Activity, locked start (warm), server auth, security workflow | [M0.1](docs/milestones/M0.1.md) |
+| M1 entry security gate | PLANNED (authorised 2026-12-10) | Keychain tokens, pairing/revocation, HTTPS-only, private deployment (Tailscale Serve), lock-screen privacy policy (G-1…G-9) | — | [M0.1 → gate](docs/milestones/M0.1.md) |
+| M1 — Text conversation harness | PLANNED | Provider config, streaming text, history | — | [Roadmap](docs/ROADMAP.md) |
+| M2 — Streaming voice & natural termination | PLANNED | Native audio → streaming STT/TTS; Aura-owned voice termination | — | [ADR-0009](docs/adr/0009-aura-owned-session-lifecycle.md) |
+| M3 — Haru native full-duplex speech | PLANNED | Haru adapter, duplex audio | Needs a GPU host | [Roadmap](docs/ROADMAP.md) |
+| M4 — Lite Memory | PLANNED | Local memory with correction/deletion | — | [Roadmap](docs/ROADMAP.md) |
+| M5 — Supported activation | PLANNED | Siri/Shortcuts/Action-button hardening; Android wake word | — | [Roadmap](docs/ROADMAP.md) |
+| M6 — Background conversation | PLANNED | Continuing sessions while locked / screen off | — | [Roadmap](docs/ROADMAP.md) |
+| M7 — Optional Memorilla integration | PLANNED (optional) | Memorilla backend + recall bridge | Needs an 80 GB GPU | [Roadmap](docs/ROADMAP.md) |
+| M8 — Daily-use Aura | PLANNED | Hardening, privacy, battery, release readiness | — | [Roadmap](docs/ROADMAP.md) |
+
+## Architecture
+
+A lightweight **modular monolith**: one shared UI, thin native layers, one backend process.
+Provider-specific logic stays in adapters; memory is independent of inference. Dashed = planned.
+
+```mermaid
+flowchart LR
+  subgraph Client["Client"]
+    UI["Shared React UI<br/>(Web / PWA)"]
+    subgraph Native["Native shells (Capacitor)"]
+      IOS["iOS: App Intents, Live Activity,<br/>audio session (.voiceChat)"]
+      AND["Android shell"]
+    end
+    UI --- IOS
+    UI --- AND
+  end
+  TX["Secure transport<br/>device token (done) · HTTPS pairing (M1 gate)"]
+  subgraph Server["FastAPI backend (single process)"]
+    API["API + auth"]
+    INF["Inference provider adapters"]
+    MEM["Memory subsystem"]
+  end
+  HARU["Haru full-duplex speech"]
+  MEMO["Memorilla (optional)"]
+  Client --> TX --> API
+  API --> INF
+  API --> MEM
+  INF -.-> HARU
+  MEM -.-> MEMO
+  classDef planned stroke-dasharray: 5 5
+  class INF,MEM,HARU,MEMO planned
 ```
 
-Android: download the `aura-android-debug-apk-<sha>` artifact from a green CI run and follow
-[docs/DEVICE-TESTING.md](docs/DEVICE-TESTING.md).
+| Layer | Technology |
+| --- | --- |
+| UI / PWA | React 19, TypeScript, Vite, vite-plugin-pwa |
+| iOS | Capacitor 9, Swift, App Intents, ActivityKit, AVAudioSession (iOS 26.0+) |
+| Android | Capacitor 9, Kotlin |
+| Backend | Python 3.14, FastAPI, uvicorn |
+| Tests | Vitest, Playwright + axe, pytest, XCTest/XCUITest, Gradle unit/lint |
+| CI | GitHub Actions (`ci.yml`, `ios.yml`, `security.yml`) |
+
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [ADRs](docs/adr/).
+
+## Build and install
+
+**Toolchain:** Node ≥ 24, Python 3.14, uv 0.13.13; iOS: Xcode 27.2 on macOS (CI runner
+`xcode-27`), iOS 26.0+ device; Android: JDK 21 + Android SDK 37.
+
+```bash
+npm ci && uv sync --frozen               # install
+uv run python -m aura_server             # backend on http://127.0.0.1:8000
+npm run dev -w apps/web                  # UI on http://localhost:5173 (proxies /api)
+docker compose up --build                # backend + built UI on http://127.0.0.1:8000 (loopback only)
+```
+
+- **Checks:** see [AGENTS.md → Everyday commands](AGENTS.md#everyday-commands).
+- **PWA:** serve the built UI (`docker compose up --build`) and use the browser's install option.
+- **iOS simulator:** the [iOS workflow](.github/workflows/ios.yml) builds and tests on the simulator;
+  locally run `npm run cap:sync:ios` and open `apps/mobile/ios/App/App.xcodeproj` in Xcode.
+- **iPhone (Xcode install):** [docs/IOS-DISTRIBUTION.md → A](docs/IOS-DISTRIBUTION.md#a-direct-install-from-xcode-fallback-no-app-store-connect-needed).
+- **TestFlight:** pipeline prepared but **deferred** (not set up, no uploads).
+- **Android APK:** download `aura-android-debug-apk-<sha>` from a green CI run;
+  [docs/DEVICE-TESTING.md](docs/DEVICE-TESTING.md).
+- **Secure HTTPS deployment:** being implemented in the M1 security gate (preferred: Tailscale
+  Serve, private to your tailnet). Until then, do not expose the backend beyond localhost.
+
+## Latest verified validation
+
+Foundation commit `c5f2198` (application code identical to the accepted release candidate
+`87b39c1`). All runs are GitHub Actions; simulator ≠ iPhone.
+
+| Area | Result | Run |
+| --- | --- | --- |
+| Web (format, lint, types, Vitest, build) | ✓ Vitest 24 passed | [CI 48538230444](https://github.com/dlroqa/Aura/actions/runs/48538230444) |
+| Browser e2e / visual / a11y (5 browser projects) | ✓ 93 passed, 2 skipped | same |
+| Backend (ruff, mypy, pytest) | ✓ 37 passed | same |
+| Android APK (build, unit, lint) | ✓ on the PR run; ✗ on the push run of the same commit: Maven Central HTTP 429 (external rate limit) | same · [48538201379](https://github.com/dlroqa/Aura/actions/runs/48538201379) |
+| Container smoke + auth test | ✓ | same |
+| iOS simulator (XCTest + XCUITest, metadata, unsigned archive) | ✓ 44 tests (41 XCTest + 3 XCUITest), 0 failures; App Intents metadata ✓; unsigned archive ✓ | [iOS 48538230442](https://github.com/dlroqa/Aura/actions/runs/48538230442) |
+| Security (gitleaks, actionlint, npm/pip audit) | ✓ 3/3 jobs | [Security 48538230430](https://github.com/dlroqa/Aura/actions/runs/48538230430) |
+| Physical iPhone (15 Pro Max, iOS 26.6.2, `87b39c1`) | U-1…U-4 PASSED; device rows in [DEVICE-TESTING-IOS](docs/DEVICE-TESTING-IOS.md) | owner + instrumented |
+| Distribution | Unsigned archive only; no TestFlight, no signed build, no App Store | — |
+
+## Known limitations
+
+- **Siri voice termination** does not work during an active session; Shortcuts / Action-button stop
+  does (one failure, D-4a, on a Bluetooth route remains open). Voice termination → M2 (KI-022).
+- **AirPods microphone routing** is inconsistent → M2 (KI-024).
+- **Cold-process locked activation** is not established; locked start is verified warm-process only (KI-012).
+- **Security gate pending**: no pairing UI, Keychain storage or HTTPS deployment yet (KI-021).
+- **TestFlight** deferred; installation is via Xcode.
+- **No conversational functionality** yet (KI-001).
+- Intermittent iOS simulator UI-launch failure in CI (KI-023).
+
+Full list: [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md).
 
 ## Documentation
-Start with [AGENTS.md](AGENTS.md), then [docs/PROJECT-STATE.md](docs/PROJECT-STATE.md).
-Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
+
+| Topic | File |
+| --- | --- |
+| Project state (start here) | [docs/PROJECT-STATE.md](docs/PROJECT-STATE.md) |
+| Latest engineering handoff | [docs/HANDOFF.md](docs/HANDOFF.md) |
+| Architecture | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Roadmap | [docs/ROADMAP.md](docs/ROADMAP.md) |
+| Product requirements | [docs/PRODUCT-REQUIREMENTS.md](docs/PRODUCT-REQUIREMENTS.md) |
+| Engineering rules | [docs/ENGINEERING-RULES.md](docs/ENGINEERING-RULES.md) |
+| Requirements traceability | [docs/REQUIREMENTS-TRACEABILITY.md](docs/REQUIREMENTS-TRACEABILITY.md) |
+| Milestone acceptance records | [docs/milestones/](docs/milestones/) |
+| Device testing (iOS / Android) | [docs/DEVICE-TESTING-IOS.md](docs/DEVICE-TESTING-IOS.md) · [docs/DEVICE-TESTING.md](docs/DEVICE-TESTING.md) |
+| iOS distribution | [docs/IOS-DISTRIBUTION.md](docs/IOS-DISTRIBUTION.md) |
+| Security | [docs/SECURITY.md](docs/SECURITY.md) |
+| Test strategy | [docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md) |
+| Known issues | [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md) |
+| Architectural decision records | [docs/adr/](docs/adr/) |
+| Upstream reference verification | [docs/REFERENCE-VERIFICATION.md](docs/REFERENCE-VERIFICATION.md) |
+| Changelog | [CHANGELOG.md](CHANGELOG.md) |
+| Agent instructions | [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) |
 
 ## License
-Not yet chosen by the project owner (see [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md)).
+
+No license has been chosen yet; this is the project owner's decision (KI-008). Until a license is
+added, no rights are granted beyond those of GitHub's terms of service.

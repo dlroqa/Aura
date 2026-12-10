@@ -35,6 +35,12 @@ links or device acceptance; placeholder functionality described as working; mock
 production paths; hiding errors/regressions; silently replacing approved technology; over-engineering;
 leaking credentials; transmitting standby audio; misrepresenting OS restrictions or Memorilla compatibility.
 
+## Documentation maintenance
+Binding at every milestone and part of its completion criteria: README, progress table,
+implemented-vs-planned, install steps, CI-sourced screenshots, CI evidence, CHANGELOG,
+PROJECT-STATE, traceability, known issues/ADRs, link + format check. Full list: `AGENTS.md` →
+*Documentation maintenance*. No docs commits solely to record the preceding docs commit's CI.
+
 ## Reporting (end of every substantive cycle)
 Milestone & state · implementation & files · validation evidence (commands + exit codes, tested SHA,
 workflow run links, passed/failed/skipped/not-run) · rendering artifacts · builds & artifact IDs ·
