@@ -1,7 +1,8 @@
 # ADR-0003: Temporary cleartext/mixed content in the M0 debug APK
 
-Status: Accepted for the M0 Android debug build only, 2026-12-09. Exit superseded by ADR-0007
-(PROPOSED). The iOS build has no cleartext exception.
+Status: **SUPERSEDED (2026-12-10, gate G-6).** The allowance is removed for every Android build type
+on `milestone/m01-security-gate`; no debug exception was kept (`docs/SECURITY.md`). Previously:
+accepted for the M0 Android debug build only, 2026-12-09. The iOS build never had a cleartext exception.
 
 - **Requirement:** M0 physical acceptance includes "connect to backend" from a phone. The Capacitor
   WebView origin is `https://localhost`; a developer server on the LAN is usually plain `http://`.

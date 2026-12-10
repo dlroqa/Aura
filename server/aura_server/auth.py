@@ -4,8 +4,10 @@
   stores only their SHA-256 digests (high-entropy tokens need no slow hash or salt), with an id and a
   device name, in ``AURA_TOKENS_FILE`` (JSON). Revoking removes the entry; the file is re-read when it
   changes, so revocation takes effect on the next request without a restart.
-- Every ``/api/*`` route except ``/api/health`` requires ``Authorization: Bearer <token>``.
-  Unknown ``/api/*`` paths also answer 401 without a token (no route enumeration).
+- Every ``/api/*`` route requires ``Authorization: Bearer <token>`` unless its declared access class
+  is ``PUBLIC`` (ADR-0010; today only ``/api/health``). Unknown ``/api/*`` paths also answer 401
+  without a token (no route enumeration). ``SENSITIVE``/``ADMIN`` routes additionally answer 403
+  unless the client reports an unlocked device (``access.py``).
 - Fails closed: with no tokens file or no tokens, every protected route answers 401.
 - Never logs or echoes a presented token. Tokens in query strings are rejected.
 """
@@ -19,15 +21,19 @@ import logging
 import os
 import secrets
 import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from starlette.responses import JSONResponse
+from starlette.routing import BaseRoute
 from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.websockets import WebSocketClose
+
+from .access import REQUIRES_UNLOCKED, AccessClass, context_is_unlocked, resolve
 
 log = logging.getLogger("aura_server.auth")
 
-PUBLIC_API_PATHS = frozenset({"/api/health"})
 TOKEN_BYTES = 32
 
 
@@ -128,18 +134,33 @@ def _unauthorized(detail: str) -> JSONResponse:
     return JSONResponse({"detail": detail}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
 
 
-class BearerAuthMiddleware:
-    """ASGI middleware guarding ``/api/*``. Sets ``scope["state"]["device"]`` on success."""
+def _forbidden(detail: str) -> JSONResponse:
+    return JSONResponse({"detail": detail}, status_code=403)
 
-    def __init__(self, app: ASGIApp, store: TokenStore) -> None:
+
+class BearerAuthMiddleware:
+    """ASGI middleware guarding ``/api/*``. Sets ``scope["state"]["device"]`` on success.
+
+    ``routes`` returns the application's routes (read lazily, after they are registered)."""
+
+    def __init__(self, app: ASGIApp, store: TokenStore, routes: Callable[[], Iterable[BaseRoute]]) -> None:
         self.app = app
         self.store = store
+        self.routes = routes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path: str = scope.get("path", "")
-        if scope["type"] != "http" or not (path == "/api" or path.startswith("/api/")):
+        if not (path == "/api" or path.startswith("/api/")):
             return await self.app(scope, receive, send)
-        if path in PUBLIC_API_PATHS:
+        if scope["type"] == "websocket":
+            # Fail closed: no WebSocket API exists yet, and its handshake authentication has to be
+            # designed and tested before one is added (docs/SECURITY.md, Future transports).
+            log.warning("rejected WebSocket connection to %s (not supported)", path)
+            return await WebSocketClose(code=1008)(scope, receive, send)
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        access = resolve(self.routes(), scope)
+        if access is AccessClass.PUBLIC:
             return await self.app(scope, receive, send)
         if scope.get("method") == "OPTIONS":  # CORS preflight carries no credentials by design
             return await self.app(scope, receive, send)
@@ -159,5 +180,8 @@ class BearerAuthMiddleware:
         if device is None:
             log.warning("rejected invalid bearer token for %s", path)  # never log the token
             return await _unauthorized("Invalid token")(scope, receive, send)
+        if access in REQUIRES_UNLOCKED and not context_is_unlocked(scope):
+            log.info("denied %s route %s: device not reported unlocked", access, path)
+            return await _forbidden("This requires an unlocked device")(scope, receive, send)
         scope.setdefault("state", {})["device"] = device
         return await self.app(scope, receive, send)

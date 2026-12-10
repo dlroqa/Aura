@@ -9,10 +9,8 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   android: {
     path: '../mobile/android',
-    // M0 debug feasibility build only: lets the https://localhost WebView reach a plain-HTTP Aura
-    // server on the LAN. Must be removed before credentials cross this link (gate: M1).
-    // See docs/adr/0003-m0-lan-http.md and docs/SECURITY.md.
-    allowMixedContent: true,
+    // M1 entry security gate G-6: no mixed content and no cleartext (ADR-0003 allowance removed).
+    // The WebView origin is https://localhost; Aura servers are reached over HTTPS only.
   },
   ios: {
     path: '../mobile/ios',
@@ -25,9 +23,6 @@ const config: CapacitorConfig = {
         swiftToolsVersion: '6.2',
       },
     },
-  },
-  server: {
-    cleartext: true,
   },
 };
 

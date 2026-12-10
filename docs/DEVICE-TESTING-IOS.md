@@ -80,6 +80,27 @@ S-n: <status> | app state before: … | unlock asked: yes/no | mic indicator: ye
 Notes:
 ```
 
+## M1 entry security gate — owner checklist (P-1…P-7, build from `milestone/m01-security-gate`)
+Only gate items; foundation rows (U/S/L/D) are **not** repeated. Prerequisite: `docs/DEPLOYMENT.md`
+§1–§2 done (Tailscale on the Mac and iPhone, server on loopback, `tailscale serve --bg`), and
+`scripts/check-deployment.sh <origin>` output saved. Install: `IOS-DISTRIBUTION.md` → *Updating an
+existing Xcode installation* (this build adds Swift files: use the `git stash` / `git stash pop`
+step to keep your Team). Never put the token or the full ts.net address in a screenshot you share.
+
+| # | Steps | Expected | Gate |
+| --- | --- | --- | --- |
+| P-1 | Settings → *Security & pairing*: enter `https://<machine>.<tailnet>.ts.net` and a freshly issued token → *Pair* | "Paired with https://… as “Owner iPhone”"; token field empty | G-1, G-3, G-9 |
+| P-2 | Force-quit Aura, reopen → Settings | Still paired (Keychain); *Check connection* keeps it paired | G-1 |
+| P-3 | Lock the iPhone for 1 min, unlock, open Aura → *Check connection* | Still paired | G-1 |
+| P-4 | On the Mac: `… tokens revoke <id>` → in Aura *Check connection* | "The server no longer accepts this device (revoked)…"; pairing form shown again | G-3, G-8 |
+| P-5 | Pair form with `http://<mac-lan-ip>:8000` + any token | "The server address must start with https://."; nothing paired | G-4 |
+| P-6 | Without enabling it: Siri "start a lock screen check with Aura" while locked. Then Settings → enable *Voice activation while locked* and repeat; stop with the Action button / Shortcut while locked | Off: Siri reports that voice activation while locked is turned off, no microphone. On: session starts as in L-2/L-3; stop works while locked | G-7 |
+| P-7 | Turn the Tailscale VPN **off** on the iPhone, use cellular, open the ts.net address in Safari | Does not load (not reachable outside the tailnet) | G-5 |
+
+Report: iOS version, commit, P-1…P-7 PASS/FAIL with the on-screen text, and the
+`check-deployment.sh` output (no tokens). P-1 also proves the `Authorization` header is sent by the
+native client (a 200 from `/api/session` is impossible without it).
+
 ## Results log
 | Date | Commit / build | Device / iOS | Tester | Result |
 | --- | --- | --- | --- | --- |

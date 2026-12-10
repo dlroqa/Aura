@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { TOKENS_FILE } from './paths';
 
 // The suite runs against the production build served by the real FastAPI server,
 // the same way the Docker image serves it. Build first: `npm run build`.
@@ -11,6 +12,8 @@ export default defineConfig({
   testIgnore: '**/*.fake.spec.ts', // only the chromium-fake-mic project runs these
   outputDir: `${root}test-results/playwright`,
   snapshotPathTemplate: '{testDir}/visual/__screenshots__/{projectName}/{arg}{ext}',
+  // Fresh, test-only token store per run (pairing.spec.ts issues real tokens into it).
+  globalSetup: './global-setup.ts',
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: [
@@ -68,7 +71,11 @@ export default defineConfig({
     cwd: root,
     url: `http://127.0.0.1:${PORT}/api/health`,
     reuseExistingServer: !process.env.CI,
-    env: { AURA_PORT: String(PORT), AURA_WEB_DIST: `${root}apps/web/dist` },
+    env: {
+      AURA_PORT: String(PORT),
+      AURA_WEB_DIST: `${root}apps/web/dist`,
+      AURA_TOKENS_FILE: TOKENS_FILE,
+    },
     timeout: 60_000,
   },
 });

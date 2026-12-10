@@ -23,6 +23,13 @@ struct StartLockScreenCheckIntent: AudioRecordingIntent, LiveActivityIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
+        // KI-019 re-decided by ADR-0010 §4: `.alwaysAllowed` stays (a locked start needs it), but the
+        // intent starts nothing unless the owner enabled "Voice activation while locked" (default off).
+        let decision = LockScreenPolicy.decide(
+            .startLockedVoiceSession(activationEnabled: LockActivationSetting().isEnabled),
+            context: AccessContext.current()
+        )
+        if case .deny(let reason) = decision { throw AuraIntentError.notAllowed(reason) }
         switch await LiveActivitySessionCoordinator.shared.start() {
         case .started, .alreadyActive:
             return .result()

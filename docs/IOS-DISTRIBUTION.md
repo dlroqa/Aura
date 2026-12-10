@@ -21,20 +21,26 @@ open apps/mobile/ios/App/App.xcodeproj
 3. The iPhone needs iOS 26.0 or later (deployment target, ADR-0005).
 
 ### Updating an existing Xcode installation (keeps your signing Team)
-Your Team selection lives as an uncommitted change in `App.xcodeproj/project.pbxproj`. Commits since
-`705d875` (up to `87b39c1`) do not modify `project.pbxproj`, `Info.plist` or `CapApp-SPM`, so a pull
-keeps it. In the existing checkout:
+Your Team selection lives as an uncommitted change in `App.xcodeproj/project.pbxproj`. The M1
+security-gate build **does change `project.pbxproj`** (three new Swift files), so set your change
+aside and re-apply it. Simulated with a test Team id (8 `DEVELOPMENT_TEAM` lines): `git stash pop`
+re-applied it without conflicts (MEASURED, `REFERENCE-VERIFICATION.md`). In the existing checkout:
 ```bash
 node --version                     # must print v24 or later
 git status                         # expect only project.pbxproj modified (your Team)
-git pull --ff-only origin milestone/m00-foundation
+git stash                          # set the Team change aside
+git fetch origin
+git checkout milestone/m01-security-gate   # first time: git checkout -b milestone/m01-security-gate origin/milestone/m01-security-gate
+git pull --ff-only
+git stash pop                      # re-applies your Team
 git log --oneline -1               # note the commit you build
 npm ci && npm run cap:sync:ios
 open apps/mobile/ios/App/App.xcodeproj
 ```
-In Xcode: check *Signing & Capabilities* still shows your Team for **App** and **AuraLiveActivity**,
-then select the iPhone → *Run*. Installing over the old build keeps Aura's data. If `git pull`
-refuses because of local changes, run `git stash`, pull, then `git stash pop` (restores your Team).
+In Xcode: check *Signing & Capabilities* still shows your Team for **App** and **AuraLiveActivity**
+(if `git stash pop` reported a conflict, run `git checkout -- apps/mobile/ios/App/App.xcodeproj/project.pbxproj`
+and select the Team again in Xcode), then select the iPhone → *Run*. Installing over the old build
+keeps Aura's data (the Keychain item is new; nothing is migrated).
 
 ## B. TestFlight (preferred milestone distribution)
 Review of 2026-12-09 (owner authorisation item 3). Status of each item: **VERIFIED** (repo/CI/Apple

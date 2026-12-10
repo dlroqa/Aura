@@ -34,14 +34,52 @@
 - No token in logs, responses or URLs: query-string credentials rejected, uvicorn access log query
   strings redacted (tested against a real server process and in the CI container).
 - Client sends a token only over HTTPS or to loopback (`credentialsAllowed`).
-- Not yet: Keychain/Keystore storage and pairing UI on devices; validated HTTPS deployment.
+- Route access classes (ADR-0010, `access.py`): every `/api` route declares `public` (explicit
+  allow-list: `/api/health` only), `general`, `sensitive` or `admin`; an unclassified route stops
+  the app from starting. `sensitive`/`admin` answer 403 unless `Aura-Access-Context: unlocked`.
 
-## Accepted M0 risk — plain HTTP to a LAN server (ADR-0003)
-The M0 debug APK sets Capacitor `android.allowMixedContent: true` and `server.cleartext: true`
-(`network_security_config.xml` permits cleartext). This lets the phone reach an Aura server on the LAN
-over HTTP for the health check. Android Lint flags it (`InsecureBaseConfiguration`).
-**Gate:** must be removed or restricted to debug builds before M1 sends any credential or
-conversation content. Until then only the health JSON travels over this link.
+## M1 entry security gate controls (IMPLEMENTED on `milestone/m01-security-gate`; acceptance pending)
+| Gate | Control | Automated evidence |
+| --- | --- | --- |
+| G-1 | iOS Keychain item (`AuraSecurity.swift`): generic password, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, not synchronisable; holds origin + token + device id/name | XCTest `KeychainCredentialStoreTests` (real Security framework, simulator) |
+| G-2 | Token never persisted by the WebView: native pairing returns only state/origin/device; browser keeps it in memory only; `redirect: 'error'`, `credentials: 'omit'`, `cache: 'no-store'`; input cleared after submit; native client has no cookie store or URL cache | Playwright `pairing.spec.ts` (localStorage, sessionStorage, IndexedDB, Cache Storage, cookies, console, DOM — real server); Vitest `pairing.test.ts`; XCTest `testBridgeResultsNeverContainTheToken`, `testClientNeitherStoresNorSendsCookies` |
+| G-3 | Pairing verifies `GET /api/session` before storing; credential bound to one `https://host[:port]` origin; requests only to the bound origin and fixed `/api/` paths; re-pairing replaces the binding; 401 deletes the credential (revoked); local unpair ≠ server revocation (`tokens revoke`) | XCTest pairing/origin/revocation/unpair tests; Playwright revocation + unpair tests; pytest revocation |
+| G-4 | iOS: HTTPS-only origins, no ATS exception, no trust override (system certificate validation), redirects refused so `Authorization` is never forwarded | XCTest origin + redirect tests; `testInvalidCertificateIsRejected` against a self-signed TLS server in CI (must run, not skip); `scripts/check-transport-security.sh`; archive Info.plist check |
+| G-5 | Server bound to loopback; Tailscale Serve (not Funnel); owner-only grant | `docs/DEPLOYMENT.md`; `scripts/check-deployment.sh` on the Mac (owner) |
+| G-6 | Android: no cleartext, no mixed content in any build type (ADR-0003 allowance removed; Android API 28+ default) | `scripts/check-apk-cleartext.sh` on debug **and** release APKs in CI; source check |
+| G-7 | Lock-screen policy (ADR-0010): locked activation off by default; stop always allowed; sensitive/admin/settings need unlocked; unknown → locked | pytest `test_access_policy.py`; XCTest policy tests |
+| G-8 | Every non-public route rejects missing, malformed, invalid and revoked tokens (routes enumerated from the app) | pytest `test_access_policy.py` |
+| G-9 | iPhone ↔ deployed HTTPS endpoint | Owner device check P-1…P-7 (`DEVICE-TESTING-IOS.md`) |
+
+KNOWN LIMITATIONS: the token is typed into the shared WebView once (it is passed straight to native
+code and cleared from UI state); `Authorization` is an Apple "reserved" header that the system
+"may ignore" — the device check P-1 (a 200 from `/api/session`) is the evidence that it is sent;
+the access-context header is client-asserted (ADR-0010 §3). The browser/PWA path keeps no pairing
+across reloads by design.
+
+## Future transports and inference traffic (requirements, not implemented)
+- **Streaming HTTP (M1) / WebSocket (M2+):** made by the native client on the bound origin only,
+  with the same redirect refusal and default certificate validation. `URLSessionWebSocketTask`
+  accepts a `URLRequest` whose custom headers "remain unchanged for the handshake" (Apple), so the
+  bearer token goes in the handshake header, never in the URL or a query string (the server already
+  rejects `?token=`). Today the middleware **refuses every WebSocket connection under `/api`**
+  (close code 1008, tested), and an unclassified WebSocket route stops start-up. Adding a WebSocket
+  API requires authenticating the handshake in the same middleware, with tests, and an access class
+  per message type.
+- **CORS:** stays an allow-list of the bundled app origins; native requests carry no `Origin`. New
+  methods (POST) and headers must be added to the allow-list explicitly, with tests.
+- **Origin validation:** if the server is ever reachable under several host names, add an
+  allowed-host check (`TrustedHostMiddleware`) for the deployed name.
+- **Inference providers:** keys stay on the server; provider endpoints are never exposed to clients;
+  SSRF protection for user-supplied endpoints; no conversation data before owner gate acceptance.
+
+## Former M0 risk — plain HTTP to a LAN server (ADR-0003) — REMOVED by gate G-6
+M0 set Capacitor `android.allowMixedContent: true` and `server.cleartext: true`, which made
+`cap sync` write a main-source-set `network_security_config.xml` with
+`cleartextTrafficPermitted="true"` for **every** build type (VERIFIED in `@capacitor/cli` 9 source).
+Both options are removed; `cap sync` deleted the generated file and manifest reference. No debug
+exception was kept: Android development also uses an HTTPS server (for example the Tailscale Serve
+deployment), so no credential can travel over cleartext in any build.
 
 ## Secret scanning and dependency audits (`.github/workflows/security.yml`, IMPLEMENTED)
 Runs on every push/PR to milestone branches and `main`, weekly, and on demand; `contents: read` only.
@@ -63,7 +101,8 @@ Runs on every push/PR to milestone branches and `main`, weekly, and on demand; `
 | `glob` 11.1.0, `minimatch` 10.2.6/5.1.9 (`vite-plugin-pwa` 2.0.0 → `workbox-build` 7.4.1) | moderate (4 GHSAs: DoS, ignore-pattern bypass, escape mismatch) | listed | Build time, on repository-controlled patterns and files. | No fix: latest `workbox-build` requires `glob ^11`; npm's suggested "fix" is a downgrade to `vite-plugin-pwa` 1.1.0 — rejected. |
 
 ## Planned / gates
-- **Before M1 (ADR-0007):** device credential storage + pairing UI; HTTPS deployment validated
-  (recommended Tailscale Serve); restrict ADR-0003 cleartext to Android debug builds.
+- **M1 entry gate:** implemented above; owner device checks and acceptance pending.
+- Android Keystore credential storage when Android is back in scope (pairing is iOS-native today;
+  the Android shell uses the in-memory browser path).
 - SSRF protection for user-supplied provider endpoints (M1); Android release signing with an
   owner-held keystore (before Android distribution); persistent Android development signing (KI-020).

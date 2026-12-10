@@ -3,6 +3,7 @@ import { normalizeBackendUrl, saveBackendUrl, type HealthResult } from '../lib/b
 import { runMicProbe, type ProbeReport } from '../lib/micProbe';
 import type { ThemePreference } from '../lib/theme';
 import { NotYet } from './NotYet';
+import { Pairing } from './Pairing';
 
 interface Props {
   themePref: ThemePreference;
@@ -19,6 +20,12 @@ export function Settings(props: Props) {
       <h1 id="screen-title">Settings</h1>
       <Appearance {...props} />
       <Server {...props} />
+      <Pairing
+        onPaired={(origin) => {
+          saveBackendUrl(origin);
+          props.onBackendUrlChange(origin);
+        }}
+      />
       <MicProbe />
       <section className="card" aria-labelledby="inference-h">
         <h2 id="inference-h">Inference, voice &amp; personality</h2>

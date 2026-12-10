@@ -125,8 +125,36 @@ jobs:
           xcrun simctl install "$UDID" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
           xcrun simctl privacy "$UDID" grant microphone "$BUNDLE_ID"
 
+      - name: Untrusted local TLS server for the certificate-validation test (gate G-4)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/tls"
+          mkdir -p "$d"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$d/key.pem" -out "$d/cert.pem" \
+            -days 1 -subj "/CN=localhost" 2> "$d/openssl.log"
+          cat > "$d/serve.py" <<'PY'
+          import http.server, ssl, sys
+          d = sys.argv[1]
+          server = http.server.HTTPServer(("127.0.0.1", 8443), http.server.SimpleHTTPRequestHandler)
+          ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+          ctx.load_cert_chain(f"{d}/cert.pem", f"{d}/key.pem")
+          server.socket = ctx.wrap_socket(server.socket, server_side=True)
+          server.serve_forever()
+          PY
+          mkdir -p "$d/www"  # serve an empty directory, not the throwaway key
+          (cd "$d/www" && nohup python3 ../serve.py "$d" > ../server.log 2>&1 &)
+          for _ in $(seq 1 20); do curl -sk -o /dev/null https://localhost:8443/ && break; sleep 0.5; done
+          echo "with -k (no verification): HTTP $(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/)"
+          if curl -s -o /dev/null https://localhost:8443/; then
+            echo "::error::self-signed server was trusted by curl"; exit 1
+          fi
+          echo "certificate is untrusted by default, as intended"
+
       - name: Unit and UI tests (simulator)
         working-directory: apps/mobile/ios/App
+        env:
+          # xcodebuild passes TEST_RUNNER_-prefixed variables to the test runner without the prefix.
+          TEST_RUNNER_AURA_UNTRUSTED_TLS_URL: https://localhost:8443
         run: |
           set -euo pipefail
           xcodebuild test-without-building -project App.xcodeproj -scheme App \
@@ -134,6 +162,9 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/ios-tests.xcresult" \
             > "$RUNNER_TEMP/logs/test.log" 2>&1 || { tail -200 "$RUNNER_TEMP/logs/test.log"; exit 1; }
           grep -E "Test Case .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" "$RUNNER_TEMP/logs/test.log" || true
+          # Gate G-4: the certificate test must have run against the TLS server, not been skipped.
+          grep -E "testInvalidCertificateIsRejected\]' passed" "$RUNNER_TEMP/logs/test.log"
+          grep -E "AURA_TLS_REJECTION code=" "$RUNNER_TEMP/logs/test.log"
 
       - name: Test result summary and UI-test screenshots
         if: always()
@@ -196,6 +227,10 @@ jobs:
           check NSExtension.NSExtensionPointIdentifier com.apple.widgetkit-extension
           plist="$app/Info.plist"
           plutil -extract NSMicrophoneUsageDescription raw -o - "$plist"
+          # Gate G-4: no App Transport Security exception in the shipped app.
+          if plutil -extract NSAppTransportSecurity xml1 -o - "$plist" > /dev/null 2>&1; then
+            echo "::error::NSAppTransportSecurity present in the archived Info.plist"; exit 1
+          fi
           test -f "$app/public/index.html"
           test -d "$app/Metadata.appintents"
           archs=$(lipo -archs "$app/App"); echo "archs: $archs"; [[ "$archs" == *arm64* ]]

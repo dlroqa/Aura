@@ -5,11 +5,14 @@ enum AuraIntentError: Error, CustomLocalizedStringResourceConvertible {
     case couldNotStart(String)
     /// The stop intent did not end a session (KI-022). The message states what was observed.
     case stopNotPerformed(String)
+    /// Locked-screen activation is switched off by the owner (ADR-0010 §4, KI-019).
+    case notAllowed(String)
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .couldNotStart(let message): "Aura could not start listening. \(message)"
         case .stopNotPerformed(let message): "\(message)"
+        case .notAllowed(let message): "\(message)"
         }
     }
 }

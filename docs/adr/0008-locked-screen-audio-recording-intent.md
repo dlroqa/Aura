@@ -1,6 +1,7 @@
 # ADR-0008: Lock-screen activation experiment — AudioRecordingIntent + Live Activity
 
-Status: **ACCEPTED as an M0.1 feasibility experiment** (owner authorisation 2026-12-09, item 2).
+Status (2026-12-10): locked start now gated by the owner setting *Voice activation while locked*
+(default off; ADR-0010 §4, KI-019). Original status: **ACCEPTED as an M0.1 feasibility experiment** (owner authorisation 2026-12-09, item 2).
 Implementation compiled and unit-tested in CI; **no physical-iPhone result exists.** Evidence and
 device rows: [m0.1-locked-activation-feasibility.md](../validation/m0.1-locked-activation-feasibility.md).
 

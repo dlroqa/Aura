@@ -1,8 +1,9 @@
 # ADR-0007: Secure backend transport and authentication before M1
 
-Status: **PARTIALLY IMPLEMENTED (M0.1).** Server authentication and the client transport guard are
-implemented and tested (below). Device credential storage, the pairing UI and a validated HTTPS
-deployment are **not** done; together they remain the **M1 gate**. Supersedes the "Exit" clause of
+Status: **IMPLEMENTED on `milestone/m01-security-gate` (2026-12-10); owner gate acceptance pending.**
+Server authentication and the client transport guard (M0.1, below) are now completed by Keychain
+storage, native pairing/revocation, HTTPS-only native transport and the Tailscale Serve deployment
+guide (gate G-1…G-9: `docs/SECURITY.md`, `docs/DEPLOYMENT.md`, ADR-0010). Supersedes the "Exit" clause of
 ADR-0003.
 
 ## Context

@@ -251,3 +251,43 @@ Read from `developer.apple.com/tutorials/data/documentation/<path>.json` (HTTP 2
 - Source check (`git diff 705d875 87b39c1`, 2026-12-10): `apps/web/src/lib/theme.ts` (theme in WebView
   `localStorage`, key `aura.theme`) and `apps/mobile/ios/App/App/Info.plist` (microphone purpose text)
   are unchanged between the two installed builds. Used for the U-2/U-3 checklist.
+
+## M1 entry security gate (2026-12-10) — sources read for G-1…G-9
+- **Apple (developer.apple.com documentation JSON):**
+  - `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`: "cannot be accessed after a restart until the
+    device has been unlocked once by the user"; "After the first unlock, the data remains accessible
+    until the next restart"; items do not migrate to a new device or another device's backup.
+    `…WhenUnlockedThisDeviceOnly`: accessible "only while the device is unlocked".
+    `…WhenPasscodeSetThisDeviceOnly`: items deleted when the passcode is disabled. Article
+    *Restricting keychain item accessibility*: "Always use the most restrictive option that makes
+    sense for your app." → ADR-0010 §5 choice.
+  - `urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)`: pass nil "to
+    refuse the redirect and return the body of the redirect response"; not called for background
+    sessions (Aura uses an ephemeral session).
+  - `NSURLRequest` *Reserved HTTP headers* include `Authorization`; "the system may ignore the value
+    you set" → KI-026, device check P-1.
+  - `webSocketTask(with: URLRequest)`: "The custom HTTP headers provided by the client remain
+    unchanged for the handshake with the server."
+  - `UIApplication.isProtectedDataAvailable`: false "if data protection is enabled and the device is
+    currently locked".
+  - App Transport Security applies by default for current SDKs; requires TLS 1.2+; web-view
+    exceptions exist only through explicit keys (none used).
+- **Tailscale (tailscale.com, read 2026-12-10):** kb/1312 + kb/1242 (Serve syntax
+  `tailscale serve [--bg] <target>`, `status`, `reset`, `off`; only `http://127.0.0.1` targets for
+  proxies; `--bg` persists across reboots; Serve shares "within your Tailscale network"; recommends
+  backends listen on localhost; Serve sets `Tailscale-User-*` identity headers and strips spoofed
+  copies); kb/1153 (HTTPS via Let's Encrypt, CT logs publish machine names, "Do not enable the HTTPS
+  feature if any of your machine names contain sensitive information"); kb/1223 + CLI reference
+  (`tailscale funnel status`; Funnel needs a `funnel` node attribute; kb/1223 says disabled by
+  default while kb/1312 says "enabled by default" — contradictory, so the check script prints the
+  status for review); kb/1018 (default policy allows all devices); docs/reference/examples/grants
+  (`autogroup:member` → `autogroup:self` example, verbatim in `DEPLOYMENT.md`); kb/1098 (rename via
+  *Edit machine name*, `tailscale set --hostname`); docs/concepts/macos-variants (CLI available in
+  Standalone, App Store and open-source variants; how to enable it on the app variants NOT FOUND);
+  kb/1016, kb/1020 (install). Not read: exact `serve status`/`funnel status` output formats.
+- **Capacitor 9 CLI source (`node_modules/@capacitor/cli/dist`):** `server.cleartext` sets
+  `cleartextTrafficPermitted="true"` on the main `network_security_config.xml` base-config (all build
+  types) and reverts it when removed (marker comment `capacitor:cleartext created ref`). Observed:
+  `npx cap sync android` after removal deleted the file and the manifest reference.
+- **Experiment (agent, Codespace):** simulated owner Team change (8 × `DEVELOPMENT_TEAM` lines) survives
+  `git stash` → gate `project.pbxproj` → `git stash pop` without conflicts.
