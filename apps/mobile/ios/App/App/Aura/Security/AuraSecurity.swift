@@ -441,18 +441,18 @@ enum PairingError: Error, Equatable {
     case malformedToken
 }
 
-extension Error {
-    /// User-facing text for pairing errors. Never contains the token.
-    var pairingMessage: String {
-        switch self {
-        case let error as SecureRequestError: return error.message
-        case ServerOriginError.notHTTPS: return "The server address must start with https://."
-        case ServerOriginError.containsCredentials: return "The server address must not contain a user name or password."
-        case ServerOriginError.containsPathQueryOrFragment: return "Enter only the server address, for example https://aura.example.ts.net."
-        case is ServerOriginError: return "That is not a valid server address."
-        case PairingError.malformedToken: return "That does not look like an Aura pairing token."
-        case is KeychainError: return "The credential could not be stored securely."
-        default: return "Pairing failed."
+/// User-facing text for pairing errors. Never contains the token.
+func pairingMessage(for error: any Error) -> String {
+    if let error = error as? SecureRequestError { return error.message }
+    if let error = error as? ServerOriginError {
+        switch error {
+        case .notHTTPS: return "The server address must start with https://."
+        case .containsCredentials: return "The server address must not contain a user name or password."
+        case .containsPathQueryOrFragment: return "Enter only the server address, for example https://aura.example.ts.net."
+        case .invalid: return "That is not a valid server address."
         }
     }
+    if error as? PairingError == .malformedToken { return "That does not look like an Aura pairing token." }
+    if error is KeychainError { return "The credential could not be stored securely." }
+    return "Pairing failed."
 }

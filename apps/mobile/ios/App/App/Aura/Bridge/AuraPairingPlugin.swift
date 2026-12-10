@@ -31,7 +31,7 @@ final class AuraPairingPlugin: CAPPlugin, CAPBridgedPlugin {
                 _ = try await PairingService.shared.pair(originInput: origin, token: token)
                 call.resolve(PairingJSON.state(PairingService.shared.state))
             } catch {
-                call.reject(error.pairingMessage, "PAIRING_FAILED")
+                call.reject(pairingMessage(for: error), "PAIRING_FAILED")
             }
         }
     }
@@ -58,7 +58,7 @@ final class AuraPairingPlugin: CAPPlugin, CAPBridgedPlugin {
                 try PairingService.shared.unpair()
                 call.resolve(PairingJSON.state(PairingService.shared.state))
             } catch {
-                call.reject(error.pairingMessage, "UNPAIR_FAILED")
+                call.reject(pairingMessage(for: error), "UNPAIR_FAILED")
             }
         }
     }
