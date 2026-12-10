@@ -1,0 +1,115 @@
+name: Security
+
+# M0.1 readiness: secret scanning over the full git history and dependency vulnerability audits.
+
+on:
+  push:
+    branches: [main, 'milestone/**']
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1' # weekly: new advisories appear without code changes
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secret scan (gitleaks CLI, full history)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # gitleaks CLI is MIT-licensed. (gitleaks-action v2+ has a commercial EULA, so it is not used.)
+      GITLEAKS_VERSION: '8.30.1'
+      # From gitleaks_8.30.1_checksums.txt of the v8.30.1 release (tag commit 83d9cd6).
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks (checksum-verified)
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" version
+      - name: Scan all commits
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --verbose \
+            --report-format sarif --report-path "$RUNNER_TEMP/gitleaks.sarif" .
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gitleaks-report-${{ github.sha }}
+          path: ${{ runner.temp }}/gitleaks.sarif
+          if-no-files-found: ignore
+
+  workflows:
+    name: Workflow lint (actionlint + shellcheck)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # actionlint is MIT-licensed. Tag v1.7.12 = commit 914e7df; checksum from actionlint_1.7.12_checksums.txt.
+      ACTIONLINT_VERSION: '1.7.12'
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install actionlint (checksum-verified)
+        run: |
+          set -euo pipefail
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -version
+      - name: Lint all workflows (shellcheck integration must be active)
+        run: |
+          set -euo pipefail
+          shellcheck --version
+          "$RUNNER_TEMP/actionlint" -color
+
+  dependencies:
+    name: Dependency vulnerabilities (npm, Python)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          python-version: '3.14'
+      - run: npm ci
+      - name: npm audit — shipped dependencies (gate)
+        run: npm audit --omit=dev --audit-level=low
+      - name: npm audit — all dependencies incl. build tools (gate on unreviewed advisories)
+        run: |
+          # npm audit exits non-zero whenever advisories exist; the reviewed gate below decides.
+          npm audit --json > npm-audit-all.json || true
+          node scripts/check-npm-audit.mjs npm-audit-all.json security/npm-audit-accepted.json
+      - name: Export locked Python dependencies (all groups, hashed)
+        run: uv export --frozen --all-groups --no-emit-project --format requirements.txt -o requirements-audit.txt
+      - name: pip-audit (PyPI advisory database)
+        uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266 # v1.1.0
+        with:
+          inputs: requirements-audit.txt
+          require-hashes: true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-audit-${{ github.sha }}
+          path: |
+            npm-audit-all.json
+            requirements-audit.txt
+          if-no-files-found: warn

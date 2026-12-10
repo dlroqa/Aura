@@ -1,0 +1,89 @@
+# Changelog
+
+## [0.0.1] — M0 + M0.1 diagnostic foundation (owner-accepted 2026-12-10)
+### Accepted (2026-12-10, docs only)
+- Owner formally accepted M0 + M0.1 as the completed diagnostic foundation (release candidate
+  `87b39c1`, verified docs head `eb40948`). Not production readiness, conversation or completed
+  security. All deferrals and open known issues preserved. Merge to `main`, tag `v0.0.1` and the M1
+  entry security gate (G-1…G-9) authorised.
+- README rewritten as the project landing page (vision, implemented vs planned, milestone table,
+  architecture diagram, build/install, CI-verified evidence, CI-rendered screenshots in
+  `docs/images/`, limitations, documentation index). Binding documentation-maintenance rule added
+  to `AGENTS.md`, `CLAUDE.md` and `ENGINEERING-RULES.md`.
+### Added (owner authorisation of 2026-12-09)
+- Security workflow: gitleaks 8.30.1 full-history scan (redacted), actionlint 1.7.12, npm audit (shipped
+  gate + full gate on reviewed advisories), pip-audit; all binaries/actions pinned and checksum-verified.
+- Lock-screen feasibility experiment (ADR-0008): `StartLockScreenCheckIntent` (AudioRecordingIntent +
+  LiveActivityIntent, background, no unlock), `AuraLiveActivity` widget extension, Live Activity coupled
+  to the shared session controller in both directions, End button intent, launch-time cleanup.
+- Backend device-token authentication (ADR-0007 part): `/api/*` protected except health, hashed tokens,
+  `python -m aura_server.tokens`, `/api/session`, access-log query redaction; client HTTPS-only
+  credential guard; `aura-data` volume.
+### Device results (2026-12-09, docs only)
+- KI-022 diagnostic report recorded: Siri termination does not work while a session is active (Siri
+  unresponsive); Live Activity dismissal / End button, time limit and app button PASS. Follow-up
+  tests D-1…D-5 added to `DEVICE-TESTING-IOS.md`. No code change.
+- KI-022 investigation note (`docs/validation/m0.1-ki022-termination.md`): established behaviour by
+  evidence type, D-test interpretation, supported termination paths, proposal (defer as a documented
+  limitation under conditions, or keep as blocker — owner decides).
+- D-1…D-6 owner results recorded (iOS 26.6.2, no JSON); KI-022 reassessed: the evidence points to the
+  `StopConversationIntent` path (Action-button stop also fails), not to wake-word availability.
+- ADR-0009 (PROPOSED): Siri as activation; Aura-owned in-session lifecycle and on-device voice
+  termination for future milestones; candidates documented from Apple docs, none selected.
+### Device results and owner disposition (2026-12-10, docs only)
+- Retest on `87b39c1` (iPhone 15 Pro Max, iOS 26.6.2) recorded from extracted diagnostic JSON:
+  six-row retest (D-4a FAILED, D-4b/D-5a/D-5b/L-2/L-3 PASS, D-6 AMBIGUOUS) and supplemental A–D
+  (A–C PASS, D FAIL). `StopConversationIntent` ended sessions 6× (instrumented); D-4a and the
+  Siri-voice stop recorded no invocation. Locked start via `AudioRecordingIntent` instrumented (L-2/L-3).
+- Owner scope decisions recorded: KI-022 deferred limitation (Siri-voice stop → M2, D-4a kept
+  FAILED); Aura-owned voice termination mandatory in M2 (ADR-0009); KI-024 → M2; TestFlight,
+  Android device testing and KI-020 deferred; KI-025 removed/restricted before external distribution;
+  Keychain/pairing/HTTPS moved to the mandatory **M1 entry security gate** (G-1…G-9, planned).
+- M0.1 exit criteria updated; U-1…U-4 owner checklist and device-row reconciliation added. KI-024
+  (inconsistent AirPods routing) and KI-025 (diagnostic code) added. Corrected the Security run job count (3).
+### Device results (2026-12-10, U-series on `87b39c1`, docs only)
+- U-1, U-2, U-3a, U-3b PASSED (owner-confirmed, no screenshots; U-3b = theme kept across the update
+  `705d875` → `87b39c1`). U-4 PASSED (instrumented; both raw probe reports recorded; RMS −69.0 →
+  −21.4 dBFS when speaking). M0.1 exit criterion 2 met; only owner acceptance (criterion 5) remains.
+- Proposed (not started) M1 entry security gate implementation plan added to HANDOFF.
+### Changed (2026-12-09, KI-022 diagnostic build `87b39c1`)
+- `StopConversationIntent` records every invocation (process, mode, lock state, controller instance,
+  session found, microphone and Live Activity termination, outcome) and reports success only when a
+  session was stopped; "no active session" is now an error instead of a silent success. Stop logic
+  unchanged; no audio configuration change; KI-022 unresolved.
+- iOS Talk screen: "Stop diagnostics (KI-022)" panel with Copy diagnostic report / Refresh / Clear.
+- Root `package.json` `engines.node` `>=24.0.0` (was `>=22.12.0`; `@capacitor/cli` requires 24).
+### Changed (2026-12-09)
+- iOS build number is `<run_number>.<run_attempt>` (re-runs no longer reuse a build number).
+- `pip-audit` no longer passes the redundant `no-deps` flag.
+### Added
+- Native iOS shell (Capacitor 9.1.1, SPM, iOS 26.0+, bundle id `io.github.dlroqa.aura`).
+- `AuraSessionController`: one idempotent, time-bounded native session lifecycle for the mic button,
+  Siri / App Shortcuts / Action button (`StartConversationIntent`, `StopConversationIntent`,
+  `AuraShortcuts`) and the mic probe.
+- `NativeAudioSessionDriver`: AVAudioSession `.playAndRecord`/`.voiceChat` + AVAudioEngine level-only
+  capture, activation tone, interruption/route/lifecycle/lock event recording; no audio retained or sent.
+- `AuraSession` Capacitor plugin; iOS-only native session panel on the Talk screen with session reports.
+- `.github/workflows/ios.yml`: Xcode 27.2 simulator build, XCTest + XCUITest, App Intents metadata
+  check, screenshots, unsigned archive verification, gated TestFlight job (not run).
+- Docs: ADR-0005 (iOS primary, Siri activation), ADR-0006 (TestFlight), ADR-0007 (secure transport,
+  PROPOSED), M0.1 milestone, iOS feasibility study, iPhone device matrix, owner distribution guide.
+### Changed
+- Platform priority: iOS primary, Android secondary (roadmap M5/M6 re-scoped per platform).
+- Native shells show "No server address set" instead of fetching the bundled UI origin.
+### Fixed
+- Duplicate-session race in `AuraSessionController` (concurrent activations started audio twice).
+- Native mic button exposed as a Switch to accessibility (`aria-pressed` removed).
+### Validation
+- 2026-12-09 on `705d875`: CI 48289831782, Security 48289831852, iOS 48289832184 — all green
+  (iOS 33/33 simulator tests; pytest 37; Vitest 20; Playwright 93 passed / 2 skipped). No device tests.
+- iOS run 48279674552 and CI run 48279674489 on `fa8871c`: all green (iOS 20/20 tests, simulator only).
+
+## [0.0.1] — M0 installable foundation (release candidate, not owner-accepted)
+### Added
+- FastAPI backend with `GET /api/health` (version, API version, feature flags all false), CORS allow-list, optional static web serving.
+- React/TypeScript mobile-first PWA: Conversation, History, Memory, Settings; light/dark/system theme; server URL + health check; microphone feasibility probe.
+- Capacitor 9 Android project (`io.github.dlroqa.aura`) with Kotlin `AuraAudioProbe` plugin.
+- Docker image + compose file (non-root, read-only capable).
+- GitHub Actions CI: web, backend, Playwright e2e/a11y/visual, Android APK, container smoke test.
+- Project documentation, reference verification of Haru and Memorilla, ADRs 0001–0004.

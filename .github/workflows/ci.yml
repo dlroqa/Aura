@@ -1,0 +1,216 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'milestone/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24'
+  PYTHON_VERSION: '3.14'
+  UV_VERSION: '0.13.13'
+
+jobs:
+  web:
+    name: Web (format, lint, types, unit, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=low
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aura-web-dist-${{ github.sha }}
+          path: apps/web/dist
+          if-no-files-found: error
+
+  backend:
+    name: Backend (ruff, mypy, pytest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest -W error --junitxml=test-results/pytest-junit.xml
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-test-results-${{ github.sha }}
+          path: test-results/
+          if-no-files-found: warn
+
+  e2e:
+    name: Browser rendering, e2e, accessibility, visual
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: npm ci
+      - run: uv sync --frozen --no-dev
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Playwright (all projects)
+        id: playwright
+        run: |
+          if [ -d tests/visual/__screenshots__ ]; then
+            npm run e2e
+          else
+            # Bootstrap only: no approved baselines exist yet. Generate candidates for review,
+            # then fail so that nothing is silently accepted. See docs/TEST-STRATEGY.md.
+            echo "bootstrap=true" >> "$GITHUB_OUTPUT"
+            npm run e2e -- --update-snapshots=missing
+            echo "::error::No approved visual baselines in tests/visual/__screenshots__. Review the 'visual-baseline-candidates' artifact and commit it."
+            exit 1
+          fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-${{ github.sha }}
+          path: test-results/screenshots/
+          if-no-files-found: warn
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-${{ github.sha }}
+          path: |
+            test-results/playwright-report/
+            test-results/playwright-junit.xml
+            test-results/playwright/
+          if-no-files-found: warn
+      - if: always() && steps.playwright.outputs.bootstrap == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-baseline-candidates-${{ github.sha }}
+          path: tests/visual/__screenshots__/
+          if-no-files-found: ignore
+
+  android:
+    name: Android APK (build, unit test, lint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+          validate-wrappers: true
+      - run: npm ci
+      - run: npm run cap:sync
+      - name: Toolchain report
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"; java -version 2>&1 | head -1
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" || true
+      - name: Gradle assembleDebug, unit tests, lint
+        working-directory: apps/mobile/android
+        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug
+      - name: Verify and name APK
+        id: apk
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          src=apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          name="aura-${version}-debug-${GITHUB_SHA::12}.apk"
+          mkdir -p dist-apk && cp "$src" "dist-apk/$name"
+          aapt2=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name aapt2 | sort -V | tail -1)
+          "$aapt2" dump badging "dist-apk/$name" | tee dist-apk/badging.txt | head -5
+          grep -q "package: name='io.github.dlroqa.aura'" dist-apk/badging.txt
+          grep -q "versionName='${version}'" dist-apk/badging.txt
+          grep -q "uses-permission: name='android.permission.RECORD_AUDIO'" dist-apk/badging.txt
+          unzip -l "dist-apk/$name" | grep -q "assets/public/index.html"
+          (cd dist-apk && sha256sum "$name" > "$name.sha256" && cat "$name.sha256")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aura-android-debug-apk-${{ github.sha }}
+          path: dist-apk/
+          if-no-files-found: error
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports-${{ github.sha }}
+          path: |
+            apps/mobile/android/app/build/reports/
+            apps/mobile/android/app/build/test-results/
+          if-no-files-found: warn
+
+  docker:
+    name: Backend container (build, smoke test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build image
+        run: docker build --build-arg "AURA_COMMIT=${GITHUB_SHA::12}" -t aura-server:ci .
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          docker run -d --name aura --read-only --tmpfs /tmp -v aura-ci-data:/data -p 127.0.0.1:8000:8000 aura-server:ci
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/api/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8000/api/health | tee health.json
+          python3 -c "import json; d=json.load(open('health.json')); assert d['status']=='ok' and d['version']=='$(node -p "require('./package.json').version")', d"
+          curl -fsS http://127.0.0.1:8000/ | grep -q '<title>Aura</title>'
+          test "$(docker exec aura id -u)" = "10001"
+      - name: Authentication smoke test (ADR-0007, real image)
+        run: |
+          set -euo pipefail
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(code http://127.0.0.1:8000/api/session)" = 401
+          out=$(docker exec aura python -m aura_server.tokens issue ci-device)
+          token=$(printf '%s\n' "$out" | tail -1)
+          echo "::add-mask::$token"
+          id=$(printf '%s\n' "$out" | sed -n 's/^Device id: \([0-9a-f]*\).*/\1/p')
+          test "$(code -H "Authorization: Bearer $token" http://127.0.0.1:8000/api/session)" = 200
+          test "$(code -H "Authorization: Bearer wrong$token" http://127.0.0.1:8000/api/session)" = 401
+          test "$(code "http://127.0.0.1:8000/api/session?token=$token")" = 401
+          docker exec aura sh -c 'stat -c %a /data/tokens.json' | grep -qx 600
+          if docker exec aura cat /data/tokens.json | grep -qF "$token"; then echo "::error::plaintext token on disk"; exit 1; fi
+          docker exec aura python -m aura_server.tokens revoke "$id"
+          test "$(code -H "Authorization: Bearer $token" http://127.0.0.1:8000/api/session)" = 401
+          if docker logs aura 2>&1 | grep -qF "$token"; then echo "::error::token in container logs"; exit 1; fi
+          docker logs aura 2>&1 | grep -F '/api/session?[redacted]'
+          echo "auth smoke test passed"
+      - if: always()
+        run: docker logs aura || true

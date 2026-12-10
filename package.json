@@ -1,0 +1,29 @@
+{
+  "name": "aura",
+  "private": true,
+  "type": "module",
+  "version": "0.0.1",
+  "workspaces": [
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "lint": "npm run lint -w apps/web",
+    "typecheck": "npm run typecheck -w apps/web && tsc -p tests/tsconfig.json",
+    "test": "npm run test -w apps/web",
+    "build": "npm run build -w apps/web",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "icons": "node scripts/generate-icons.mjs",
+    "cap:sync": "npm run build && cd apps/web && cap sync android",
+    "cap:sync:ios": "npm run build && cd apps/web && cap sync ios"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4"
+  }
+}

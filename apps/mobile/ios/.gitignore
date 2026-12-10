@@ -1,0 +1,19 @@
+App/build
+App/Pods
+App/output
+App/App/public
+DerivedData
+xcuserdata
+
+# Cordova plugins for Capacitor
+capacitor-cordova-ios-plugins
+
+# Generated Config files
+App/App/capacitor.config.json
+App/App/config.xml
+
+# Capacitor SPM symlinks into node_modules (recreated by `cap sync ios`)
+App/CapApp-SPM/symlinks
+# CI / local build outputs
+build/
+*.xcresult
