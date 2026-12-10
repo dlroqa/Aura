@@ -6,7 +6,7 @@
 | Platforms | **iOS primary**, Android secondary, PWA |
 | Version | 0.0.1 (release candidate) |
 | Branch | `milestone/m00-foundation` (not merged; no PR opened) |
-| Acceptance state | **DEVICE ACCEPTANCE PENDING** (M0.1 **not** accepted). 2026-12-10 retest on `87b39c1` (iOS 26.6.2, ten instrumented tests: 7 PASS / 2 FAIL / 1 AMBIGUOUS): `StopConversationIntent` ended sessions 6× (Shortcuts, Action button unlocked/locked, locked with Live Activity); **D-4a FAILED** (kept, unresolved); Siri-voice stop: no invocation recorded; L-2/L-3 locked start PASSED (instrumented, warm process); D-6 AMBIGUOUS. **Owner scope decisions 2026-12-10** (`milestones/M0.1.md`): KI-022 deferred limitation (Siri-voice stop → M2), KI-024 → M2, security → M1 entry gate. Remaining: U-1…U-4 on `87b39c1`, owner acceptance. Earlier: D-1…D-6 (2026-12-09, iOS 26.6.2): D-5 Action-button stop FAILED; KI-022 now points to the stop intent (validation/m0.1-ki022-termination.md §7). Earlier: first owner results 2026-12-09 (iPhone 15 Pro Max, `705d875`): 9 categories PASS, **hands-free termination FAILED** (KI-022). Diagnostic report same day: only **Siri** termination fails (Siri does not respond while a session is active, locked and unlocked); Live Activity dismissal, End button, time limit, app button PASS. Android checklist pending |
+| Acceptance state | **DEVICE ACCEPTANCE PENDING** (M0.1 **not** accepted). **All M0.1 exit criteria except owner acceptance (criterion 5) are met** (criteria 3 and 4 by owner scope decision, not by completed work). **U-1…U-4 PASSED on `87b39c1`** (2026-12-10, iOS 26.6.2, Xcode install): U-1, U-2, U-3a, U-3b owner-confirmed (no screenshots); U-4 instrumented (two probe reports, RMS −69.0 → −21.4 dBFS). 2026-12-10 retest on `87b39c1` (iOS 26.6.2, ten instrumented tests: 7 PASS / 2 FAIL / 1 AMBIGUOUS): `StopConversationIntent` ended sessions 6× (Shortcuts, Action button unlocked/locked, locked with Live Activity); **D-4a FAILED** (kept, unresolved); Siri-voice stop: no invocation recorded; L-2/L-3 locked start PASSED (instrumented, warm process); D-6 AMBIGUOUS. **Owner scope decisions 2026-12-10** (`milestones/M0.1.md`): KI-022 deferred limitation (Siri-voice stop → M2), KI-024 → M2, security → M1 entry gate. Remaining: owner acceptance. Earlier: D-1…D-6 (2026-12-09, iOS 26.6.2): D-5 Action-button stop FAILED; KI-022 now points to the stop intent (validation/m0.1-ki022-termination.md §7). Earlier: first owner results 2026-12-09 (iPhone 15 Pro Max, `705d875`): 9 categories PASS, **hands-free termination FAILED** (KI-022). Diagnostic report same day: only **Siri** termination fails (Siri does not respond while a session is active, locked and unlocked); Live Activity dismissal, End button, time limit, app button PASS. Android checklist pending |
 | Last accepted release | none |
 | Release candidate | **`87b39c1`** (KI-022 diagnostic build; docs-only commits after it). Automated validation: CI ✓ (48398465449), Security ✓, iOS ✓ 44/44 on code-identical `0b287f0` (48441090018); earlier iOS attempts hit KI-023. Previous: `705d875` (installed on the owner's iPhone) |
 | M1 | **Not started** — needs owner acceptance or explicit authorisation; then the **mandatory M1 entry security gate** G-1…G-9 must pass before any conversation work or real conversational data |
@@ -66,8 +66,8 @@ Not run anywhere: Siri, real microphone, locked device, lock-screen microphone s
 an iPhone, Bluetooth, TestFlight upload, signed build, HTTPS deployment, Android emulator, benchmarks.
 
 ## Device acceptance
-PENDING. Current evidence and row-by-row reconciliation: `DEVICE-TESTING-IOS.md` → *2026-12-10*
-sections. Remaining owner items: U-1…U-4 checklist there. Original instructions: install via Xcode or TestFlight (`docs/IOS-DISTRIBUTION.md`), run
+PENDING (owner acceptance only). Current evidence and row-by-row reconciliation: `DEVICE-TESTING-IOS.md` →
+*2026-12-10* sections, including *U-series on `87b39c1`* (U-1…U-4 PASSED, both raw probe reports). Original instructions: install via Xcode or TestFlight (`docs/IOS-DISTRIBUTION.md`), run
 `docs/DEVICE-TESTING-IOS.md` (U-1…U-4, S-1…S-11, **L-1…L-8** lock-screen experiment). Android:
 `docs/DEVICE-TESTING.md`. Owner summary of 2026-12-09 (iPhone 15 Pro Max, `705d875`): installation, interface, appearance,
 microphone permission, microphone capture, Siri activation, background audio, locked-screen
@@ -90,9 +90,10 @@ Exit criteria: `docs/milestones/M0.1.md` (updated 2026-12-10).
 - Criterion 3 (R9): **met by scope decision**: moved to the M1 entry security gate; holds only while
   M0.1 stays diagnostic-only. Not completed security work.
 - Criterion 4 (KI-022 disposition): **met by scope decision** (Siri-voice stop → M2; D-4a kept FAILED).
-- Criterion 2: **open**. Owner runs U-1, U-3a and U-4 on `87b39c1` and confirms U-2 (about
-  5 minutes). U-3b (theme kept across an update) is verified by an Xcode reinstall or explicitly deferred.
-  Optional confirmations: S-5 status (D-5b evidence), L-5 Live Activity content.
+- Criterion 2: **met** (2026-12-10). U-1, U-2, U-3a, U-3b PASSED (owner-confirmed observations, no
+  screenshots; U-3b on the real update `705d875` → `87b39c1`). U-4 PASSED (instrumented: two probe
+  reports, RMS +47.6 dB, peak +55.2 dB when speaking). Optional, not required by any criterion: S-5
+  owner status (D-5b evidence exists), L-5 Live Activity content confirmation.
 - Criterion 5: **open**. Owner acceptance recorded here. Merge, tag and M1 then each need separate
   authorisation.
 
@@ -102,9 +103,11 @@ distribution; KI-025 diagnostics → removed or restricted before external distr
 KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 hardening).
 
 ## Immediate next action
-Owner: U-series checklist (`DEVICE-TESTING-IOS.md` → *Remaining owner checklist*), U-3b choice, then
-acceptance or not. No further KI-022 tests are requested. T-1 is optional. Agent: wait. Do not merge,
-tag, mark M0.1 accepted or start M1 without explicit owner authorisation.
+Owner: decide on M0.1 acceptance (criterion 5). Merge to `main`, tag `v0.0.1` and starting M1 each
+need separate explicit authorisation. No further device tests are requested. Agent: wait. The
+proposed M1 entry security gate plan is in `HANDOFF.md` → *Proposed M1 entry-gate plan*; it is a
+proposal only, nothing is started.
+Previous next action (completed 2026-12-10): owner U-series checklist on `87b39c1`.
 Previous next action (superseded):
 KI-022 diagnostic build `87b39c1` (owner-authorised; diagnostic only, no fix): owner updates the
 Xcode install (`IOS-DISTRIBUTION.md` → *Updating an existing Xcode installation*; Node ≥ 24) and runs

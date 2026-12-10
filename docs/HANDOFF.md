@@ -1,9 +1,102 @@
 # Handoff
 
-_Last updated: 2026-12-10, retest evidence + owner disposition (docs commit); before that the KI-022 diagnostic build; before that 2026-12-09, M0.1 owner-authorisation session (security, lock-screen experiment,
+_Last updated: 2026-12-10, U-series owner validation on `87b39c1` (docs commit); before that retest evidence + owner disposition (docs commit); before that the KI-022 diagnostic build; before that 2026-12-09, M0.1 owner-authorisation session (security, lock-screen experiment,
 TestFlight review, ADR-0007 server auth)._ Stayed inside M0/M0.1. Nothing merged, tagged or uploaded.
 
-## Latest: retest evidence + owner disposition (2026-12-10, docs only)
+## Latest: U-series owner validation on `87b39c1` (2026-12-10, docs only)
+The owner authorised recording these results and committing and pushing the documentation. The
+owner did **not** authorise M0.1 acceptance, a merge to `main`, the `v0.0.1` tag or starting M1.
+- iPhone 15 Pro Max, iOS 26.6.2, `87b39c1`, Xcode physical-device build. U-1, U-2, U-3a, U-3b
+  PASSED: owner-confirmed observations, no screenshots. U-3b covers the real update
+  `705d875` → `87b39c1`. U-4 PASSED, instrumented: both probe reports are verbatim in
+  DEVICE-TESTING-IOS. RMS went from −69.0 to −21.4 dBFS (+47.6 dB) and peak from −56.2 to −1.0 dBFS
+  (+55.2 dB) when speaking. Both probes used `.voiceChat` on `MicrophoneBuiltIn` and ended
+  `probe-complete`.
+- Code fact recorded: the probe's `echoCancellation` is the `voiceProcessing` flag
+  (`SessionJSON.swift`). It shows voice processing was enabled; it does not measure AEC quality. The
+  −1.0 dBFS speaking peak is near full scale and is noted for M2 input tuning. It is not a failure.
+- `git diff 87b39c1 HEAD` outside `docs/` and `CHANGELOG.md` is empty, so the release-candidate
+  code is unchanged.
+- Exit criteria (M0.1.md): 1 met (CI). 2 **met** (this record). 3 and 4 met **by owner scope
+  decision**, not by completed work. **5 open**: owner acceptance.
+
+### Reconciliation against all evidence (agent)
+- Required by the exit criteria and complete: U-1…U-4, CI green on the release candidate, and the
+  KI-022 disposition.
+- Recorded, but not blocking under criterion 2 ("any status, honestly"):
+  - D-4a FAILED (kept, KI-022 recurrence monitoring).
+  - S-10 Siri / L-6c FAILED and deferred to M2 (KI-022).
+  - D-6 / S-3 AMBIGUOUS (Siri disambiguation "Aura or Phone?").
+  - S-9 deferred to M2 (KI-024).
+  - S-2, S-4, S-6, S-7, S-8, S-11, L-1, L-4, L-7, L-8 NOT RUN.
+  - Owner statuses not given: S-5 (D-5b instrumented evidence exists) and L-5 content.
+- No outstanding requirement needs a device test. No device test is requested.
+- Explicitly deferred (owner decisions 2026-12-10):
+  - Siri-voice termination → M2. Aura-owned voice termination is mandatory in M2 (ADR-0009).
+  - KI-024 → M2.
+  - TestFlight → when needed.
+  - Android device testing and KI-020 signing → before Android distribution.
+  - KI-025 diagnostics → removed or restricted before external distribution.
+  - R9 security → M1 entry gate G-1…G-9.
+- Still open: KI-023 (CI simulator flake), KI-019 (decided in G-7), KI-014/KI-017.
+
+### Proposed M1 entry-gate plan (PROPOSED DESIGN — not authorised, nothing started)
+The gate items are G-1…G-9 in M0.1.md. No conversation code or real conversational data until all
+are verified. Facts checked for this plan:
+- VERIFIED: `Info.plist` has no `NSAppTransportSecurity` key.
+- VERIFIED: Android `network_security_config.xml` has `base-config cleartextTrafficPermitted="true"`
+  for every build.
+- VERIFIED: the server has `/api/health` (public) and `/api/session` (protected).
+- VERIFIED: the backend URL and the theme use `localStorage`. No token is stored anywhere yet.
+
+0. **Owner decisions first:**
+   - (a) authorise the gate work, and choose the branch: a new `milestone/m01-security-gate` from
+     `main` after the M0.1 merge, or from this branch;
+   - (b) confirm Tailscale Serve: a Tailscale account, and the app on the Mac/server and the iPhone
+     (ADR-0007 marks iOS app availability UNVERIFIED);
+   - (c) pairing UX — recommended: paste the token issued with `python -m aura_server.tokens issue`
+     once; no QR code yet;
+   - (d) G-7 policy content.
+1. **G-7 policy ADR (ADR-0010) before any code.**
+   - What may start, be spoken or shown while locked.
+   - Re-decide KI-019 (`StartLockScreenCheckIntent` is `.alwaysAllowed`).
+   - Live Activity content limits; no history or responses on the Lock Screen unless approved.
+   - Needs owner approval. Tests follow the chosen policy.
+2. **G-1 + G-2 + G-3 (one change).**
+   - A native `AuraCredentialPlugin` (Swift, Security framework Keychain item, this-device-only
+     accessibility; exact attribute to be verified against Apple docs) with save/load/delete.
+   - The web layer holds the token **in memory only**, and `authHeaders` keeps the existing
+     HTTPS-only guard.
+   - A Settings pairing screen: enter the URL and token → `GET /api/session` → store on success;
+     "Unpair" deletes the item. A 401 shows "not paired / revoked".
+   - Tests: XCTests for the plugin (Keychain behaviour in the CI simulator is UNVERIFIED and must be
+     checked); Vitest that no credential reaches `localStorage`; Playwright that inspects
+     `localStorage`, IndexedDB and cookies after pairing (G-2).
+   - New Swift files change `project.pbxproj`. The owner may have to re-select the signing Team after
+     pulling. KNOWN LIMITATION, stated up front.
+   - Android Keystore stays out while Android is out of scope.
+3. **G-4 / G-6 / G-8 CI checks.**
+   - G-4: a CI assertion that `Info.plist` has no ATS key and that the code has no
+     certificate-challenge override; tests that refuse `http://` credentials; a test against a local
+     self-signed HTTPS server expecting failure (approach to be verified).
+   - G-6: move the cleartext permission to `src/debug/res/xml`, plus an aapt2 check that the release
+     APK has none.
+   - G-8: a pytest that lists every `/api` route from the app and asserts 401 for missing, invalid
+     and revoked tokens. New endpoints are then covered automatically.
+4. **G-5 + G-9 deployment (owner + agent).**
+   - Compose bound to `127.0.0.1`; `tailscale serve --bg 8000` (Serve, not Funnel); a
+     non-identifying machine name (CT-log caveat).
+   - Reachability check from outside the tailnet (expect a failure).
+   - The iPhone pairs to `https://<machine>.<tailnet>.ts.net`.
+   - Record the certificate issuer and expiry and the endpoint, with no secrets.
+5. **Device acceptance for the gate (owner):** P-1 pair · P-2 token survives relaunch · P-3 token
+   survives an update · P-4 a revoked token is shown as revoked · P-5 an `http://` URL gets no token
+   · P-6 the external reachability check.
+
+Estimated as one implementation cycle for steps 1–3 plus an owner session for steps 4–5 (estimate,
+not measured).
+
+## Previous: retest evidence + owner disposition (2026-12-10, docs only)
 Owner authorised committing and pushing these documentation changes only. It did **not** authorise
 M0.1 acceptance, a merge, the `v0.0.1` tag or M1. The owner's disposition was cross-checked
 independently on GitHub: `87b39c1..371bafa` contains docs only, and iOS 48457057213 / CI

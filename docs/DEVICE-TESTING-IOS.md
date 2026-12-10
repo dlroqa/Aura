@@ -84,6 +84,7 @@ Notes:
 | Date | Commit / build | Device / iOS | Tester | Result |
 | --- | --- | --- | --- | --- |
 | 2026-12-09 | `705d875` (build number not reported) | iPhone 15 Pro Max / iOS not reported | Owner | Summary report, verbatim: Installation PASSED; Application interface PASS; Appearance PASS; Microphone permission PASS; Microphone capture PASS; Siri activation PASS; Background audio PASS; Locked-screen activation PASS; Live Activity PASS; **Hands-free termination FAIL**. Per-row (U/S/L) mapping, session reports and the failure details are pending — see notes below |
+| 2026-12-10 | `87b39c1` (Xcode physical-device build) | iPhone 15 Pro Max / iOS 26.6.2 | Owner | **U-1, U-2, U-3a, U-3b, U-4 PASSED.** U-1…U-3 owner-confirmed; U-4 instrumented (two probe reports). See *2026-12-10 — U-series on `87b39c1`* below |
 
 Notes on the 2026-12-09 report (agent, no interpretation added to the owner's statuses):
 - The summary categories are not mapped onto individual rows until the owner confirms which
@@ -254,7 +255,7 @@ does **not** establish AirPods microphone capture or Bluetooth conversational pl
 - KI-024: AirPods routing is inconsistent. D-4a started with an HFP input; B used the built-in mic with
   AirPods connected. D-4a (33.2 s) and C ended up with built-in in → HFP out. Deferred to M2.
 
-### Remaining owner checklist — U-1…U-4 on `87b39c1` (exit criterion 2)
+### Owner checklist — U-1…U-4 on `87b39c1` (exit criterion 2) — completed 2026-12-10, results in the next section
 VERIFIED from source: between `705d875` and `87b39c1` neither the theme code
 (`apps/web/src/lib/theme.ts`, `localStorage` key `aura.theme`) nor `Info.plist` (microphone purpose
 text) changed (`git diff 705d875 87b39c1` empty for both).
@@ -278,13 +279,105 @@ Smallest options (owner chooses):
 2. **Defer explicitly:** record U-3b as DEFERRED to the first install of the next milestone build
    over `87b39c1`, which is a real version update.
 
+(Outcome: neither option was needed. The owner confirmed U-3b directly for the real update
+`705d875` → `87b39c1`. See below.)
+
+### 2026-12-10 — U-series on `87b39c1` (owner)
+Device iPhone 15 Pro Max, **iOS 26.6.2**, installed commit **`87b39c1`**, installed with an **Xcode
+physical-device build**. Owner statement: "All U-series UI acceptance requirements have now been
+satisfied."
+
+| # | Owner result | Evidence type | Notes |
+| --- | --- | --- | --- |
+| U-1 | **PASSED** — application launch | Owner-confirmed observation; no screenshot | — |
+| U-2 | **PASSED** — microphone permission prompt | Owner-confirmed observation; no screenshot | iOS shows the prompt once per installation. The checklist asked the owner to confirm the first-tap prompt with Aura's purpose text, and the owner confirmed it. Both probe reports show `permission: granted`. This supports the permission **state**, not the prompt itself |
+| U-3a | **PASSED** — theme kept after relaunch | Owner-confirmed observation; no screenshot | — |
+| U-3b | **PASSED** — theme kept when `87b39c1` was installed over `705d875` | Owner-confirmed observation; no screenshot | A real version update, Xcode install-over. This supersedes the earlier note that U-3b "cannot be established from the existing evidence": the owner has now supplied the observation |
+| U-4 | **PASSED** — native audio probe | **Instrumented**: two probe JSON reports (verbatim below); owner confirmed speaking throughout the second probe | See the measurements below |
+
+**U-4 raw reports (verbatim, as supplied by the owner; key order as pasted).**
+
+Baseline probe:
+```json
+{
+  "permission": "granted",
+  "channelCount": 1,
+  "platform": "ios",
+  "peakDbfs": -56.2,
+  "sampleRate": 48000,
+  "durationMs": 1416,
+  "details": {
+    "outputs": "Speaker",
+    "events": 3,
+    "frames": 38400,
+    "mode": "AVAudioSessionModeVoiceChat",
+    "endReason": "probe-complete",
+    "category": "AVAudioSessionCategoryPlayAndRecord",
+    "inputs": "MicrophoneBuiltIn"
+  },
+  "captured": true,
+  "echoCancellation": true,
+  "rmsDbfs": -69
+}
+```
+
+Speaking probe (owner confirmed speaking throughout):
+```json
+{
+  "details": {
+    "outputs": "Speaker",
+    "inputs": "MicrophoneBuiltIn",
+    "frames": 43200,
+    "mode": "AVAudioSessionModeVoiceChat",
+    "endReason": "probe-complete",
+    "category": "AVAudioSessionCategoryPlayAndRecord",
+    "events": 3
+  },
+  "platform": "ios",
+  "captured": true,
+  "permission": "granted",
+  "durationMs": 1541,
+  "rmsDbfs": -21.4,
+  "sampleRate": 48000,
+  "peakDbfs": -1,
+  "channelCount": 1,
+  "echoCancellation": true
+}
+```
+
+**U-4 measurements (MEASURED RESULT, from the reports above).**
+
+| Measurement | Baseline | Speaking | Increase |
+| --- | ---: | ---: | ---: |
+| RMS dBFS | −69.0 | −21.4 | +47.6 dB |
+| Peak dBFS | −56.2 | −1.0 | +55.2 dB |
+| Captured frames (48 kHz) | 38400 (0.80 s) | 43200 (0.90 s) | — |
+
+U-4 expected `"platform": "ios"`, `captured: true` and a higher `rmsDbfs` when speaking. All three are
+met. Both probes ended `probe-complete` on `MicrophoneBuiltIn` → `Speaker`, `.playAndRecord` /
+`.voiceChat`, 48 kHz × 1 ch, with no `error` key.
+
+Interpretation limits (agent; the owner's statuses are unchanged):
+- `echoCancellation: true` is serialised from the session's `voiceProcessing` flag
+  (`SessionJSON.swift` `probe`). It shows that voice processing was **enabled**. It does not measure
+  how well echo cancellation works.
+- The probe reports contain no commit or build identifier. The link to `87b39c1` is the owner's
+  statement about the installed build.
+- The speaking peak of −1.0 dBFS is close to full scale, so the loudest samples may have clipped.
+  No M0.1 requirement concerns peak level. Recorded as an observation for M2 voice-input tuning,
+  not as a failure.
+- Frames divided by the sample rate (0.80 s / 0.90 s) are shorter than `durationMs` (1416 / 1541 ms).
+  The reports do not show where the gap comes from. ENGINEERING HYPOTHESIS, not verified: session
+  start-up and the engine restart (3 events each) account for it. This does not affect U-4.
+
 ### Device checklist reconciliation (all owner evidence to 2026-12-10)
 Statuses are the owner's, where given. "Evidence" names the source; *owner summary* = the
 2026-12-09 category summary on `705d875`, not mapped to rows.
 
 | Row | Evidence | Status recorded |
 | --- | --- | --- |
-| U-1…U-4 | Owner summary (interface, appearance, permission, capture: PASS) on `705d875`; not mapped | **NOT RECORDED on `87b39c1`** → checklist above |
+| U-1, U-2, U-3a, U-3b | Owner-confirmed observations on `87b39c1`, 2026-12-10 (U-3b: update `705d875` → `87b39c1`); no screenshots | **PASSED** (owner-confirmed) |
+| U-4 | Two probe JSON reports on `87b39c1`, 2026-12-10 (RMS +47.6 dB when speaking) | **PASSED** (instrumented) |
 | S-1 | Owner summary "Siri activation PASS" (`705d875`); D-6 on `87b39c1` hit a Siri disambiguation prompt ("Aura or Phone?") | Owner-reported PASS (`705d875`), not instrumented; **ambiguity on `87b39c1` noted** |
 | S-2, S-4, S-6, S-7, S-8 | None | NOT RUN |
 | S-3 | Owner summary "Locked-screen activation PASS" (unmapped: S-3 or L-2); D-6 AMBIGUOUS | **AMBIGUOUS** |

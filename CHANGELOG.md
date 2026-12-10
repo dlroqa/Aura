@@ -32,6 +32,11 @@
   Keychain/pairing/HTTPS moved to the mandatory **M1 entry security gate** (G-1…G-9, planned).
 - M0.1 exit criteria updated; U-1…U-4 owner checklist and device-row reconciliation added. KI-024
   (inconsistent AirPods routing) and KI-025 (diagnostic code) added. Corrected the Security run job count (3).
+### Device results (2026-12-10, U-series on `87b39c1`, docs only)
+- U-1, U-2, U-3a, U-3b PASSED (owner-confirmed, no screenshots; U-3b = theme kept across the update
+  `705d875` → `87b39c1`). U-4 PASSED (instrumented; both raw probe reports recorded; RMS −69.0 →
+  −21.4 dBFS when speaking). M0.1 exit criterion 2 met; only owner acceptance (criterion 5) remains.
+- Proposed (not started) M1 entry security gate implementation plan added to HANDOFF.
 ### Changed (2026-12-09, KI-022 diagnostic build `87b39c1`)
 - `StopConversationIntent` records every invocation (process, mode, lock state, controller instance,
   session found, microphone and Live Activity termination, outcome) and reports success only when a
