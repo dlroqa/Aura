@@ -1,7 +1,8 @@
 # ADR-0009: Siri activates Aura; Aura owns the active conversation lifecycle, including voice termination
 
-Status: **PROPOSED** (owner direction 2026-12-09, for future milestones). Nothing is implemented.
-No termination mechanism is selected. Not part of M0.1 scope. Trigger: KI-022 (see
+Status: **Scope ACCEPTED for M2 by the owner (2026-12-10): Aura-owned natural voice termination is
+mandatory in M2.** Nothing is implemented. The mechanism is still PROPOSED: none is selected
+(evidence spike first, within M2). Not part of M0.1 scope. Trigger: KI-022 (see
 [m0.1-ki022-termination.md](../validation/m0.1-ki022-termination.md)).
 
 ## Context
@@ -36,6 +37,25 @@ a dependable way to end a conversation.
    change.
 7. Privacy rules are unchanged: detection only runs inside a user-started session (no standby
    listening), audio stays on the device for this purpose, and no raw audio is stored.
+
+## M2 requirements (owner decision 2026-12-10)
+
+- M2 **must** include Aura-owned natural voice termination. It must not depend on Siri or on the
+  remote inference provider's availability (requirement AURA-SESSION-001).
+- It reuses the native termination path: `AuraSessionController.stop(reason:)` with a new end reason
+  (for example `voice-command`). VERIFIED from source: `stop` releases the microphone through the
+  audio driver's teardown, and `LiveActivitySessionCoordinator.sessionChanged` ends the coupled Live
+  Activity whenever the session ends. That is the same path the stop intent uses, instrumented on the
+  iPhone in six terminations (A–C, D-5a, D-5b, L-2/L-3 incl. Live Activity 1 → 0, `87b39c1`). No
+  second termination mechanism.
+- Preserved unchanged (owner decision): audio engine, `.voiceChat`, voice processing,
+  `AudioRecordingIntent`, Live Activity coupling.
+- Acceptance: iPhone test with session reports showing the new end reason, microphone released, Live
+  Activity ended, unlocked and locked, with the provider unreachable.
+- Updated context (2026-12-10): during an active session, "Hey Siri, stop talking to Aura" produced
+  no recorded intent invocation (KI-022 §9; an instrumentation failure is not categorically
+  excluded). Shortcuts and the Action button ran the stop intent in six tests, but one Shortcuts
+  attempt (D-4a) also recorded no invocation. An Aura-owned path removes the dependency on both.
 
 ## Candidates (none selected — evidence required first)
 

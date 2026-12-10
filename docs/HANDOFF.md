@@ -1,9 +1,33 @@
 # Handoff
 
-_Last updated: 2026-12-10, KI-022 diagnostic build; before that 2026-12-09, M0.1 owner-authorisation session (security, lock-screen experiment,
+_Last updated: 2026-12-10, retest evidence + owner disposition (docs commit); before that the KI-022 diagnostic build; before that 2026-12-09, M0.1 owner-authorisation session (security, lock-screen experiment,
 TestFlight review, ADR-0007 server auth)._ Stayed inside M0/M0.1. Nothing merged, tagged or uploaded.
 
-## Latest: KI-022 diagnostic build `87b39c1` (2026-12-09/10)
+## Latest: retest evidence + owner disposition (2026-12-10, docs only)
+Owner authorised committing and pushing these documentation changes only. It did **not** authorise
+M0.1 acceptance, a merge, the `v0.0.1` tag or M1. The owner's disposition was cross-checked
+independently on GitHub: `87b39c1..371bafa` contains docs only, and iOS 48457057213 / CI
+48457057225 / Security 48457057323 are ✓. Security has **3** jobs; the earlier "4/4" was wrong and is
+corrected.
+- Full six-row retest evidence (extracted from the owner's diagnostic JSON, not verbatim raw files)
+  is now in DEVICE-TESTING-IOS: D-4a FAILED (no invocation recorded, HFP route), D-4b PASS (no false
+  success), D-5a/D-5b PASS, L-2/L-3 PASS (locked start, instrumented, warm process), D-6 AMBIGUOUS
+  (Siri "Aura or Phone?"). Supplemental C route events were added.
+- Corrections: an empty `stopIntents` means no invocation was **recorded** (not absolute proof).
+  Successful runs do not rule out intermittent defects. Bluetooth is not necessary for the Siri
+  failure, and its role in D-4a is unresolved. D-4a is not reclassified. The draft's "S-11 PASS" was
+  wrong: S-11 is Action-button activation, so it is NOT RUN. The draft's "classify D-4a from the
+  on-device log" was dropped: logs were cleared between tests, and D-4a's evidence is now supplied.
+- New finding: D-4a started with a **BluetoothHFP input**, which contradicts the draft's "HFP mic
+  never observed / `.defaultToSpeaker` explains B". KI-024 is reworded as inconsistent routing.
+- Owner decisions recorded in M0.1.md (*Owner scope decisions*), validation note §10, KNOWN-ISSUES,
+  ADR-0009 (voice termination mandatory in M2), ROADMAP. The M1 entry security gate G-1…G-9 is
+  defined in M0.1.md (preferred: Tailscale Serve, deployment-agnostic). It is PLANNED, not done.
+- U-1…U-4 owner checklist and full row reconciliation are in DEVICE-TESTING-IOS. U-3b (update
+  persistence) cannot be established retrospectively: verify it with an Xcode reinstall, or defer it.
+- No code changed. Nothing merged or tagged; M1 not started.
+
+## KI-022 diagnostic build `87b39c1` (2026-12-09/10)
 Owner authorised: diagnostic-only stop-intent change, commit, CI, push of `a62d412`, Node ≥ 24 engine.
 - Pushed `07ddcf1`, `2145267`, `a62d412` (docs) and `87b39c1` (code).
 - `StopConversationIntent` → `StopIntentRunner`: same `stop(reason: .stopIntent)` call; records the

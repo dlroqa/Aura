@@ -222,3 +222,32 @@ Read from `developer.apple.com/tutorials/data/documentation/<path>.json` (HTTP 2
   confirmation waits 300 ms instead of reading the text back).
 - VERIFIED (lockfile): `@capacitor/cli` `engines.node` = `>=24.0.0` → root `engines` raised to
   `>=24.0.0`; `npm install --package-lock-only` regenerates the identical lockfile.
+
+## Bluetooth routing + Siri during capture (2026-12-10) — KI-022 §9, KI-024
+Read from `developer.apple.com/tutorials/data/documentation/<path>.json` (HTTP 200 each):
+`avfaudio/avaudiosession/categoryoptions-swift.struct/allowbluetoothhfp`, `…/allowbluetooth`,
+`…/bluetoothhighqualityrecording`, `…/defaulttospeaker`, `avfaudio/avaudiosession/setpreferredinput(_:)`,
+`avfaudio/avaudiosession/mode-swift.struct/voicechat`.
+- VERIFIED (`defaultToSpeaker`): audio goes to the speaker "even when other accessories, such as
+  headphones and wireless Bluetooth headphones, are in use"; "the route remains to the built-in mic
+  and speaker when you've set this override"; only a category change resets it.
+- VERIFIED (`allowBluetoothHFP`): makes HFP devices available for input; `record`/`playAndRecord` only.
+  (`allowBluetooth`): selecting an HFP input via `setPreferredInput(_:)` moves output to HFP too;
+  selecting HFP output in the route picker moves input too.
+- VERIFIED (`voiceChat`): automatically applies `allowBluetoothHFP`; reduces routes to those suitable
+  for voice chat.
+- VERIFIED (`setPreferredInput(_:)`): port must be from `availableInputs`; set after category, mode
+  and activation; confirm with `currentRoute`.
+- VERIFIED (`bluetoothHighQualityRecording`, iOS 26.0+): default mode only; may increase latency, "isn't
+  recommended for real-time communication"; not supported in the EU.
+- Siri voice trigger during app capture: web search restricted to developer.apple.com /
+  support.apple.com (2026-12-10) found **no Apple statement**. Only a developer-forum thread
+  (VoIP app asking whether "Hey Siri" works during an in-app call; no Apple answer) → still UNVERIFIED.
+- Applied to the device evidence (validation note §9.3): B matches the `defaultToSpeaker` text, D-4a
+  (HFP input at start) does not, and the mixed route in C and D-4a matches neither documented coupling.
+  The documentation does not explain the difference → UNVERIFIED. Aura records `routeChange` reasons as
+  raw `AVAudioSessionRouteChangeReasonKey` values (`NativeAudioSessionDriver.swift`). The docs do not
+  interpret them because the value-to-name mapping was not re-read from Apple's documentation.
+- Source check (`git diff 705d875 87b39c1`, 2026-12-10): `apps/web/src/lib/theme.ts` (theme in WebView
+  `localStorage`, key `aura.theme`) and `apps/mobile/ios/App/App/Info.plist` (microphone purpose text)
+  are unchanged between the two installed builds. Used for the U-2/U-3 checklist.

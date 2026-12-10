@@ -21,6 +21,17 @@
   `StopConversationIntent` path (Action-button stop also fails), not to wake-word availability.
 - ADR-0009 (PROPOSED): Siri as activation; Aura-owned in-session lifecycle and on-device voice
   termination for future milestones; candidates documented from Apple docs, none selected.
+### Device results and owner disposition (2026-12-10, docs only)
+- Retest on `87b39c1` (iPhone 15 Pro Max, iOS 26.6.2) recorded from extracted diagnostic JSON:
+  six-row retest (D-4a FAILED, D-4b/D-5a/D-5b/L-2/L-3 PASS, D-6 AMBIGUOUS) and supplemental A–D
+  (A–C PASS, D FAIL). `StopConversationIntent` ended sessions 6× (instrumented); D-4a and the
+  Siri-voice stop recorded no invocation. Locked start via `AudioRecordingIntent` instrumented (L-2/L-3).
+- Owner scope decisions recorded: KI-022 deferred limitation (Siri-voice stop → M2, D-4a kept
+  FAILED); Aura-owned voice termination mandatory in M2 (ADR-0009); KI-024 → M2; TestFlight,
+  Android device testing and KI-020 deferred; KI-025 removed/restricted before external distribution;
+  Keychain/pairing/HTTPS moved to the mandatory **M1 entry security gate** (G-1…G-9, planned).
+- M0.1 exit criteria updated; U-1…U-4 owner checklist and device-row reconciliation added. KI-024
+  (inconsistent AirPods routing) and KI-025 (diagnostic code) added. Corrected the Security run job count (3).
 ### Changed (2026-12-09, KI-022 diagnostic build `87b39c1`)
 - `StopConversationIntent` records every invocation (process, mode, lock state, controller instance,
   session found, microphone and Live Activity termination, outcome) and reports success only when a
