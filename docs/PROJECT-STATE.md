@@ -34,6 +34,8 @@ on-device audio diagnostic (levels only, nothing recorded or sent), started by t
 | CI [48398465449](https://github.com/dlroqa/Aura/actions/runs/48398465449) | `87b39c1` | ✓ 5/5 jobs (Node v24.22.3): Vitest 24 (20 + 4 new), Playwright 93 passed / 2 skipped (baselines unchanged), pytest 37, Android, container |
 | Security [48398465289](https://github.com/dlroqa/Aura/actions/runs/48398465289) | `87b39c1` | ✓ |
 | iOS [48398465370](https://github.com/dlroqa/Aura/actions/runs/48398465370) | `87b39c1` | ✗ **43/44**: Swift compiled; 41/41 XCTest incl. 10 new `StopIntentDiagnosticsTests`; UI 2/3 — new diagnostics UI test ✓ (screenshots inspected), unchanged `testLaunchRendersSharedUIAndNavigates` ✗ at `app.launch()`: XCTest never attached, app idle per spindump (KI-023). Re-run/dispatch refused to the agent token (HTTP 403) |
+| iOS [48436695638](https://github.com/dlroqa/Aura/actions/runs/48436695638) | `2826dba` (docs; code = `87b39c1`) | ✗ 43/44: 41/41 XCTest ✓; launch UI test ✓, diagnostics UI test ✓; mic UI test ✗ — WebView accessibility tree empty after relaunch (KI-023). CI 48436695717 ✓, Security 48436695673 ✓ |
+| iOS [48328334550](https://github.com/dlroqa/Aura/actions/runs/48328334550) | `84b83f7` (docs; code = `705d875`) | ✗ (previously unrecorded) 31/31 XCTest ✓, both UI tests ✗ at launch — **same failure before the KI-022 change** → KI-023 is pre-existing |
 
 iOS run 48289832184 (`705d875`): SDK interface lines printed for `AudioRecordingIntent` (iOS 18.0),
 `LiveActivityIntent`, `supportedModes` (26.0), `Activity.request(attributes:content:pushType:)`,
@@ -83,7 +85,7 @@ KI-022 diagnostic build `87b39c1` (owner-authorised; diagnostic only, no fix): o
 Xcode install (`IOS-DISTRIBUTION.md` → *Updating an existing Xcode installation*; Node ≥ 24) and runs
 `DEVICE-TESTING-IOS.md` → *KI-022 diagnostic retest* (D-4a/b, D-5a/b, L-2/L-3, D-6), pasting the
 copied diagnostic report after each row. Agent then interprets with validation note §8.1 and proposes
-the smallest evidenced fix. KI-023: confirm the UI-launch failure does not recur in the next iOS run.
+the smallest evidenced fix. KI-023 (pre-existing intermittent UI-launch failure, also on `705d875` code): the owner may re-run failed iOS jobs from the Actions UI; the agent token cannot.
 Previous state (before the diagnostic build):
 KI-022 (unresolved), D-1…D-6 results 2026-12-09 (iOS 26.6.2, owner-reported, no JSON): "Hey Siri"
 responds during a session (D-1), Action button → Stop Aura FAILED (D-5), D-4 not run, D-2/D-3 blocked

@@ -16,7 +16,11 @@ Owner authorised: diagnostic-only stop-intent change, commit, CI, push of `a62d4
 - Evidence: CI 48398465449 ✓, Security 48398465289 ✓, iOS 48398465370 ✗ 43/44 — all 41 XCTest
   (10 new) and the new UI test pass; the unchanged launch UI test failed because XCTest never attached
   to an idle app (spindump; KI-023). Re-run and dispatch are refused to the agent token (HTTP 403), so
-  the next push gives the next iOS attempt. Commit message of `87b39c1` says "9 XCTests"; the actual
+  the next push gives the next iOS attempt. Second attempt (48436695638, `2826dba`, code identical):
+  41/41 XCTest, launch + diagnostics UI tests ✓, mic UI test ✗ (empty WebView accessibility tree).
+  **Pre-existing:** run 48328334550 on `84b83f7` (code = `705d875`, before this change) failed with the
+  same "does not have a process ID" launch error (both UI tests); 48293909939 on the same code passed.
+  KI-023 = intermittent CI simulator UI-launch failure, not a regression of the diagnostic change. Commit message of `87b39c1` says "9 XCTests"; the actual
   count is 10.
 - Not changed: audio engine, category/`.voiceChat`/AEC, start intents, Live Activity lifecycle, End
   button, time limit. KI-022 unresolved; M1 not started; nothing merged.
