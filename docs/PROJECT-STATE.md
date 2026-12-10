@@ -8,7 +8,7 @@
 | Branch | `milestone/m00-foundation` (not merged; no PR opened) |
 | Acceptance state | **DEVICE ACCEPTANCE PENDING** — KI-022 diagnostic build `87b39c1` ready for D-4/D-5/L-2/L-3 retest (no fix; KI-022 unresolved). D-1…D-6 (2026-12-09, iOS 26.6.2): D-5 Action-button stop FAILED; KI-022 now points to the stop intent (validation/m0.1-ki022-termination.md §7). Earlier: first owner results 2026-12-09 (iPhone 15 Pro Max, `705d875`): 9 categories PASS, **hands-free termination FAILED** (KI-022). Diagnostic report same day: only **Siri** termination fails (Siri does not respond while a session is active, locked and unlocked); Live Activity dismissal, End button, time limit, app button PASS. Android checklist pending |
 | Last accepted release | none |
-| Release candidate | **`87b39c1`** (KI-022 diagnostic build; docs-only commits after it). Previous: `705d875` (installed on the owner's iPhone) |
+| Release candidate | **`87b39c1`** (KI-022 diagnostic build; docs-only commits after it). Automated validation: CI ✓ (48398465449), Security ✓, iOS ✓ 44/44 on code-identical `0b287f0` (48441090018); earlier iOS attempts hit KI-023. Previous: `705d875` (installed on the owner's iPhone) |
 | M1 | **Not started** — needs owner acceptance or explicit authorisation, and the rest of ADR-0007 (KI-021) |
 
 ## Implementation status
@@ -34,6 +34,8 @@ on-device audio diagnostic (levels only, nothing recorded or sent), started by t
 | CI [48398465449](https://github.com/dlroqa/Aura/actions/runs/48398465449) | `87b39c1` | ✓ 5/5 jobs (Node v24.22.3): Vitest 24 (20 + 4 new), Playwright 93 passed / 2 skipped (baselines unchanged), pytest 37, Android, container |
 | Security [48398465289](https://github.com/dlroqa/Aura/actions/runs/48398465289) | `87b39c1` | ✓ |
 | iOS [48398465370](https://github.com/dlroqa/Aura/actions/runs/48398465370) | `87b39c1` | ✗ **43/44**: Swift compiled; 41/41 XCTest incl. 10 new `StopIntentDiagnosticsTests`; UI 2/3 — new diagnostics UI test ✓ (screenshots inspected), unchanged `testLaunchRendersSharedUIAndNavigates` ✗ at `app.launch()`: XCTest never attached, app idle per spindump (KI-023). Re-run/dispatch refused to the agent token (HTTP 403) |
+| **iOS [48441090018](https://github.com/dlroqa/Aura/actions/runs/48441090018)** | **`0b287f0` (docs; code = `87b39c1`)** | **✓ 44/44, 0 skipped: 41 XCTest incl. 10 `StopIntentDiagnosticsTests`; 3 XCUITest incl. diagnostics panel + copy; metadata ✓; unsigned archive build 14.1; simulator app `aura-14.1-simulator-0b287f08a853.app.zip` sha256 `a11ca61e…5afca9c` (simulator only)** |
+| CI [48441089968](https://github.com/dlroqa/Aura/actions/runs/48441089968) | `0b287f0` (docs) | ✗ Android only: Maven Central HTTP 429 (Too Many Requests) during dependency resolution — external; web/e2e/backend/container ✓; Android ✓ on `87b39c1` and `2826dba`. Security 48441089987 ✓ |
 | iOS [48436695638](https://github.com/dlroqa/Aura/actions/runs/48436695638) | `2826dba` (docs; code = `87b39c1`) | ✗ 43/44: 41/41 XCTest ✓; launch UI test ✓, diagnostics UI test ✓; mic UI test ✗ — WebView accessibility tree empty after relaunch (KI-023). CI 48436695717 ✓, Security 48436695673 ✓ |
 | iOS [48328334550](https://github.com/dlroqa/Aura/actions/runs/48328334550) | `84b83f7` (docs; code = `705d875`) | ✗ (previously unrecorded) 31/31 XCTest ✓, both UI tests ✗ at launch — **same failure before the KI-022 change** → KI-023 is pre-existing |
 

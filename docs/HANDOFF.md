@@ -20,7 +20,9 @@ Owner authorised: diagnostic-only stop-intent change, commit, CI, push of `a62d4
   41/41 XCTest, launch + diagnostics UI tests ✓, mic UI test ✗ (empty WebView accessibility tree).
   **Pre-existing:** run 48328334550 on `84b83f7` (code = `705d875`, before this change) failed with the
   same "does not have a process ID" launch error (both UI tests); 48293909939 on the same code passed.
-  KI-023 = intermittent CI simulator UI-launch failure, not a regression of the diagnostic change. Commit message of `87b39c1` says "9 XCTests"; the actual
+  KI-023 = intermittent CI simulator UI-launch failure, not a regression of the diagnostic change.
+- Third attempt **iOS 48441090018 (`0b287f0`, code = `87b39c1`) ✓ 44/44**, 0 skipped. CI 48441089968
+  on that docs commit: Android ✗ from Maven Central HTTP 429 (external rate limit); all else ✓. Commit message of `87b39c1` says "9 XCTests"; the actual
   count is 10.
 - Not changed: audio engine, category/`.voiceChat`/AEC, start intents, Live Activity lifecycle, End
   button, time limit. KI-022 unresolved; M1 not started; nothing merged.
