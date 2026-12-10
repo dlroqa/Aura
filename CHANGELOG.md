@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased] — M1 entry security gate (implemented; owner acceptance pending)
+### Security (branch `milestone/m01-security-gate`, not merged)
+- ADR-0010 lock-screen privacy and authorisation policy (written before implementation).
+- Backend access classes (public / general / sensitive / admin) with an explicit public allow-list
+  (`/api/health`); start-up fails on unclassified `/api` routes; sensitive/admin routes require an
+  unlocked access context (unknown → denied); WebSocket under `/api` refused (1008).
+- iOS native pairing: Keychain (`AfterFirstUnlockThisDeviceOnly`, not synchronisable), HTTPS-only
+  origin binding, system certificate validation, redirects refused, ephemeral session without
+  cookies or cache, revocation clears state, local unpair; `AuraPairing` plugin never returns the
+  token. Lock-screen voice activation is off by default and enforced in the intent.
+- Shared UI *Security & pairing* card (Settings); browser pairing is memory-only.
+- Android: ADR-0003 cleartext/mixed-content allowance removed; debug + release APKs checked in CI.
+- CI: transport-security source check; self-signed TLS server for the iOS certificate-rejection
+  test; archive ATS check. Tailscale Serve deployment guide and `scripts/check-deployment.sh`.
+- Release: PR #1 merged as `827677b`; annotated tag `v0.0.1` (`e596a72`).
+
 ## [0.0.1] — M0 + M0.1 diagnostic foundation (owner-accepted 2026-12-10)
 ### Accepted (2026-12-10, docs only)
 - Owner formally accepted M0 + M0.1 as the completed diagnostic foundation (release candidate

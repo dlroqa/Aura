@@ -1,6 +1,79 @@
 # Handoff
 
-_Last updated: 2026-12-10, owner acceptance of M0 + M0.1 (docs commit)._
+_Last updated: 2026-12-10, M1 entry security gate readiness report (gate branch docs commit)._
+
+## Latest: foundation release and M1 entry security gate (2026-12-10)
+
+### Foundation release (done, owner-authorised)
+- PR [#1](https://github.com/dlroqa/Aura/pull/1) `milestone/m00-foundation` → `main`: 18 checks ✓,
+  2 skipping (TestFlight jobs, not authorised). iOS push 48542679479 and PR 48542687391 ✓ (41 XCTest
+  + 3 XCUITest, 0 failures, log-inspected). Merged with a merge commit:
+  `827677ba2ef85517bc969c432c73a94773497063` (parents `6265e69`, `630a697`; tree = `630a697`).
+  `git diff 87b39c1 827677b` outside `docs/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`
+  is **empty**: the merged application code equals the accepted release candidate.
+- Annotated tag `v0.0.1`: object `e596a7278eafe95660c527039bd1f089606dcc24` → `827677b`, pushed.
+  Diagnostic foundation only; no App Store, TestFlight or public distribution.
+- `main` has no branch protection or rulesets (`protected: false`), so GitHub enforces no required
+  checks; all PR workflows were treated as required and were green before merging.
+- **Repository description and topics: BLOCKED for the agent** (`gh repo edit` → HTTP 403
+  "Resource not accessible by integration"). Owner, manually: github.com/dlroqa/Aura → gear icon next
+  to *About* → Description: "A lightweight, voice-first personal AI companion with natural
+  conversation, persistent memory, configurable inference, and private connectivity. iOS-first." →
+  Topics: `conversational-ai voice-assistant personal-ai ios swift react fastapi local-ai ai-memory
+  full-duplex privacy-first capacitor` → *Save changes*. Visibility and licence were not changed.
+  Note: `full-duplex` describes the goal (Haru, M3+); the current pipeline is not full-duplex.
+
+### G-1…G-9 acceptance readiness report (gate branch `milestone/m01-security-gate`)
+Status: **AUTOMATED VALIDATION complete on `30c0e4c`; DEVICE ACCEPTANCE PENDING. Not accepted.**
+Evidence types: **A** = automated in GitHub Actions (simulator/browser/server, mocked network where
+stated); **I** = instrumented (CI test against a real local TLS server, APK binary inspection);
+**O** = owner-confirmed on the Mac/iPhone (not yet run).
+
+| Gate | Control (implementation) | A / I evidence (runs below) | O: owner | Ready? |
+| --- | --- | --- | --- | --- |
+| G-1 | Keychain, `AfterFirstUnlockThisDeviceOnly`, not synchronisable (`KeychainCredentialStore`) | A: `KeychainCredentialStoreTests` round trip + accessibility attribute + non-sync (real Security framework, simulator) | P-1, P-2, P-3 | pending P-1…P-3 |
+| G-2 | Token never in WebView storage; native-only after pairing; browser memory-only | A: Playwright `pairing.spec.ts` ×5 browsers (localStorage, sessionStorage, IndexedDB, Cache Storage, cookies, console, DOM; real FastAPI + real tokens); Vitest `pairing.test.ts` (7); XCTest bridge-JSON-has-no-token, no cookies | — | automated ✓ |
+| G-3 | Pair verifies `/api/session`; origin binding; re-pair; 401 → credential deleted; local unpair ≠ revoke | A: XCTest (stub `URLProtocol`) pairing/origin/revocation/503-not-revoked/unpair; Playwright revoke + unpair against the real server | P-1, P-4 | pending P-1, P-4 |
+| G-4 | HTTPS-only origin; no ATS exception; system trust; redirects refused | A: XCTest origin/path/redirect (no request reaches the redirect target); source + archive ATS checks. I: `testInvalidCertificateIsRejected` against a self-signed TLS server in the iOS job (ran, not skipped: `AURA_TLS_REJECTION code=-1202`; archive ATS check pending, see iOS run note) | P-5 | pending P-5 |
+| G-5 | Loopback bind; Tailscale Serve (not Funnel); owner-only grant | Docs + `scripts/check-deployment.sh` (not runnable in CI) | Mac script output + P-7 | **owner only** |
+| G-6 | No cleartext / mixed content on Android, any build type | I: `check-apk-cleartext.sh` on debug **and** release APKs: "no cleartext or mixed-content allowance" (CI 48550094094); negative test on the M0 APK detected both allowances | — | automated ✓ |
+| G-7 | ADR-0010; access classes; locked activation off by default; stop always allowed; unknown → locked | A: pytest `test_access_policy.py` (sensitive/admin 403 for missing/locked/unknown/malformed contexts); XCTest policy table (locked start denied unless enabled; stop always allowed), activation defaults off, sensitive request while locked never sent. The lock-screen intent calls this policy first (code; the intent itself is exercised only by P-6) | P-6; **ADR-0010 approval** | pending P-6 + approval |
+| G-8 | Explicit public allow-list (`/api/health`); start-up fails on unclassified routes; WebSocket on `/api` refused (1008) | A: pytest routes enumerated from the app: missing/malformed/invalid/revoked → 401; unclassified HTTP and WebSocket routes fail start-up; CORS preflight | — | automated ✓ |
+| G-9 | Real iPhone ↔ deployed HTTPS endpoint | none possible in CI | P-1 (+ P-4, P-7) | **owner only** |
+
+Runs on `30c0e4c`: CI [48550094094](https://github.com/dlroqa/Aura/actions/runs/48550094094) ✓ 5/5
+(Vitest 31, Playwright 113 passed / 2 skipped, pytest 73, Android incl. G-6, container); Security
+[48550094166](https://github.com/dlroqa/Aura/actions/runs/48550094166) ✓ 3/3; iOS
+[48550094100](https://github.com/dlroqa/Aura/actions/runs/48550094100) ✗ **overall** — Swift build ✓; tests ✓ **70/70, 0 failures**: 66 XCTest (incl. 21 `SecurityGateTests`, 3 `KeychainCredentialStoreTests`, `testInvalidCertificateIsRejected` **ran and passed** against the CI self-signed TLS server: `AURA_TLS_REJECTION code=-1202`) + 4 XCUITest (incl. `testPairingCardRejectsInsecureServerAddress`). Then the *Launch screenshots* step failed: the simulator was `Shutdown` before the dark-mode switch (`SimError 405`, exit 149) after the light screenshot was written; so the unsigned archive and **archive ATS check did not run**. Classified as a simulator/runner failure (ENGINEERING HYPOTHESIS: all tests had passed; an app process cannot shut the simulator down). Not re-runnable by the agent token; the archive check must pass on the next iOS run (docs commit on identical code) before G-4 is complete
+
+Earlier failures on `2a69cb8`, classified from logs: iOS 48548577309 Swift compile error in the new
+`AuraSecurity.swift` (fixed `30c0e4c`); CI 48548577373 e2e: 6 Settings visual diffs from the
+intentional new card, inspected; baselines replaced from that run's CI images (`de04850`). No
+assertion was weakened and no test was skipped.
+
+Rendered pairing UI (CI, no credentials visible): browser `pairing-paired.png`,
+`pairing-rejected-dark.png` in artifact `screenshots-30c0e4c…` (5 browser projects; the paired view
+shows only a throwaway CI device id); iOS simulator `ios-pairing`, `ios-pairing-insecure-rejected` in
+`ios-screenshots-30c0e4c…`. Accessibility: axe on the pairing card (Playwright, 5 projects) ✓; labelled
+inputs, status/message regions with test ids; XCUITest finds the card, toggle and error text through
+the accessibility tree.
+
+Review notes (requested): **CORS** allows only `Authorization` and `Aura-Access-Context` headers and
+configured origins; the native client does not depend on CORS. **WebSocket**: no WebSocket routes;
+any `/api` WebSocket is refused before routing; a future one must be classified and authenticated
+from the `Authorization` handshake header (no query tokens; `SECURITY.md` → *Future transports*).
+**Streaming HTTP**: the native client buffers today; streaming (M1) must reuse `SecureServerClient`
+(same origin binding, redirect refusal, header injection) via a native streaming bridge, not the
+WebView. **Origin validation**: native requests go only to the bound origin and fixed `/api/` paths.
+**Inference credentials**: server-side only, never sent to clients (M1 provider adapters).
+**Diagnostics (KI-025)**: unchanged; still to be removed or restricted to development builds before
+any external distribution (owner decision). Known limitations: KI-026 (`Authorization` is an
+Apple-reserved header; P-1 is the evidence that it is sent), simulator ≠ iPhone, Funnel default
+state documented inconsistently by Tailscale (the check script verifies it is off).
+
+**Stop.** The agent does not mark the gate accepted, does not merge the gate branch, does not begin
+M1 conversation work and sends no real conversational data. Owner next steps: `PROJECT-STATE.md` →
+*Immediate next action*.
 
 ## Latest: owner acceptance of M0 + M0.1 (2026-12-10, docs only)
 - The owner formally accepted M0 + M0.1 as the completed **diagnostic foundation**: release

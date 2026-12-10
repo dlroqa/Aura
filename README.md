@@ -38,7 +38,7 @@ There is no continuous standby microphone on iOS.
 | Optional [Memorilla](https://github.com/snap-stanford/memorilla) integration | PLANNED, optional (M7; needs an 80 GB GPU) |
 | Hands-free activation and termination | PARTIAL: Siri/Shortcuts activation and Shortcuts/Action-button stop work under tested conditions; voice termination planned (M2) |
 | Locked-screen and background conversational operation | PARTIAL: diagnostic capture only; conversation planned (M5/M6) |
-| Private, secure connectivity | PARTIAL: server token auth done; pairing, Keychain and HTTPS deployment in the M1 security gate |
+| Private, secure connectivity | PARTIAL: server token auth on `main`; Keychain pairing, HTTPS-only transport and Tailscale Serve guide implemented on the security-gate branch, owner acceptance pending |
 
 Haru and Memorilla are **planned integrations**; neither is implemented or verified in Aura.
 
@@ -78,7 +78,7 @@ renderings of the shared UI, not device photos.
 | --- | --- | --- | --- | --- |
 | M0 — Foundation | **ACCEPTED** (2026-12-10) | Installable shell, backend, CI | UI shell, health API, PWA, Android APK, mic probe, CI | [M0](docs/milestones/M0.md) |
 | M0.1 — iOS engineering readiness | **ACCEPTED** (2026-12-10, RC `87b39c1`) | iOS shell, Siri activation, native audio feasibility | iOS shell, App Intents, `.voiceChat` capture, Live Activity, locked start (warm), server auth, security workflow | [M0.1](docs/milestones/M0.1.md) |
-| M1 entry security gate | PLANNED (authorised 2026-12-10) | Keychain tokens, pairing/revocation, HTTPS-only, private deployment (Tailscale Serve), lock-screen privacy policy (G-1…G-9) | — | [M0.1 → gate](docs/milestones/M0.1.md) |
+| M1 entry security gate | IMPLEMENTED — device acceptance pending (not accepted) | Keychain tokens, pairing/revocation, HTTPS-only, private deployment (Tailscale Serve), lock-screen privacy policy (G-1…G-9) | CI ✓, Security ✓, iOS tests ✓ 70/70 (run ✗: simulator shut down before the launch-screenshot/archive steps) on `30c0e4c` | [Readiness report](docs/HANDOFF.md) |
 | M1 — Text conversation harness | PLANNED | Provider config, streaming text, history | — | [Roadmap](docs/ROADMAP.md) |
 | M2 — Streaming voice & natural termination | PLANNED | Native audio → streaming STT/TTS; Aura-owned voice termination | — | [ADR-0009](docs/adr/0009-aura-owned-session-lifecycle.md) |
 | M3 — Haru native full-duplex speech | PLANNED | Haru adapter, duplex audio | Needs a GPU host | [Roadmap](docs/ROADMAP.md) |
@@ -152,13 +152,17 @@ docker compose up --build                # backend + built UI on http://127.0.0.
 - **TestFlight:** pipeline prepared but **deferred** (not set up, no uploads).
 - **Android APK:** download `aura-android-debug-apk-<sha>` from a green CI run;
   [docs/DEVICE-TESTING.md](docs/DEVICE-TESTING.md).
-- **Secure HTTPS deployment:** being implemented in the M1 security gate (preferred: Tailscale
-  Serve, private to your tailnet). Until then, do not expose the backend beyond localhost.
+- **Secure HTTPS deployment:** Tailscale Serve, private to your tailnet:
+  [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (security-gate branch; owner acceptance pending). Never
+  expose the backend beyond localhost otherwise.
 
 ## Latest verified validation
 
 Foundation commit `c5f2198` (application code identical to the accepted release candidate
-`87b39c1`). All runs are GitHub Actions; simulator ≠ iPhone.
+`87b39c1`), released as `v0.0.1`. Security gate branch `30c0e4c`: CI ✓ 5/5 (Vitest 31, Playwright
+113 passed / 2 skipped, pytest 73, Android incl. APK cleartext check) [48550094094](https://github.com/dlroqa/Aura/actions/runs/48550094094),
+Security ✓ [48550094166](https://github.com/dlroqa/Aura/actions/runs/48550094166), iOS tests ✓ 70/70 (run ✗: simulator shut down before the launch-screenshot/archive steps)
+[48550094100](https://github.com/dlroqa/Aura/actions/runs/48550094100). All runs are GitHub Actions; simulator ≠ iPhone.
 
 | Area | Result | Run |
 | --- | --- | --- |
@@ -178,7 +182,7 @@ Foundation commit `c5f2198` (application code identical to the accepted release 
   does (one failure, D-4a, on a Bluetooth route remains open). Voice termination → M2 (KI-022).
 - **AirPods microphone routing** is inconsistent → M2 (KI-024).
 - **Cold-process locked activation** is not established; locked start is verified warm-process only (KI-012).
-- **Security gate pending**: no pairing UI, Keychain storage or HTTPS deployment yet (KI-021).
+- **Security gate not yet accepted**: pairing, Keychain storage and HTTPS deployment exist on the gate branch only; physical-iPhone and Mac deployment checks are pending (KI-021).
 - **TestFlight** deferred; installation is via Xcode.
 - **No conversational functionality** yet (KI-001).
 - Intermittent iOS simulator UI-launch failure in CI (KI-023).
