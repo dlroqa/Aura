@@ -21,6 +21,13 @@
   `StopConversationIntent` path (Action-button stop also fails), not to wake-word availability.
 - ADR-0009 (PROPOSED): Siri as activation; Aura-owned in-session lifecycle and on-device voice
   termination for future milestones; candidates documented from Apple docs, none selected.
+### Changed (2026-12-09, KI-022 diagnostic build `87b39c1`)
+- `StopConversationIntent` records every invocation (process, mode, lock state, controller instance,
+  session found, microphone and Live Activity termination, outcome) and reports success only when a
+  session was stopped; "no active session" is now an error instead of a silent success. Stop logic
+  unchanged; no audio configuration change; KI-022 unresolved.
+- iOS Talk screen: "Stop diagnostics (KI-022)" panel with Copy diagnostic report / Refresh / Clear.
+- Root `package.json` `engines.node` `>=24.0.0` (was `>=22.12.0`; `@capacitor/cli` requires 24).
 ### Changed (2026-12-09)
 - iOS build number is `<run_number>.<run_attempt>` (re-runs no longer reuse a build number).
 - `pip-audit` no longer passes the redundant `no-deps` flag.

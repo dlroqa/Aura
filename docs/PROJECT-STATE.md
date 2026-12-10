@@ -6,9 +6,9 @@
 | Platforms | **iOS primary**, Android secondary, PWA |
 | Version | 0.0.1 (release candidate) |
 | Branch | `milestone/m00-foundation` (not merged; no PR opened) |
-| Acceptance state | **DEVICE ACCEPTANCE PENDING** — D-1…D-6 (2026-12-09, iOS 26.6.2): D-5 Action-button stop FAILED; KI-022 now points to the stop intent (validation/m0.1-ki022-termination.md §7). Earlier: first owner results 2026-12-09 (iPhone 15 Pro Max, `705d875`): 9 categories PASS, **hands-free termination FAILED** (KI-022). Diagnostic report same day: only **Siri** termination fails (Siri does not respond while a session is active, locked and unlocked); Live Activity dismissal, End button, time limit, app button PASS. Android checklist pending |
+| Acceptance state | **DEVICE ACCEPTANCE PENDING** — KI-022 diagnostic build `87b39c1` ready for D-4/D-5/L-2/L-3 retest (no fix; KI-022 unresolved). D-1…D-6 (2026-12-09, iOS 26.6.2): D-5 Action-button stop FAILED; KI-022 now points to the stop intent (validation/m0.1-ki022-termination.md §7). Earlier: first owner results 2026-12-09 (iPhone 15 Pro Max, `705d875`): 9 categories PASS, **hands-free termination FAILED** (KI-022). Diagnostic report same day: only **Siri** termination fails (Siri does not respond while a session is active, locked and unlocked); Live Activity dismissal, End button, time limit, app button PASS. Android checklist pending |
 | Last accepted release | none |
-| Release candidate | `705d875` (code); docs-only commits after it. iOS build 8.1 (unsigned archive + simulator app) |
+| Release candidate | **`87b39c1`** (KI-022 diagnostic build; docs-only commits after it). Previous: `705d875` (installed on the owner's iPhone) |
 | M1 | **Not started** — needs owner acceptance or explicit authorisation, and the rest of ADR-0007 (KI-021) |
 
 ## Implementation status
@@ -31,6 +31,9 @@ on-device audio diagnostic (levels only, nothing recorded or sent), started by t
 | **CI [48289831782](https://github.com/dlroqa/Aura/actions/runs/48289831782)** | **`705d875`** | **✓ 5/5 jobs: pytest 37, Vitest 20, Playwright 93 passed / 2 skipped (baselines unchanged), Android, container incl. auth smoke test** |
 | **Security [48289831852](https://github.com/dlroqa/Aura/actions/runs/48289831852)** | **`705d875`** | **✓ gitleaks 15/15 commits, no leaks; actionlint clean; npm prod 0; full npm: 26 reviewed GHSAs, 0 new; pip-audit 0** |
 | **iOS [48289832184](https://github.com/dlroqa/Aura/actions/runs/48289832184)** | **`705d875`** | **✓ 33/33 tests (0 skipped) incl. 12 Live Activity coordinator tests and a real-ActivityKit simulator test; metadata incl. lock-screen intent; archive: app + `AuraLiveActivity.appex` (0.0.1, build 8.1)** |
+| CI [48398465449](https://github.com/dlroqa/Aura/actions/runs/48398465449) | `87b39c1` | ✓ 5/5 jobs (Node v24.22.3): Vitest 24 (20 + 4 new), Playwright 93 passed / 2 skipped (baselines unchanged), pytest 37, Android, container |
+| Security [48398465289](https://github.com/dlroqa/Aura/actions/runs/48398465289) | `87b39c1` | ✓ |
+| iOS [48398465370](https://github.com/dlroqa/Aura/actions/runs/48398465370) | `87b39c1` | ✗ **43/44**: Swift compiled; 41/41 XCTest incl. 10 new `StopIntentDiagnosticsTests`; UI 2/3 — new diagnostics UI test ✓ (screenshots inspected), unchanged `testLaunchRendersSharedUIAndNavigates` ✗ at `app.launch()`: XCTest never attached, app idle per spindump (KI-023). Re-run/dispatch refused to the agent token (HTTP 403) |
 
 iOS run 48289832184 (`705d875`): SDK interface lines printed for `AudioRecordingIntent` (iOS 18.0),
 `LiveActivityIntent`, `supportedModes` (26.0), `Activity.request(attributes:content:pushType:)`,
@@ -76,6 +79,12 @@ and session reports are still needed; acceptance cannot be recorded while a row 
 - Haru / Memorilla execution needs a GPU host (KI-007). Not needed for M0/M0.1.
 
 ## Immediate next action
+KI-022 diagnostic build `87b39c1` (owner-authorised; diagnostic only, no fix): owner updates the
+Xcode install (`IOS-DISTRIBUTION.md` → *Updating an existing Xcode installation*; Node ≥ 24) and runs
+`DEVICE-TESTING-IOS.md` → *KI-022 diagnostic retest* (D-4a/b, D-5a/b, L-2/L-3, D-6), pasting the
+copied diagnostic report after each row. Agent then interprets with validation note §8.1 and proposes
+the smallest evidenced fix. KI-023: confirm the UI-launch failure does not recur in the next iOS run.
+Previous state (before the diagnostic build):
 KI-022 (unresolved), D-1…D-6 results 2026-12-09 (iOS 26.6.2, owner-reported, no JSON): "Hey Siri"
 responds during a session (D-1), Action button → Stop Aura FAILED (D-5), D-4 not run, D-2/D-3 blocked
 (Type to Siri). Evidence now points to the `StopConversationIntent` path, not wake-word availability

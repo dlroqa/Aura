@@ -170,4 +170,22 @@ Agent reading (owner statuses unchanged; interpretation in
 - D-6: which intent ran, whether iOS asked to unlock, and whether the microphone captured while
   locked are not evidenced. The L-2/L-3 session report fields are needed (see §7.3 of the note).
 
+### KI-022 diagnostic retest (build `87b39c1` or later docs-only commit)
+Goal: evidence for D-4, D-5 and locked activation. Interpretation: `validation/m0.1-ki022-termination.md` §8.1.
+Before you start: Settings → Action Button → **Shortcut** → Aura → **Stop Aura**; Settings → Aura →
+Live Activities **on**. In Aura (Talk screen) → *Stop diagnostics (KI-022)* → **Clear**.
+After **every** row: open Aura → **Copy diagnostic report** → paste it into your notes (the latest
+session report is only kept until the next session). Write down any message iOS showed, verbatim.
+
+| ID | Steps | Expected if the intent works |
+| --- | --- | --- |
+| D-4a | Unlocked. Start a session with the mic button. Shortcuts app → Aura → **Stop Aura** | Message "Aura stopped listening."; Aura shows Standby; record `outcome: stopped` |
+| D-4b | Unlocked, **no** session. Shortcuts app → **Stop Aura** | Error "No active Aura session was found…" (no false success); record `no-active-session` |
+| D-5a | Unlocked. Start with the mic button, go Home, press the **Action button** | As D-4a |
+| D-5b | Start with the mic button, **lock**, wait 15 s, press the Action button (stay locked). Then unlock and open Aura | As D-4a, `deviceLock: locked` |
+| L-2/L-3 | Locked, wait 10 s: "Hey Siri, start a lock screen check with Aura". Note any unlock prompt. Speak 15 s. End by pressing the Action button (still locked) | Session report: `source: audio-recording-intent`, `startContext.protectedDataAvailable: false`, `capture.lockedFrames > 0`; stop record `stopped`, Live Activity `completed` |
+| D-6 | Locked, wait 10 s: "Hey Siri, talk to Aura". Note whether iOS asks to unlock | Unlock prompt expected (`.requiresAuthentication`); report says which `source` started it |
+
+Report also: iOS version, how Aura was installed (Xcode) and the commit you built.
+
 Android remains secondary: its M0 checklist is [DEVICE-TESTING.md](DEVICE-TESTING.md).

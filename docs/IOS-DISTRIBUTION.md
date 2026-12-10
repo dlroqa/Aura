@@ -4,7 +4,9 @@ Decision record: [ADR-0006](adr/0006-ios-distribution-testflight.md). Nothing be
 by an agent. **Never paste keys, passwords or certificates into chat, issues, source files or logs.**
 
 ## A. Direct install from Xcode (fallback, no App Store Connect needed)
-On the Mac (Xcode 27.x; CI uses 27.2), with the iPhone connected by cable or on the same network:
+On the Mac (Xcode 27.x; CI uses 27.2), with the iPhone connected by cable or on the same network.
+Requires **Node.js 24 or later** (`node --version`): `@capacitor/cli` declares `node >=24.0.0`
+(VERIFIED in `package-lock.json`); root `package.json` `engines` says the same since `87b39c1`.
 ```bash
 git clone https://github.com/dlroqa/Aura.git && cd Aura && git checkout milestone/m00-foundation
 npm ci && npm run cap:sync:ios
@@ -17,6 +19,22 @@ open apps/mobile/ios/App/App.xcodeproj
    *Settings → General → VPN & Device Management* if iOS asks. Developer Mode must be enabled
    (*Settings → Privacy & Security → Developer Mode*).
 3. The iPhone needs iOS 26.0 or later (deployment target, ADR-0005).
+
+### Updating an existing Xcode installation (keeps your signing Team)
+Your Team selection lives as an uncommitted change in `App.xcodeproj/project.pbxproj`. Commits since
+`705d875` (up to `87b39c1`) do not modify `project.pbxproj`, `Info.plist` or `CapApp-SPM`, so a pull
+keeps it. In the existing checkout:
+```bash
+node --version                     # must print v24 or later
+git status                         # expect only project.pbxproj modified (your Team)
+git pull --ff-only origin milestone/m00-foundation
+git log --oneline -1               # note the commit you build
+npm ci && npm run cap:sync:ios
+open apps/mobile/ios/App/App.xcodeproj
+```
+In Xcode: check *Signing & Capabilities* still shows your Team for **App** and **AuraLiveActivity**,
+then select the iPhone → *Run*. Installing over the old build keeps Aura's data. If `git pull`
+refuses because of local changes, run `git stash`, pull, then `git stash pop` (restores your Team).
 
 ## B. TestFlight (preferred milestone distribution)
 Review of 2026-12-09 (owner authorisation item 3). Status of each item: **VERIFIED** (repo/CI/Apple

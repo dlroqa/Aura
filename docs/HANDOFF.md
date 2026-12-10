@@ -1,9 +1,27 @@
 # Handoff
 
-_Last updated: 2026-12-09, M0.1 owner-authorisation session (security, lock-screen experiment,
+_Last updated: 2026-12-10, KI-022 diagnostic build; before that 2026-12-09, M0.1 owner-authorisation session (security, lock-screen experiment,
 TestFlight review, ADR-0007 server auth)._ Stayed inside M0/M0.1. Nothing merged, tagged or uploaded.
 
-## Latest: D-1…D-6 results and revised KI-022 assessment (2026-12-09, docs only)
+## Latest: KI-022 diagnostic build `87b39c1` (2026-12-09/10)
+Owner authorised: diagnostic-only stop-intent change, commit, CI, push of `a62d412`, Node ≥ 24 engine.
+- Pushed `07ddcf1`, `2145267`, `a62d412` (docs) and `87b39c1` (code).
+- `StopConversationIntent` → `StopIntentRunner`: same `stop(reason: .stopIntent)` call; records the
+  invocation before and after (fields: validation note §8) to `AuraDiagnosticsLog` (Application
+  Support, `completeFileProtectionUntilFirstUserAuthentication`, last 20); sessions log pid +
+  controller instance. Success dialog only for `stopped`; other outcomes thrown as errors with a
+  diagnostic id. Talk screen panel "Stop diagnostics (KI-022)" with native Copy. No new Swift files →
+  `project.pbxproj` unchanged (owner's local Team survives `git pull`).
+- `engines.node` `>=24.0.0` (evidence: `@capacitor/cli` engines in the lockfile).
+- Evidence: CI 48398465449 ✓, Security 48398465289 ✓, iOS 48398465370 ✗ 43/44 — all 41 XCTest
+  (10 new) and the new UI test pass; the unchanged launch UI test failed because XCTest never attached
+  to an idle app (spindump; KI-023). Re-run and dispatch are refused to the agent token (HTTP 403), so
+  the next push gives the next iOS attempt. Commit message of `87b39c1` says "9 XCTests"; the actual
+  count is 10.
+- Not changed: audio engine, category/`.voiceChat`/AEC, start intents, Live Activity lifecycle, End
+  button, time limit. KI-022 unresolved; M1 not started; nothing merged.
+
+## D-1…D-6 results and revised KI-022 assessment (2026-12-09, docs only)
 Owner results (iOS 26.6.2, no JSON for any row) recorded verbatim in DEVICE-TESTING-IOS.md. D-1 PASS
 ("Hey Siri" during a session), D-2/D-3 BLOCKED (side button → Siri with keyboard), D-4 NOT RUN,
 D-5a/b FAILED (Action button → Stop Aura), D-6 PASS (locked activation, "Siri handoff", unverified).

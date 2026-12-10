@@ -201,3 +201,24 @@ Read `appintents/intentmodes`, `appintents/intentmodes/background`, `appintents/
 (documentation JSON, HTTP 200). VERIFIED: iOS 26.0+; "Specify `background` to run the action entirely in
 the background"; `perform()` can read `systemContext.currentMode`. NOT FOUND: whether a `.background`
 intent runs inside an already-running app process → UNVERIFIED.
+
+## KI-022 diagnostic build (2026-12-09)
+Read from `developer.apple.com/tutorials/data/documentation/<path>.json` (HTTP 200 each):
+`appintents/appintent/systemcontext`, `appintents/intentsystemcontext`,
+`appintents/intentsystemcontext/currentmode`, `appintents/intentmodes/current` (+ `/background`,
+`/foreground`, `/cancontinueinforeground`), `appintents/intentdialog`,
+`appintents/intentresult/result(dialog:)`, `uikit/uiapplication/isprotecteddataavailable`,
+`foundation/nsdata/writingoptions/completefileprotectionuntilfirstuserauthentication`,
+`uikit/uipasteboard/string`, `uikit/uipasteboard/changecount`.
+- VERIFIED: `var systemContext: IntentSystemContext` (iOS 16); `var currentMode: IntentModes.Current`
+  (iOS 26); `IntentModes.Current` is `Equatable`, has `static var background/foreground` and
+  `canContinueInForeground: Bool`. Compiled in iOS run 48398465370.
+- VERIFIED: `IntentDialog` is `ExpressibleByStringInterpolation`; `result(dialog:)` exists.
+- VERIFIED: `isProtectedDataAvailable` is false "if data protection is enabled and the device is
+  currently locked", true "if the device is unlocked or if content protection is not enabled".
+- VERIFIED: `completeFileProtectionUntilFirstUserAuthentication`: file accessible after the first
+  unlock (also while later locked).
+- VERIFIED: `UIPasteboard.changeCount` increments "at the end of the current event loop" (copy
+  confirmation waits 300 ms instead of reading the text back).
+- VERIFIED (lockfile): `@capacitor/cli` `engines.node` = `>=24.0.0` → root `engines` raised to
+  `>=24.0.0`; `npm install --package-lock-only` regenerates the identical lockfile.
