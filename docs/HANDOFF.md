@@ -1,7 +1,22 @@
 # Handoff
 
-_Last updated: 2026-12-10, U-series owner validation on `87b39c1` (docs commit); before that retest evidence + owner disposition (docs commit); before that the KI-022 diagnostic build; before that 2026-12-09, M0.1 owner-authorisation session (security, lock-screen experiment,
-TestFlight review, ADR-0007 server auth)._ Stayed inside M0/M0.1. Nothing merged, tagged or uploaded.
+_Last updated: 2026-12-10, owner acceptance of M0 + M0.1 (docs commit)._
+
+## Latest: owner acceptance of M0 + M0.1 (2026-12-10, docs only)
+- The owner formally accepted M0 + M0.1 as the completed **diagnostic foundation**: release
+  candidate `87b39c1`, independently verified docs head `eb40948`. Not production readiness,
+  conversation or completed security. Full record and the owner-reported independent CI
+  verification (iOS 48475384316, CI 48475384339, Security 48475384407, all ✓ on `eb40948`):
+  `milestones/M0.1.md` → *Owner acceptance*. Per owner instruction, no extra commit records the CI
+  of this acceptance commit; its PR checks are recorded on the gate branch.
+- All deferrals and open known issues are preserved unchanged.
+- Authorised next, in order: PR → `main` (merge commit after review + green checks; verify merged
+  application code = `87b39c1`) → annotated tag `v0.0.1` → `milestone/m01-security-gate` from the
+  updated `main` → ADR-0010 → G-1…G-9. Stop at the readiness report; no merge of the gate branch,
+  no M1 conversation work and no real conversational data before owner acceptance of the gate.
+- Repository facts checked: `main` is unprotected and has no rulesets (API: `protected: false`,
+  `rules/branches/main` = `[]`), so GitHub enforces no required checks. The agent treats all PR
+  workflows (CI, Security, iOS) as required anyway. Merge commits are allowed.
 
 ## Latest: U-series owner validation on `87b39c1` (2026-12-10, docs only)
 The owner authorised recording these results and committing and pushing the documentation. The

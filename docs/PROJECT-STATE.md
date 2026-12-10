@@ -2,14 +2,14 @@
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M0 + M0.1 — Foundation & iOS-first readiness (`docs/milestones/M0.1.md`) |
+| Current milestone | M0 + M0.1 — Foundation & iOS-first readiness (`docs/milestones/M0.1.md`) — **ACCEPTED by the owner 2026-12-10** (diagnostic foundation) |
 | Platforms | **iOS primary**, Android secondary, PWA |
-| Version | 0.0.1 (release candidate) |
-| Branch | `milestone/m00-foundation` (not merged; no PR opened) |
-| Acceptance state | **DEVICE ACCEPTANCE PENDING** (M0.1 **not** accepted). **All M0.1 exit criteria except owner acceptance (criterion 5) are met** (criteria 3 and 4 by owner scope decision, not by completed work). **U-1…U-4 PASSED on `87b39c1`** (2026-12-10, iOS 26.6.2, Xcode install): U-1, U-2, U-3a, U-3b owner-confirmed (no screenshots); U-4 instrumented (two probe reports, RMS −69.0 → −21.4 dBFS). 2026-12-10 retest on `87b39c1` (iOS 26.6.2, ten instrumented tests: 7 PASS / 2 FAIL / 1 AMBIGUOUS): `StopConversationIntent` ended sessions 6× (Shortcuts, Action button unlocked/locked, locked with Live Activity); **D-4a FAILED** (kept, unresolved); Siri-voice stop: no invocation recorded; L-2/L-3 locked start PASSED (instrumented, warm process); D-6 AMBIGUOUS. **Owner scope decisions 2026-12-10** (`milestones/M0.1.md`): KI-022 deferred limitation (Siri-voice stop → M2), KI-024 → M2, security → M1 entry gate. Remaining: owner acceptance. Earlier: D-1…D-6 (2026-12-09, iOS 26.6.2): D-5 Action-button stop FAILED; KI-022 now points to the stop intent (validation/m0.1-ki022-termination.md §7). Earlier: first owner results 2026-12-09 (iPhone 15 Pro Max, `705d875`): 9 categories PASS, **hands-free termination FAILED** (KI-022). Diagnostic report same day: only **Siri** termination fails (Siri does not respond while a session is active, locked and unlocked); Live Activity dismissal, End button, time limit, app button PASS. Android checklist pending |
-| Last accepted release | none |
+| Version | 0.0.1 (accepted diagnostic foundation; tag `v0.0.1` authorised on the merged commit) |
+| Branch | `milestone/m00-foundation` → PR to `main` authorised (merge commit + annotated tag `v0.0.1` follow this commit) |
+| Acceptance state | **DEVICE ACCEPTED — M0 + M0.1 accepted by the owner 2026-12-10** as the completed diagnostic foundation (not production readiness, not conversation, not completed security). Accepted release candidate `87b39c1`; verified docs head `eb40948`. All deferrals and open known issues preserved (KI-019, KI-020, KI-022 incl. D-4a FAILED, KI-023, KI-024, KI-025; TestFlight; Android device testing; R9 → M1 gate). Full record: `milestones/M0.1.md` → *Owner acceptance*. Earlier evidence: U-1…U-4 PASSED on `87b39c1`; retest 7 PASS / 2 FAIL / 1 AMBIGUOUS (`DEVICE-TESTING-IOS.md`) |
+| Last accepted release | v0.0.1 diagnostic foundation (code `87b39c1`), accepted 2026-12-10; tag pending merge |
 | Release candidate | **`87b39c1`** (KI-022 diagnostic build; docs-only commits after it). Automated validation: CI ✓ (48398465449), Security ✓, iOS ✓ 44/44 on code-identical `0b287f0` (48441090018); earlier iOS attempts hit KI-023. Previous: `705d875` (installed on the owner's iPhone) |
-| M1 | **Not started** — needs owner acceptance or explicit authorisation; then the **mandatory M1 entry security gate** G-1…G-9 must pass before any conversation work or real conversational data |
+| M1 | **Entry security gate G-1…G-9 authorised** (2026-12-10) on `milestone/m01-security-gate` from the updated `main`. M1 conversation work and real conversational data remain **not authorised** until the gate passes and the owner accepts it |
 
 ## Implementation status
 M0: see `docs/milestones/M0.md`. M0.1 requirement table R1–R13: `docs/milestones/M0.1.md`.
@@ -36,6 +36,7 @@ on-device audio diagnostic (levels only, nothing recorded or sent), started by t
 | iOS [48398465370](https://github.com/dlroqa/Aura/actions/runs/48398465370) | `87b39c1` | ✗ **43/44**: Swift compiled; 41/41 XCTest incl. 10 new `StopIntentDiagnosticsTests`; UI 2/3 — new diagnostics UI test ✓ (screenshots inspected), unchanged `testLaunchRendersSharedUIAndNavigates` ✗ at `app.launch()`: XCTest never attached, app idle per spindump (KI-023). Re-run/dispatch refused to the agent token (HTTP 403) |
 | **iOS [48441090018](https://github.com/dlroqa/Aura/actions/runs/48441090018)** | **`0b287f0` (docs; code = `87b39c1`)** | **✓ 44/44, 0 skipped: 41 XCTest incl. 10 `StopIntentDiagnosticsTests`; 3 XCUITest incl. diagnostics panel + copy; metadata ✓; unsigned archive build 14.1; simulator app `aura-14.1-simulator-0b287f08a853.app.zip` sha256 `a11ca61e…5afca9c` (simulator only)** |
 | **iOS [48457057213](https://github.com/dlroqa/Aura/actions/runs/48457057213)** · **CI [48457057225](https://github.com/dlroqa/Aura/actions/runs/48457057225)** · **Security [48457057323](https://github.com/dlroqa/Aura/actions/runs/48457057323)** | **`371bafa` (docs; code = `87b39c1`, `git diff` outside docs empty)** | **All ✓: iOS 44/44 (41 XCTest + 3 XCUITest, log-inspected), TestFlight job skipped (not authorised); CI 5/5 incl. Android (Maven 429 cleared); Security **3/3** jobs (dependency audit, workflow lint, secret scan; an earlier draft said 4 — corrected after `gh run view`)** |
+| **iOS [48475384316](https://github.com/dlroqa/Aura/actions/runs/48475384316)** · **CI [48475384339](https://github.com/dlroqa/Aura/actions/runs/48475384339)** · **Security [48475384407](https://github.com/dlroqa/Aura/actions/runs/48475384407)** | **`eb40948` (docs; code = `87b39c1`)** | **All ✓ (owner-reported independent verification): iOS job 148909546819 41 unit + 3 UI tests, 0 failures, archive ✓, TestFlight skipped; CI 5/5 incl. Android; Security 3/3** |
 | **iOS [48472993081](https://github.com/dlroqa/Aura/actions/runs/48472993081)** · CI [48472993125](https://github.com/dlroqa/Aura/actions/runs/48472993125) · **Security [48472993060](https://github.com/dlroqa/Aura/actions/runs/48472993060)** | `79943af` (docs: U-series; code = `87b39c1`) | iOS ✓ 44/44 (41 XCTest + 3 XCUITest, 0 failures, log-inspected), archive ✓, TestFlight skipped (not authorised); Security ✓ 3/3; CI ✗ **Android only**: Maven Central HTTP 429 during dependency resolution (external, as on `0b287f0`); web, backend, e2e, container ✓. Re-run refused to the agent token ("Resource not accessible by integration") |
 | CI [48441089968](https://github.com/dlroqa/Aura/actions/runs/48441089968) | `0b287f0` (docs) | ✗ Android only: Maven Central HTTP 429 (Too Many Requests) during dependency resolution — external; web/e2e/backend/container ✓; Android ✓ on `87b39c1` and `2826dba`. Security 48441089987 ✓ |
 | iOS [48436695638](https://github.com/dlroqa/Aura/actions/runs/48436695638) | `2826dba` (docs; code = `87b39c1`) | ✗ 43/44: 41/41 XCTest ✓; launch UI test ✓, diagnostics UI test ✓; mic UI test ✗ — WebView accessibility tree empty after relaunch (KI-023). CI 48436695717 ✓, Security 48436695673 ✓ |
@@ -67,14 +68,9 @@ Not run anywhere: Siri, real microphone, locked device, lock-screen microphone s
 an iPhone, Bluetooth, TestFlight upload, signed build, HTTPS deployment, Android emulator, benchmarks.
 
 ## Device acceptance
-PENDING (owner acceptance only). Current evidence and row-by-row reconciliation: `DEVICE-TESTING-IOS.md` →
-*2026-12-10* sections, including *U-series on `87b39c1`* (U-1…U-4 PASSED, both raw probe reports). Original instructions: install via Xcode or TestFlight (`docs/IOS-DISTRIBUTION.md`), run
-`docs/DEVICE-TESTING-IOS.md` (U-1…U-4, S-1…S-11, **L-1…L-8** lock-screen experiment). Android:
-`docs/DEVICE-TESTING.md`. Owner summary of 2026-12-09 (iPhone 15 Pro Max, `705d875`): installation, interface, appearance,
-microphone permission, microphone capture, Siri activation, background audio, locked-screen
-activation, Live Activity — PASS; **hands-free termination — FAIL**. Recorded verbatim in
-`DEVICE-TESTING-IOS.md` → Results log. Per-row mapping (which U/S/L rows), iOS version, build number
-and session reports are still needed; acceptance cannot be recorded while a row has FAILED.
+**ACCEPTED (owner, 2026-12-10)** for the diagnostic foundation on `87b39c1`. Row-level evidence and
+statuses stay as recorded in `DEVICE-TESTING-IOS.md` (FAILED / AMBIGUOUS / NOT RUN rows are not
+changed by acceptance). Android device testing remains deferred.
 
 ## Blockers
 - TestFlight: **deferred until needed** (owner decision 2026-12-10; Xcode install is the fallback). Setup when needed: App IDs (`io.github.dlroqa.aura`, `…aura.LiveActivity`), App Store Connect
@@ -104,6 +100,13 @@ distribution; KI-025 diagnostics → removed or restricted before external distr
 KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 hardening).
 
 ## Immediate next action
+Agent (authorised 2026-12-10, in this order): open the PR `milestone/m00-foundation` → `main`; merge
+it with a merge commit after review and green checks; verify the merged application code equals
+`87b39c1`; create the annotated tag `v0.0.1`; then branch `milestone/m01-security-gate` from the
+updated `main` and implement G-1…G-9 (ADR-0010 first). Merge/tag SHAs are recorded on the gate
+branch. Stop after the G-1…G-9 readiness report; the owner accepts the gate.
+
+Previous next action (completed 2026-12-10): owner decision on M0.1 acceptance (accepted).
 Owner: decide on M0.1 acceptance (criterion 5). Merge to `main`, tag `v0.0.1` and starting M1 each
 need separate explicit authorisation. No further device tests are requested. Agent: wait. The
 proposed M1 entry security gate plan is in `HANDOFF.md` → *Proposed M1 entry-gate plan*; it is a

@@ -1,6 +1,11 @@
 # Changelog
 
-## [0.0.1] — M0.1 iOS-first readiness (in progress on the same release candidate, not owner-accepted)
+## [0.0.1] — M0 + M0.1 diagnostic foundation (owner-accepted 2026-12-10)
+### Accepted (2026-12-10, docs only)
+- Owner formally accepted M0 + M0.1 as the completed diagnostic foundation (release candidate
+  `87b39c1`, verified docs head `eb40948`). Not production readiness, conversation or completed
+  security. All deferrals and open known issues preserved. Merge to `main`, tag `v0.0.1` and the M1
+  entry security gate (G-1…G-9) authorised.
 ### Added (owner authorisation of 2026-12-09)
 - Security workflow: gitleaks 8.30.1 full-history scan (redacted), actionlint 1.7.12, npm audit (shipped
   gate + full gate on reviewed advisories), pip-audit; all binaries/actions pinned and checksum-verified.

@@ -3,6 +3,10 @@
 Status values: PLANNED · IMPLEMENTED (code exists) · AUTO-VERIFIED (CI evidence) · DEVICE PENDING · ACCEPTED · BLOCKED.
 A requirement is never ACCEPTED while device acceptance is pending.
 
+**2026-12-10:** the owner accepted M0 + M0.1 as the diagnostic foundation (`87b39c1`). Acceptance
+covers that scope only: row statuses below are unchanged, and DEVICE PENDING / PARTIAL / DEFERRED rows
+stay open (`milestones/M0.1.md` → *Owner acceptance*).
+
 | ID | Requirement | Milestone | Implementation | Test | Evidence | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | AURA-CORE-001 | Backend exposes versioned health endpoint with honest feature flags | M0 | `server/aura_server/app.py` | `tests/integration/test_api.py` | CI run 48227310307 | AUTO-VERIFIED |
