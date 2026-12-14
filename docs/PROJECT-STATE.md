@@ -95,7 +95,7 @@ changed by acceptance). Android device testing remains deferred.
   record, API key (Admin role per forum reports, UNVERIFIED), `testflight` environment (does not exist
   yet) — and per-run upload authorisation.
 - M1 entry security gate (KI-021): implemented and automatically validated; owner deployment
-  (`DEPLOYMENT.md`), device checks P-1…P-7, ADR-0010 approval and gate acceptance outstanding.
+  (`DEPLOYMENT.md`), device checks P-1…P-7 and gate acceptance outstanding. ADR-0010 **approved by the owner 2026-12-14** (as written, plus recorded future requirements; not gate acceptance).
 - Repository description/topics: the agent token gets HTTP 403 ("Resource not accessible by
   integration"); owner sets them manually (`HANDOFF.md`).
 - Android persistent development signing not done (KI-020) — **explicitly deferred** with Android device testing; required before Android distribution.
@@ -124,7 +124,7 @@ Agent (2026-12-14): iOS workflow recovery done. Automated validation is complete
 three workflows ✓, archive ATS check ✓). The owner actions below are unchanged; the build to install
 is the head of `milestone/m01-security-gate` (application code = `359f55b`).
 
-Owner: (1) review and approve or amend ADR-0010 (lock-screen privacy policy); (2) set up the
+Owner: (1) ~~review ADR-0010~~ **done: approved as written 2026-12-14**; (2) set up the
 deployment on the Mac (`DEPLOYMENT.md`) and run `scripts/check-deployment.sh`; (3) update the Xcode
 install to `milestone/m01-security-gate` (`IOS-DISTRIBUTION.md` → *Updating an existing Xcode
 installation*) and run P-1…P-7 (`DEVICE-TESTING-IOS.md`); (4) accept or reject the gate. Agent:

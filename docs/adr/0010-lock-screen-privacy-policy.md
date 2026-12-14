@@ -1,6 +1,7 @@
 # ADR-0010: Lock-screen privacy and authorisation policy (gate item G-7)
 
-Status: **ACCEPTED DIRECTION (owner, 2026-12-10); details PROPOSED, for owner approval with gate G-7.**
+Status: **ACCEPTED (owner, 2026-12-14)** — approved as written; direction set by the owner 2026-12-10.
+Approval of this ADR is not acceptance of gate G-7 or of the M1 entry security gate (see *Owner approval*).
 Written before any security-gate code, as the owner
 required (2026-12-10). The design direction below was set by the owner; this ADR makes it precise
 and enforceable. Supersedes the open question in KI-019.
@@ -96,3 +97,28 @@ not the Keychain class, is what keeps sensitive data from being returned while l
 - XCTest: `LockScreenPolicy` decisions (setting off → locked start refused; stop always allowed;
   unknown → treated as locked; sensitive denied unless unlocked), `AccessContext` mapping.
 - Device (owner): locked start refused with the setting off, accepted with it on; stop while locked.
+
+## Owner approval (2026-12-14)
+The owner approved this ADR **as written** on 2026-12-14, stating that they understand and accept the
+lock-screen privacy policy (§1), the default-deny authorisation model (§2–§3), the Keychain
+accessibility trade-off (§5) and the current threat-model limitations (§3.3: the access-context
+header is asserted by the paired client; the token is the device's full credential).
+
+This approval does **not** authorise: transmitting conversational data, merging the security-gate
+branch, beginning M1, or distributing Aura (TestFlight or otherwise). Gate G-7 still requires the
+device check P-6, and the gate as a whole requires separate owner acceptance.
+
+## Future security requirements (owner, 2026-12-14; not in the current milestone's scope)
+Recorded as binding requirements on later milestones. None of them expands the gate's implementation.
+1. **Reassess authentication before sensitive capabilities.** Before implementing sensitive personal
+   memory, private history retrieval or consequential external actions, reassess the authentication
+   architecture, including stolen pairing tokens, compromised clients, credential revocation and
+   stronger authentication for privileged operations. Record the outcome in a new ADR.
+2. **Unlocked → locked transitions.** Future conversational milestones must test transitions from
+   unlocked to locked during an active session, and show that sensitive context, pending responses
+   and privileged operations cannot continue to expose private information after the device locks.
+3. **Locked-screen voice activation stays explicitly opt-in** (default off; changed only from the
+   in-app Settings of an unlocked device).
+4. **Stopping Aura never requires unlocking** the device.
+5. Approval of this ADR is not authorisation to transmit conversational data, merge the security
+   gate, begin M1 or distribute Aura.

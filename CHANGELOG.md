@@ -2,7 +2,7 @@
 
 ## [Unreleased] — M1 entry security gate (implemented; owner acceptance pending)
 ### Security (branch `milestone/m01-security-gate`, not merged)
-- ADR-0010 lock-screen privacy and authorisation policy (written before implementation).
+- ADR-0010 lock-screen privacy and authorisation policy (written before implementation); **approved by the owner as written on 2026-12-14**, with future security requirements recorded (auth reassessment before sensitive features, unlocked→locked transition tests, opt-in locked activation, stop without unlock).
 - Backend access classes (public / general / sensitive / admin) with an explicit public allow-list
   (`/api/health`); start-up fails on unclassified `/api` routes; sensitive/admin routes require an
   unlocked access context (unknown → denied); WebSocket under `/api` refused (1008).
