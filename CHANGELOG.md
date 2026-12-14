@@ -20,6 +20,9 @@
   The job still fails. The screenshot step boots a shut-down simulator again with a warning. Status
   corrected: automated validation of the gate was not complete (the archive ATS check had not run).
   It is complete on `359f55b`: CI, Security and iOS ✓ (iOS 49292282558: 70/70, archive ATS check ✓).
+- Docs (2026-12-14): `DEPLOYMENT.md` no longer says to replace an existing tailnet policy, warns that
+  renaming the Mac breaks existing Serve handlers, and removes only Aura's port instead of
+  `tailscale serve reset` (which would remove the owner's other Serve configuration).
 
 ## [0.0.1] — M0 + M0.1 diagnostic foundation (owner-accepted 2026-12-10)
 ### Accepted (2026-12-10, docs only)

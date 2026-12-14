@@ -285,6 +285,22 @@ Read from `developer.apple.com/tutorials/data/documentation/<path>.json` (HTTP 2
   *Edit machine name*, `tailscale set --hostname`); docs/concepts/macos-variants (CLI available in
   Standalone, App Store and open-source variants; how to enable it on the app variants NOT FOUND);
   kb/1016, kb/1020 (install). Not read: exact `serve status`/`funnel status` output formats.
+- **Tailscale source v1.106.5 (`github.com/tailscale/tailscale`, tag commit
+  `9427c4b5d01e9f0374794cfa58dd3afd987f617a`, read 2026-12-14; owner's Mac runs 1.106.5):** Serve web
+  handlers are stored under `<FQDN>:<port>` keys. The CLI builds the key from `Self.DNSName`
+  (`cmd/tailscale/cli/serve_v2.go`). At TLS time the handler and certificate are looked up by
+  `<lower-cased SNI>:<port>` (`ipn/ipnlocal/serve.go` `webServerConfig`, `getTLSServeCertForPort`;
+  `ipn/serve.go` `FindWeb`, exact map lookup with no fallback). VERIFIED consequence: after a machine
+  rename, a handler created under the old name no longer matches the new name. It has to be added
+  again under the new name. Not tested on a device.
+- **Tailscale policy docs (read 2026-12-14):** docs/reference/syntax/grants ("deny-by-default";
+  "the union of all granted capabilities" when several grants match; `src`/`dst` accept host aliases
+  and IPs; `ip` `tcp:443` = TCP only, bare `443` = TCP, UDP and ICMP); docs/reference/syntax/policy-file
+  (`tests`: `src` is a user, group, tag or host alias, not a raw IP; `accept`/`deny` are `host:port`;
+  a failing test rejects the policy change; `autogroup:self` "does not apply to tagged devices").
+  NOT FOUND: the default policy of a new tailnet; whether rules apply to a device's traffic to itself.
+  CLI per-port removal `tailscale serve --bg --https=443 off` VERIFIED in v1.106.5
+  `cmd/tailscale/cli/serve_v2_test.go`.
 - **Capacitor 9 CLI source (`node_modules/@capacitor/cli/dist`):** `server.cleartext` sets
   `cleartextTrafficPermitted="true"` on the main `network_security_config.xml` base-config (all build
   types) and reverts it when removed (marker comment `capacitor:cleartext created ref`). Observed:

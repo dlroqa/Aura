@@ -19,15 +19,24 @@ all devices in the tailnet to reach each other. A `--bg` Serve configuration per
 2. **Machine name** (before enabling HTTPS): admin console → *Machines* → the Mac → menu →
    *Edit machine name* → a non-identifying name such as `aura-host`; untick *Auto-generate from OS
    hostname*. The name becomes `https://aura-host.<tailnet>.ts.net` and is public in CT logs.
+   **If the Mac already serves anything with Tailscale Serve, review before renaming.** Serve stores
+   each HTTPS handler under `<machine-name>:<port>` and matches the requested name exactly (verified
+   in Tailscale v1.106.5 source, `REFERENCE-VERIFICATION.md`). After a rename, an existing handler
+   stops answering until it is added again under the new name, and clients that use the old address
+   break. Pair the iPhone after any rename, because pairing binds to the address.
 3. **HTTPS certificates**: admin console → *DNS* → enable MagicDNS if off → *HTTPS Certificates* →
    *Enable HTTPS* (acknowledge the public ledger notice).
-4. **Restrict access to your own devices**: admin console → *Access controls* → replace the
-   default allow-all rule with Tailscale's documented "own devices" example and save (the editor
-   validates it):
+4. **Restrict access to your own devices**: admin console → *Access controls*. On a new tailnet
+   with nothing else in its policy, Tailscale's "own devices" example is a minimal starting point:
    ```json
    { "grants": [{ "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"] }] }
    ```
-   Keep the tailnet to your own devices; do not share the Mac with other users.
+   **On a tailnet that already has a policy, tagged devices or other services, do not replace the
+   policy.** Grants only allow, and Tailscale applies the union of all matching grants, so adding a
+   narrower grant does not restrict access that a broader grant already allows. Review the existing
+   policy first, change only the rules that cover the Mac, add `tests` that must keep passing, and
+   save a copy of the current policy to roll back to. Keep the tailnet to your own devices; do not
+   share the Mac with other users.
 5. **Run the Aura server bound to loopback** (from the repository checkout):
    ```bash
    docker compose up --build -d          # listens on 127.0.0.1:8000 only (AURA_BIND unset)
@@ -40,7 +49,8 @@ all devices in the tailnet to reach each other. A `--bg` Serve configuration per
    tailscale serve status                 # shows https://aura-host.<tailnet>.ts.net → 127.0.0.1:8000
    tailscale funnel status                # must not show Funnel enabled
    ```
-   To remove later: `tailscale serve reset`.
+   To remove Aura later, turn off only its port: `tailscale serve --bg --https=443 off`. Do not
+   use `tailscale serve reset`: it removes every Serve configuration on the Mac, not only Aura's.
 7. **Check the deployment** and keep the output for the gate record (it contains no secrets):
    ```bash
    ./scripts/check-deployment.sh https://aura-host.<tailnet>.ts.net
