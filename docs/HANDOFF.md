@@ -41,9 +41,25 @@ Correction (iOS workflow recovery commit, `ios.yml` only, no app or test code ch
 - Preflight: actionlint 1.7.12 (checksum-verified, same pin as the Security workflow) ✓ on all
   workflows. shellcheck runs in the Security workflow.
 
-G-4 is complete only when *Verify archive contents* passes in an inspected iOS run. A KI-023 UI-launch
-failure in that run still makes the job red. The owner may then re-run the failed job in the Actions
-UI. If the 2026-12-10 note still holds, the agent token cannot re-run jobs (HTTP 403).
+Result on `359f55b` (MEASURED RESULT, logs and artifacts inspected):
+- iOS [49292282558](https://github.com/dlroqa/Aura/actions/runs/49292282558) ✓, every step. Tests **70/70, 0 failed, 0 skipped** (xcresult
+  summary): 66 XCTest incl. `testInvalidCertificateIsRejected` (`AURA_TLS_REJECTION code=-1202`),
+  4 XCUITest. App Intents metadata ✓. Launch screenshots light + dark ✓. `ARCHIVE SUCCEEDED`
+  (Release, generic iOS, arm64, CFBundleVersion 27.1). *Verify archive contents* ✓, incl. **no
+  `NSAppTransportSecurity`** in the archived app or Live Activity `Info.plist`. The agent also
+  checked the two plists in the `ios-test-results-359f55b…` artifact (`archive-info/`): 0 matches,
+  no `NSAllowsArbitraryLoads` / `NSExceptionDomains`. Simulator app packaged. TestFlight skipped.
+- CI [49292282605](https://github.com/dlroqa/Aura/actions/runs/49292282605) ✓ 5/5 (Vitest 31; Playwright 113 passed / 2 skipped; pytest 73; Android G-6 on debug +
+  release APKs; container). Security [49292282356](https://github.com/dlroqa/Aura/actions/runs/49292282356) ✓ 3/3.
+- KNOWN LIMITATION: KI-023 did not occur in this run, and the simulator stayed booted (no
+  `::warning::`). So the new run-after-failure conditions and the re-boot branch are verified only by
+  actionlint and review, not yet by a run that took them. The pre-existing build warning
+  "Metadata extraction skipped, no AppIntents.framework dependency found" also appears in the
+  450391b build; the app's own metadata check passed.
+- The pre-existing `.github/workflows/ios.yml` IDE warning on `environment: testflight` reflects
+  that the environment was never created (TestFlight deferred). It is not an error in Actions.
+
+**G-4 automated evidence is now complete.** P-5 (device) remains.
 
 
 ## Latest: foundation release and M1 entry security gate (2026-12-10)
@@ -68,7 +84,7 @@ UI. If the 2026-12-10 note still holds, the agent token cannot re-run jobs (HTTP
   Note: `full-duplex` describes the goal (Haru, M3+); the current pipeline is not full-duplex.
 
 ### G-1…G-9 acceptance readiness report (gate branch `milestone/m01-security-gate`)
-Status (corrected 2026-12-14): **automated validation incomplete** (iOS job not yet green on the gate branch; archive ATS check not yet run; see *iOS workflow recovery* above); **DEVICE ACCEPTANCE PENDING. Not accepted.**
+Status (corrected 2026-12-14): automated validation was **not** complete on `30c0e4c`. It **is complete on `359f55b`** (*iOS workflow recovery* above). **DEVICE ACCEPTANCE PENDING. Not accepted.**
 Evidence types: **A** = automated in GitHub Actions (simulator/browser/server, mocked network where
 stated); **I** = instrumented (CI test against a real local TLS server, APK binary inspection);
 **O** = owner-confirmed on the Mac/iPhone (not yet run).
@@ -78,7 +94,7 @@ stated); **I** = instrumented (CI test against a real local TLS server, APK bina
 | G-1 | Keychain, `AfterFirstUnlockThisDeviceOnly`, not synchronisable (`KeychainCredentialStore`) | A: `KeychainCredentialStoreTests` round trip + accessibility attribute + non-sync (real Security framework, simulator) | P-1, P-2, P-3 | pending P-1…P-3 |
 | G-2 | Token never in WebView storage; native-only after pairing; browser memory-only | A: Playwright `pairing.spec.ts` ×5 browsers (localStorage, sessionStorage, IndexedDB, Cache Storage, cookies, console, DOM; real FastAPI + real tokens); Vitest `pairing.test.ts` (7); XCTest bridge-JSON-has-no-token, no cookies | — | automated ✓ |
 | G-3 | Pair verifies `/api/session`; origin binding; re-pair; 401 → credential deleted; local unpair ≠ revoke | A: XCTest (stub `URLProtocol`) pairing/origin/revocation/503-not-revoked/unpair; Playwright revoke + unpair against the real server | P-1, P-4 | pending P-1, P-4 |
-| G-4 | HTTPS-only origin; no ATS exception; system trust; redirects refused | A: XCTest origin/path/redirect (no request reaches the redirect target); source + archive ATS checks. I: `testInvalidCertificateIsRejected` against a self-signed TLS server in the iOS job (ran, not skipped: `AURA_TLS_REJECTION code=-1202`; archive ATS check pending, see iOS run note) | P-5 | pending P-5 |
+| G-4 | HTTPS-only origin; no ATS exception; system trust; redirects refused | A: XCTest origin/path/redirect (no request reaches the redirect target); source + archive ATS checks. I: `testInvalidCertificateIsRejected` against a self-signed TLS server in the iOS job (ran, not skipped: `AURA_TLS_REJECTION code=-1202`); archive ATS check ✓ on `359f55b` (iOS 49292282558) | P-5 | pending P-5 |
 | G-5 | Loopback bind; Tailscale Serve (not Funnel); owner-only grant | Docs + `scripts/check-deployment.sh` (not runnable in CI) | Mac script output + P-7 | **owner only** |
 | G-6 | No cleartext / mixed content on Android, any build type | I: `check-apk-cleartext.sh` on debug **and** release APKs: "no cleartext or mixed-content allowance" (CI 48550094094); negative test on the M0 APK detected both allowances | — | automated ✓ |
 | G-7 | ADR-0010; access classes; locked activation off by default; stop always allowed; unknown → locked | A: pytest `test_access_policy.py` (sensitive/admin 403 for missing/locked/unknown/malformed contexts); XCTest policy table (locked start denied unless enabled; stop always allowed), activation defaults off, sensitive request while locked never sent. The lock-screen intent calls this policy first (code; the intent itself is exercised only by P-6) | P-6; **ADR-0010 approval** | pending P-6 + approval |
