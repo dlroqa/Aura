@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Current milestone | **M1 entry security gate G-1…G-9** (`milestone/m01-security-gate`) — **AUTOMATED VALIDATION complete; DEVICE ACCEPTANCE PENDING** (owner checklist P-1…P-7, ADR-0010 approval). **Not accepted.** M0 + M0.1 accepted 2026-12-10 and released as `v0.0.1` |
+| Current milestone | **M1 entry security gate G-1…G-9** (`milestone/m01-security-gate`) — **AUTOMATED VALIDATION incomplete** (the iOS job has not yet passed on the gate branch, and the archive ATS check (G-4) has never run there; see `HANDOFF.md` → *iOS workflow recovery*); **DEVICE ACCEPTANCE PENDING** (owner checklist P-1…P-7, ADR-0010 approval). **Not accepted.** M0 + M0.1 accepted 2026-12-10 and released as `v0.0.1` |
 | Platforms | **iOS primary**, Android secondary, PWA |
 | Version | 0.0.1 (accepted diagnostic foundation; annotated tag `v0.0.1` = tag object `e596a72` → merge commit `827677b` on `main`) |
 | Branch | `milestone/m01-security-gate` (from `main` @ `827677b`). **Not merged; merging needs owner acceptance of the gate** |
@@ -19,6 +19,7 @@
 | **CI [48550094094](https://github.com/dlroqa/Aura/actions/runs/48550094094)** | **`30c0e4c`** | **✓ 5/5 jobs: transport-security source check ✓; Vitest 31; Playwright 113 passed / 2 skipped (visual baselines pass); pytest 73; Android debug + release build, unit, lint ✓ and G-6 APK check "no cleartext or mixed-content allowance" on both APKs; container ✓** |
 | **Security [48550094166](https://github.com/dlroqa/Aura/actions/runs/48550094166)** | **`30c0e4c`** | **✓ 3/3 jobs (gitleaks full history, actionlint + shellcheck, npm/pip audit)** |
 | **iOS [48550094100](https://github.com/dlroqa/Aura/actions/runs/48550094100)** | **`30c0e4c`** | ✗ **overall** — Swift build ✓; tests ✓ **70/70, 0 failures**: 66 XCTest (incl. 21 `SecurityGateTests`, 3 `KeychainCredentialStoreTests`, `testInvalidCertificateIsRejected` **ran and passed** against the CI self-signed TLS server: `AURA_TLS_REJECTION code=-1202`) + 4 XCUITest (incl. `testPairingCardRejectsInsecureServerAddress`). Then the *Launch screenshots* step failed: the simulator was `Shutdown` before the dark-mode switch (`SimError 405`, exit 149) after the light screenshot was written; so the unsigned archive and **archive ATS check did not run**. Classified as a simulator/runner failure (ENGINEERING HYPOTHESIS: all tests had passed; an app process cannot shut the simulator down). Not re-runnable by the agent token; the archive check must pass on the next iOS run (docs commit on identical code) before G-4 is complete |
+| iOS [48554146871](https://github.com/dlroqa/Aura/actions/runs/48554146871) | `450391b` (docs only; code = `30c0e4c`) | ✗ KI-023: unit tests ✓ 66/66 (incl. `testInvalidCertificateIsRejected`); UI ✗ 1 of 4: `testLaunchRendersSharedUIAndNavigates` hung 247 s inside `app.launch()` (`AuraUITests.swift:28`, "does not have a process ID"); the other 3 UI tests ✓. Screenshots, archive and archive ATS check **skipped**. Workflow fix in the iOS workflow recovery commit (archive no longer depends on the simulator steps) |
 
 Readiness per item (automated / instrumented / owner): `HANDOFF.md` → *G-1…G-9 acceptance readiness
 report*. Traceability: `REQUIREMENTS-TRACEABILITY.md` rows AURA-GATE-G1…G9.
@@ -116,6 +117,10 @@ distribution; KI-025 diagnostics → removed or restricted before external distr
 KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 hardening).
 
 ## Immediate next action
+Agent (2026-12-14): iOS workflow recovery. The archive and archive ATS check now run even when a
+simulator step fails (`HANDOFF.md` → *iOS workflow recovery*). G-4 stays incomplete until that check passes in an
+inspected iOS run. Then the owner actions below apply unchanged.
+
 Owner: (1) review and approve or amend ADR-0010 (lock-screen privacy policy); (2) set up the
 deployment on the Mac (`DEPLOYMENT.md`) and run `scripts/check-deployment.sh`; (3) update the Xcode
 install to `milestone/m01-security-gate` (`IOS-DISTRIBUTION.md` → *Updating an existing Xcode

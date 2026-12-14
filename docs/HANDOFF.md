@@ -1,6 +1,50 @@
 # Handoff
 
-_Last updated: 2026-12-10, M1 entry security gate readiness report (gate branch docs commit)._
+_Last updated: 2026-12-14, iOS workflow recovery on the gate branch (local VS Code session; GitHub
+Actions remains the validation environment)._
+
+## Latest: iOS workflow recovery (2026-12-14)
+Recovery check (VERIFIED FACT): local `milestone/m01-security-gate` = `origin` = `450391b`, clean
+tree, no other worktrees; `main` = `827677b`, tag `v0.0.1` unchanged. Nothing was found that the
+repository did not already record.
+
+**Correction:** the 2026-12-10 readiness report said "AUTOMATED VALIDATION complete on `30c0e4c`".
+That was wrong. **No iOS run on the gate branch has passed, and the archive ATS check (G-4) has never
+run there.** The status is now *automated validation incomplete*.
+
+iOS failures on the gate branch, classified from logs and the `ios-test-results-450391b…` artifact:
+- iOS [48554146871](https://github.com/dlroqa/Aura/actions/runs/48554146871) (`450391b`, docs only, code = `30c0e4c`): MEASURED RESULT
+  unit tests 66/66 ✓ (incl. `testInvalidCertificateIsRejected`, `AURA_TLS_REJECTION` logged). UI
+  tests 3/4 ✓; `testLaunchRendersSharedUIAndNavigates` failed at `AuraUITests.swift:28`, inside
+  `app.launch()`: no automation session for 247 s, then "Application 'io.github.dlroqa.aura' does not
+  have a process ID". This is the KI-023 signature (same message as runs 48328334550 and
+  48398465370). It is not an assertion failure: the test never reached its first check. The same test
+  passed on identical code in run 48550094100.
+- iOS 48550094100 (`30c0e4c`): tests 70/70 ✓. The *Launch screenshots* step wrote the light
+  screenshot, then `simctl ui appearance dark` failed with `SimError 405` "Unable to lookup in
+  current state: Shutdown". That step is unchanged from `main` and passed in all 11 other runs that
+  reached it (`gh run list --workflow iOS`, 26 runs checked).
+- Structural cause (VERIFIED FACT, `ios.yml` before the fix): the unsigned archive and *Verify archive
+  contents* (incl. the archive ATS check) had the default `success()` condition. Any simulator
+  failure therefore skipped them, although the generic-iOS Release archive does not use the
+  simulator.
+
+Correction (iOS workflow recovery commit, `ios.yml` only, no app or test code changed):
+- The archive step runs if `!cancelled()` and Capacitor sync succeeded. Archive verification runs if
+  the archive succeeded. Screenshots run if the app was installed. Simulator packaging (and its
+  artifact upload) runs if the simulator build succeeded. **A failed step still fails the job**, so
+  test failures stay visible and the job stays red.
+- The screenshot step now checks the simulator's state before each mode. If it is not `Booted`, the
+  step emits a `::warning::` and boots it with `simctl bootstatus -b`. Both screenshots are still
+  required.
+- No retries were added, no tests were skipped and no assertions were changed. KI-023 stays **open**.
+- Preflight: actionlint 1.7.12 (checksum-verified, same pin as the Security workflow) ✓ on all
+  workflows. shellcheck runs in the Security workflow.
+
+G-4 is complete only when *Verify archive contents* passes in an inspected iOS run. A KI-023 UI-launch
+failure in that run still makes the job red. The owner may then re-run the failed job in the Actions
+UI. If the 2026-12-10 note still holds, the agent token cannot re-run jobs (HTTP 403).
+
 
 ## Latest: foundation release and M1 entry security gate (2026-12-10)
 
@@ -24,7 +68,7 @@ _Last updated: 2026-12-10, M1 entry security gate readiness report (gate branch 
   Note: `full-duplex` describes the goal (Haru, M3+); the current pipeline is not full-duplex.
 
 ### G-1…G-9 acceptance readiness report (gate branch `milestone/m01-security-gate`)
-Status: **AUTOMATED VALIDATION complete on `30c0e4c`; DEVICE ACCEPTANCE PENDING. Not accepted.**
+Status (corrected 2026-12-14): **automated validation incomplete** (iOS job not yet green on the gate branch; archive ATS check not yet run; see *iOS workflow recovery* above); **DEVICE ACCEPTANCE PENDING. Not accepted.**
 Evidence types: **A** = automated in GitHub Actions (simulator/browser/server, mocked network where
 stated); **I** = instrumented (CI test against a real local TLS server, APK binary inspection);
 **O** = owner-confirmed on the Mac/iPhone (not yet run).

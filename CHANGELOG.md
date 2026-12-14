@@ -15,6 +15,10 @@
 - CI: transport-security source check; self-signed TLS server for the iOS certificate-rejection
   test; archive ATS check. Tailscale Serve deployment guide and `scripts/check-deployment.sh`.
 - Release: PR #1 merged as `827677b`; annotated tag `v0.0.1` (`e596a72`).
+- CI (2026-12-14): in the iOS workflow, the unsigned archive and its verification (incl. the archive
+  ATS check) and the screenshot and packaging steps no longer skip after a simulator failure (KI-023).
+  The job still fails. The screenshot step boots a shut-down simulator again with a warning. Status
+  corrected: automated validation of the gate was not complete (the archive ATS check had not run).
 
 ## [0.0.1] — M0 + M0.1 diagnostic foundation (owner-accepted 2026-12-10)
 ### Accepted (2026-12-10, docs only)
