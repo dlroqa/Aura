@@ -17,6 +17,13 @@
   link-local/metadata literals refused, unknown fields refused, keys redacted from logs and never
   served). `openai_compatible` profiles are validated but unavailable in M1A (no HTTP client
   dependency). Shared M1 error model `errors.py`. pytest: `test_inference.py`, `test_providers.py`.
+- **Step 3 — harness interfaces (ADR-0013 §8/§10, ADR-0015, ADR-0016):** `memory/` (`MemoryProvider`,
+  null and fake), `storage/tiers.py` (`HotStore` with total/per-entry byte caps, TTL and LRU;
+  `ArchiveStore` with a null implementation; `StorageManager`), `tools/` (JSON-schema subset validator,
+  static registry — **empty in production** —, router pipeline select → validate → duplicate check →
+  authorise → confirm → execute → result, confirmation bound to the SHA-256 of canonical arguments,
+  native-tool rendezvous, timeouts and result cap). Deterministic test tools live only in
+  `tests/support`. pytest: `test_tools.py`, `test_tiers.py`.
 - **KI-031-F** (owner-approved corrective test change): deterministic time limit in
   `testSessionsAreTimeBounded` via an injected sleeper; new real-clock regression test.
 

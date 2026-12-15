@@ -41,8 +41,9 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "C4", "SIM"]
 [tool.mypy]
 strict = true
 files = ["server", "tests"]
-mypy_path = "server"
+mypy_path = "server:tests/support"
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit", "tests/integration"]
+pythonpath = ["tests/support"]
 addopts = "-ra --strict-markers"
