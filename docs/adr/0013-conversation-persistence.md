@@ -12,7 +12,8 @@ foundation) and the tier **interfaces**; M1B implements §8–§13. Authoritativ
 Revision history: rev. 1 (2026-12-14, `388ab06`; WAL replaced by the rollback journal in `79977da`).
 Rev. 2 (this text) folds the 2026-12-15 revision note (`b062215`) into the decision and resolves record
 authority, deletion propagation, offline stale data, revocation, storage limits and archive failure
-recovery (§8–§13).
+recovery (§8–§13). **Schema revision addendum (2026-12-15, owner-authorised *KI-035 schema migration 2*):**
+persisted ordering sequences, schema version 2 — see *Schema revision addendum* at the end; it amends §2.
 
 ## Context
 - M1 stores conversations on the server (source of truth). No new service; no new dependency.
@@ -146,3 +147,66 @@ recovery (§8–§13).
   read-back, purge on 401, soft budget and hard cap, archive state machine against a fake
   `ArchiveStore` (B-A2…B-A4).
 - Device M1-4 / M1-5 (M1A); D-B2, D-B3, D-B6 (M1B).
+
+## Schema revision addendum — persisted ordering (schema version 2, KI-035)
+Status: **APPROVED by the owner 2026-12-15** (*Owner authorization — KI-035 schema migration 2*). Amends
+§2. Implemented as forward-only migration 2; migration 1 is unchanged.
+
+**Problem (VERIFIED FACT).** Schema 1 ordered conversations by `updated_at` and messages by
+`created_at` (millisecond ISO strings), with random UUIDs and the message role as tie-breakers. Writes
+within one millisecond, or after the wall clock moved backwards, came back in the wrong order. CI run
+[49667759542](https://github.com/dlroqa/Aura/actions/runs/49667759542) (`0ac6f35`) failed
+`test_repository_round_trip_delete_one_and_delete_all` this way (KI-035).
+
+**A. Decision.**
+- `messages.seq` and `conversations.activity_seq`: `INTEGER NOT NULL CHECK (> 0)` in `STRICT` tables;
+  unique indexes `messages_by_conversation_seq (conversation_id, seq)` (per-conversation retrieval) and
+  `conversations_by_activity (activity_seq)` (history list). The schema-1 timestamp indexes are dropped.
+- **One allocator for both tables**, in the same transaction as the write (single connection, single
+  worker thread): `next = max(conversations.activity_seq) + 1`. Creating a conversation stores `next` as
+  its `activity_seq`; inserting a message stores `next` as its `seq` and sets its conversation's
+  `activity_seq` to the same value. Invariant: a conversation's `activity_seq` ≥ every `seq` of its
+  messages, so one indexed `max()` is above every surviving value in both tables; empty and recently
+  active conversations are ordered against each other on the same scale.
+- Reads: history list `ORDER BY activity_seq DESC`; a conversation `ORDER BY seq`; context window
+  `ORDER BY seq DESC LIMIT n`, returned oldest first.
+- Timestamps remain actual wall-clock values for display and are never rewritten. UUIDs and API fields
+  are unchanged; the sequence values are not exposed by the API.
+
+**B. Backfill of existing rows (deterministic; best-effort where history is ambiguous).**
+- Messages are ordered by `rowid`, i.e. the single writer's insertion order (one active turn per
+  conversation; the user row is written at turn start, the assistant row at turn end). Exception that
+  keeps turn relationships: an assistant row is never placed before the user row of the same
+  `turn_id` (its key is raised to that user row). Then one sequence `1…M` is assigned.
+- Empty conversations have no messages to place them, so they are placed by timestamp: after the last
+  message whose running-maximum `created_at` is not later than the conversation's `created_at` (ties:
+  `created_at`, then `rowid`). A conversation with messages takes its newest message's sequence.
+- Limits (ENGINEERING HYPOTHESIS): `VACUUM` may renumber rowids of tables without an `INTEGER PRIMARY
+  KEY` (documented by SQLite); in practice it copies rows in rowid order, preserving relative order, and
+  only *delete all* ran `VACUUM` in schema 1 (after deleting every row). The position of an empty
+  conversation relative to messages written in the same millisecond, or under a clock that moved
+  backwards, cannot be recovered with certainty.
+
+**C. Semantics.** These are internal ordering values, not synchronization cursors. After a deletion a
+value may be reused; only the order of surviving rows is guaranteed. They are **not** the M1B cache
+synchronization cursor or the deletion-propagation change log (§8–§11 keep their own requirements).
+
+**D. Migration safeguards (migration 2).** The tables are rebuilt (SQLite cannot add a `NOT NULL` or
+`UNIQUE` column in place): new tables are filled, the **child table is dropped before the parent** so no
+`ON DELETE CASCADE` fires under `foreign_keys=ON`, and the rename rewrites the new child's `REFERENCES`
+clause (SQLite ≥ 3.26 with `legacy_alter_table` off; container 3.40.1). Helper tables are `TEMP`, hold
+ids, rowids and timestamps only (no content) and are dropped. Unchanged from §2: pre-migration online-backup
+snapshot (0600 in a 0700 directory), one transaction including the `schema_version` update, refusal of a
+newer schema, rollback journal, `secure_delete=ON` (the dropped pages are zeroed), `foreign_keys=ON`.
+Added for every migration: `PRAGMA foreign_key_check` before commit (violations → rollback), and the
+KI-033 rollback handling (a `SQLITE_FULL` that SQLite already rolled back is reported as itself, not as
+"no transaction is active"). After a migration run that left free pages, a `VACUUM` returns them; a
+`SQLITE_FULL` there is logged and not fatal (the migration is already committed; free pages are zeroed).
+
+**E. Verification.** `tests/unit/test_ordering.py` (identical timestamps, backward clock, interleaved
+activity, empty conversations, multi-turn order, `LIMIT` selection, context assembly, restart, deleting
+the newest + `VACUUM`, delete all, backup/restore; all 15 fail on the schema-1 code at `0ac6f35`,
+MEASURED locally), `tests/unit/test_migration_v2.py` (v1→v2 backfill with exact expected sequences,
+constraints, indexes, rewritten foreign key, cascade and `secure_delete` after the rebuild, snapshot
+identical to v1 by `iterdump`, restore-and-remigrate, `SQLITE_FULL` during migration, mid-migration
+failure, foreign-key check), and `tests/container/storage_check.py` against the image's SQLite in CI.

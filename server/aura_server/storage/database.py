@@ -137,7 +137,21 @@ def backup_to(conn: sqlite3.Connection, destination: Path) -> Path:
     return destination
 
 
+def end_failed_transaction(conn: sqlite3.Connection) -> None:
+    """Roll back after an error. SQLite rolls back by itself on some errors (for example
+    ``SQLITE_FULL``), which leaves an ``autocommit=False`` connection without the transaction it
+    expects: ``rollback()`` would then raise and hide the original error, and every later commit
+    would fail (KI-033). In that case re-open the implicit transaction so the connection stays usable."""
+    if conn.in_transaction:
+        conn.rollback()
+    else:
+        conn.autocommit = True
+        conn.autocommit = False
+
+
 def _apply(conn: sqlite3.Connection, migration: Migration) -> None:
+    """One migration and its ``schema_version`` update in one transaction. Foreign keys are checked
+    before the commit (a table rebuild must not leave orphans); any failure rolls everything back."""
     try:
         for statement in migration.statements:
             conn.execute(statement)
@@ -146,9 +160,11 @@ def _apply(conn: sqlite3.Connection, migration: Migration) -> None:
             conn.execute("INSERT INTO schema_version (version) VALUES (1)")
         else:
             conn.execute("UPDATE schema_version SET version = ?", (migration.version,))
+        if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise StorageError(f"migration {migration.version} left foreign-key violations")
         conn.commit()
     except BaseException:
-        conn.rollback()
+        end_failed_transaction(conn)
         raise
 
 
@@ -176,7 +192,29 @@ def migrate(
         if migration.version > before:
             _apply(conn, migration)
             log.info("applied migration %d (%s)", migration.version, migration.name)
+    if before < latest:
+        _reclaim_after_migration(conn)
     return before, latest, snapshot
+
+
+def _reclaim_after_migration(conn: sqlite3.Connection) -> None:
+    """A table rebuild (migration 2) leaves free pages; ``secure_delete`` has already zeroed them.
+    ``VACUUM`` returns them so the file does not keep the doubled size. The migration is committed at
+    this point, so a full disk here (``SQLITE_FULL``) only leaves the free pages in place: logged, not
+    fatal. Any other error stops start-up as usual."""
+    if conn.execute("PRAGMA freelist_count").fetchone()[0] == 0:
+        conn.rollback()
+        return
+    conn.commit()
+    conn.autocommit = True
+    try:
+        conn.execute("VACUUM")
+    except sqlite3.Error as exc:
+        if not is_storage_full(exc):
+            raise
+        log.warning("VACUUM after migration skipped: storage full (free pages kept, already zeroed)")
+    finally:
+        conn.autocommit = False
 
 
 class Database:
@@ -218,15 +256,7 @@ class Database:
             raise
 
     def _end_failed_transaction(self) -> None:
-        """Roll back after an error. SQLite rolls back by itself on some errors (for example
-        ``SQLITE_FULL``), which leaves this ``autocommit=False`` connection without the transaction it
-        expects: ``rollback()`` would then raise and hide the original error, and every later commit
-        would fail. In that case re-open the implicit transaction so the connection stays usable."""
-        if self.conn.in_transaction:
-            self.conn.rollback()
-        else:
-            self.conn.autocommit = True
-            self.conn.autocommit = False
+        end_failed_transaction(self.conn)
 
     def vacuum(self) -> None:
         """``VACUUM`` cannot run inside a transaction: switch to autocommit for that statement."""
@@ -297,6 +327,7 @@ __all__ = [
     "StorageError",
     "backup_to",
     "connect",
+    "end_failed_transaction",
     "migrate",
     "read_pragmas",
     "schema_version",

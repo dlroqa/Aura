@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from aura_server.app import create_app
 from aura_server.config import Settings
+from aura_server.harness.repository import next_sequence
 from aura_server.storage import (
     LATEST_VERSION,
     AsyncDatabase,
@@ -38,18 +39,35 @@ from aura_server.storage.migrations import MIGRATIONS, Migration, check_sequence
 CANARY = "AURA-SYNTHETIC-CANARY-7f3c9e21"
 
 
-def _insert_conversation(db: Database, content: str) -> str:
+def _insert_conversation(db: Database, content: str, *, schema: int = LATEST_VERSION) -> str:
+    """Raw insert of one conversation with one user message. ``schema=1`` writes a v1 fixture (no
+    sequence columns); from schema 2 the persisted sequences are allocated as the repository does."""
     conversation_id = str(uuid.uuid4())
+    stamp = "2026-12-15T00:00:00Z"
     with db.transaction() as conn:
+        if schema < 2:
+            conn.execute(
+                "INSERT INTO conversations (id, created_at, updated_at, title) VALUES (?, ?, ?, ?)",
+                (conversation_id, stamp, stamp, "synthetic"),
+            )
+            conn.execute(
+                "INSERT INTO messages (id, conversation_id, turn_id, role, content, status, created_at)"
+                " VALUES (?, ?, ?, 'user', ?, 'complete', ?)",
+                (str(uuid.uuid4()), conversation_id, "t1", content, stamp),
+            )
+            return conversation_id
+        seq = next_sequence(conn)
         conn.execute(
-            "INSERT INTO conversations (id, created_at, updated_at, title) VALUES (?, ?, ?, ?)",
-            (conversation_id, "2026-12-15T00:00:00Z", "2026-12-15T00:00:00Z", "synthetic"),
+            "INSERT INTO conversations (id, created_at, updated_at, title, activity_seq)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (conversation_id, stamp, stamp, "synthetic", seq),
         )
         conn.execute(
-            "INSERT INTO messages (id, conversation_id, turn_id, role, content, status, created_at)"
-            " VALUES (?, ?, ?, 'user', ?, 'complete', ?)",
-            (str(uuid.uuid4()), conversation_id, "t1", content, "2026-12-15T00:00:00Z"),
+            "INSERT INTO messages (id, conversation_id, turn_id, role, content, status, created_at, seq)"
+            " VALUES (?, ?, ?, 'user', ?, 'complete', ?, ?)",
+            (str(uuid.uuid4()), conversation_id, "t1", content, stamp, seq + 1),
         )
+        conn.execute("UPDATE conversations SET activity_seq = ? WHERE id = ?", (seq + 1, conversation_id))
     return conversation_id
 
 
@@ -82,8 +100,8 @@ def test_foreign_keys_cascade_is_enforced(tmp_path: Path) -> None:
         conversation_id = _insert_conversation(db, "synthetic text")
         with pytest.raises(sqlite3.IntegrityError), db.transaction() as conn:
             conn.execute(
-                "INSERT INTO messages (id, conversation_id, turn_id, role, content, status, created_at)"
-                " VALUES ('m', 'no-such-conversation', 't', 'user', 'x', 'complete', 'now')"
+                "INSERT INTO messages (id, conversation_id, turn_id, role, content, status, created_at, seq)"
+                " VALUES ('m', 'no-such-conversation', 't', 'user', 'x', 'complete', 'now', 1000)"
             )
         with db.transaction() as conn:
             conn.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
@@ -98,8 +116,8 @@ def test_status_and_role_constraints(tmp_path: Path) -> None:
     try:
         conversation_id = _insert_conversation(db, "synthetic")
         insert = (
-            "INSERT INTO messages (id, conversation_id, turn_id, role, content, status, created_at)"
-            " VALUES (?, ?, 't', ?, 'x', ?, 'now')"
+            "INSERT INTO messages (id, conversation_id, turn_id, role, content, status, created_at, seq)"
+            " VALUES (?, ?, 't', ?, 'x', ?, 'now', 1000)"
         )
         for role, status in (("user", "streaming"), ("system", "complete")):
             with pytest.raises(sqlite3.IntegrityError), db.transaction() as conn:
@@ -148,7 +166,7 @@ def test_every_earlier_schema_fixture_migrates_with_a_snapshot(tmp_path: Path) -
         conn = connect(path)  # version 0: an empty file, as on a host upgraded from the M1 gate build
         if version > 0:
             migrate(conn, path, MIGRATIONS[:version])
-            _insert_conversation(Database(conn, path, None), f"synthetic fixture v{version}")  # type: ignore[arg-type]
+            _insert_conversation(Database(conn, path, None), f"synthetic fixture v{version}", schema=version)  # type: ignore[arg-type]
         conn.close()
         db = Database.open(path)
         try:

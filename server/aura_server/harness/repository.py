@@ -2,10 +2,18 @@
 
 Synchronous functions that run on the database worker thread (``AsyncDatabase.run``). Each function is
 one transaction. Nothing here logs content.
+
+Ordering (KI-035, ADR-0013 schema revision addendum): timestamps are wall-clock values for display only.
+Authoritative order is the persisted ``messages.seq`` and ``conversations.activity_seq``, drawn from one
+sequence (``next_sequence``) inside the same transaction as the write. Invariant: a conversation's
+``activity_seq`` is at least the ``seq`` of each of its messages, so ``max(activity_seq) + 1`` is above
+every surviving value. Values may be reused after deletion (only the order of surviving rows matters);
+they are internal and are **not** a synchronization cursor or deletion log (M1B has its own).
 """
 
 from __future__ import annotations
 
+import sqlite3
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -68,14 +76,21 @@ _MESSAGE_COLUMNS = (
 )
 
 
+def next_sequence(conn: sqlite3.Connection) -> int:
+    """Next ordering value for a conversation creation or a message insert. Call inside the write's
+    own transaction (single connection, single worker thread: no concurrent allocator)."""
+    row = conn.execute("SELECT coalesce(max(activity_seq), 0) + 1 FROM conversations").fetchone()
+    return int(row[0])
+
+
 def create_conversation(db: Database, profile_id: str | None, title: str = "") -> ConversationRow:
     stamp = now_iso()
     row = ConversationRow(new_id(), title[:TITLE_CHARS], stamp, stamp, profile_id)
     with db.transaction() as conn:
         conn.execute(
-            "INSERT INTO conversations (id, created_at, updated_at, title, profile_id)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (row.id, row.created_at, row.updated_at, row.title, row.profile_id),
+            "INSERT INTO conversations (id, created_at, updated_at, title, profile_id, activity_seq)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (row.id, row.created_at, row.updated_at, row.title, row.profile_id, next_sequence(conn)),
         )
     return row
 
@@ -85,7 +100,7 @@ def list_conversations(db: Database, limit: int = LIST_LIMIT) -> list[Conversati
         rows = conn.execute(
             "SELECT c.id, c.title, c.created_at, c.updated_at, c.profile_id,"
             " (SELECT count(*) FROM messages m WHERE m.conversation_id = c.id)"
-            " FROM conversations c ORDER BY c.updated_at DESC, c.id LIMIT ?",
+            " FROM conversations c ORDER BY c.activity_seq DESC LIMIT ?",
             (limit,),
         ).fetchall()
     return [_conversation(r) for r in rows]
@@ -101,7 +116,7 @@ def get_conversation(db: Database, conversation_id: str) -> tuple[ConversationRo
             return None
         messages = conn.execute(
             f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE conversation_id = ?"  # noqa: S608 (constant)
-            " ORDER BY created_at, CASE role WHEN 'user' THEN 0 ELSE 1 END, id",
+            " ORDER BY seq",
             (conversation_id,),
         ).fetchall()
     return _conversation(row), [_message(m) for m in messages]
@@ -114,7 +129,7 @@ def recent_messages(
     with db.transaction() as conn:
         rows = conn.execute(
             f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE conversation_id = ?"  # noqa: S608 (constant)
-            " ORDER BY created_at DESC, CASE role WHEN 'user' THEN 1 ELSE 0 END, id DESC LIMIT ?",
+            " ORDER BY seq DESC LIMIT ?",
             (conversation_id, limit),
         ).fetchall()
     return [_message(r) for r in reversed(rows)]
@@ -137,10 +152,11 @@ def add_message(
     stamp = now_iso()
     message_id = new_id()
     with db.transaction() as conn:
+        seq = next_sequence(conn)
         conn.execute(
             "INSERT INTO messages (id, conversation_id, turn_id, role, content, status, created_at,"
-            " profile_id, model, finish_reason, error_code, device_id)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " profile_id, model, finish_reason, error_code, device_id, seq)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 message_id,
                 conversation_id,
@@ -154,16 +170,20 @@ def add_message(
                 finish_reason,
                 error_code,
                 device_id,
+                seq,
             ),
         )
         if role == "user":
             conn.execute(
-                "UPDATE conversations SET updated_at = ?,"
+                "UPDATE conversations SET updated_at = ?, activity_seq = ?,"
                 " title = CASE WHEN title = '' THEN ? ELSE title END WHERE id = ?",
-                (stamp, content[:TITLE_CHARS], conversation_id),
+                (stamp, seq, content[:TITLE_CHARS], conversation_id),
             )
         else:
-            conn.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (stamp, conversation_id))
+            conn.execute(
+                "UPDATE conversations SET updated_at = ?, activity_seq = ? WHERE id = ?",
+                (stamp, seq, conversation_id),
+            )
     return MessageRow(
         message_id, conversation_id, turn_id, role, content, status, stamp, finish_reason, error_code
     )
