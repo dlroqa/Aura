@@ -142,7 +142,8 @@ jobs:
           echo "=== Foundation: file protection (Data Protection class A)"
           grep -rnE -B2 "NSFileProtectionComplete[^A-Za-z]" "$fwdir/Foundation.framework/Headers/NSFileManager.h" | head -12 || true
           echo "=== CloudKit: private database and encrypted values (cold-tier interface only)"
-          grep -rnE -B3 "encryptedValues|privateCloudDatabase" "$fwdir/CloudKit.framework/Headers/" | head -24 || true
+          grep -rnE -B3 "encryptedValues|encryptedValuesByKey" "$fwdir/CloudKit.framework/Headers/CKRecord.h" | head -24 || true
+          grep -rnE "privateCloudDatabase" "$fwdir/CloudKit.framework/Headers/CKContainer.h" | head -6 || true
           grep -rnE -B2 "recordZoneIDsToDelete|deleteRecordZoneWithID|serverChangeToken|CKErrorQuotaExceeded|CKErrorZoneNotFound" "$fwdir/CloudKit.framework/Headers/" | head -30 || true
           echo "=== LocalAuthentication: device owner authentication (local confirmations)"
           grep -rnE -B2 "LAPolicyDeviceOwnerAuthentication[^A-Za-z]" "$fwdir/LocalAuthentication.framework/Headers/LAPublicDefines.h" | head -10 || true

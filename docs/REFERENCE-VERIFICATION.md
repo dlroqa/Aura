@@ -392,5 +392,19 @@ Branch `milestone/m01-conversation` from `main` @ `d32a6dd`. Labels per `ENGINEE
   the **simulator** runtime `libsqlite3` version, compile options and default `secure_delete`, and
   the `NSFileProtectionComplete`, CloudKit `encryptedValues`/`privateCloudDatabase` and
   `LAPolicyDeviceOwnerAuthentication` declarations. The simulator is not the owner's iPhone
-  (iOS 26.6.2): the device SQLite runtime stays UNVERIFIED until measured on the device. Results are
-  recorded after the run is inspected.
+  (iOS 26.6.2): the device SQLite runtime stays UNVERIFIED until measured on the device.
+- **Harness spike results (`a7e386e`, iOS [49484208759](https://github.com/dlroqa/Aura/actions/runs/49484208759),
+  log inspected; the run ✗ for an unrelated test, KI-031).** MEASURED, iOS 27.2 **simulator** runtime:
+  `sqlite3_libversion` **3.54.0** (source id `2026-04-09 12:25:13 8fa8248e…aapl`, an Apple build; SDK
+  header also 3.54.0); `threadsafe=2`; **default `secure_delete` = 2 (FAST)** — so any iPhone database
+  must set `secure_delete=ON` explicitly; compile options include `ENABLE_FTS5`, `ENABLE_FTS3/4`,
+  `ENABLE_SNAPSHOT`, `DEFAULT_WAL_SYNCHRONOUS=1`, `DEFAULT_SYNCHRONOUS=2`, `DEFAULT_AUTOVACUUM`,
+  `OMIT_LOAD_EXTENSION`, `CODEC=see-cccrypt`, `HAS_CODEC_RESTRICTED`. 3.54.0 is newer than the
+  3.51.3 WAL-reset fix, unlike the container's 3.40.1: **the backend and iOS runtimes differ**, and the
+  device runtime (iOS 26.6.2) is still UNVERIFIED (proposal D-A device check). VERIFIED, iOS 27.2 SDK
+  headers: `NSFileProtectionComplete` ("cannot be read from or written to while the device is locked
+  or booting", iOS 4.0+); CloudKit `privateCloudDatabase`, `deleteRecordZoneWithID:completionHandler:`,
+  `CKModifyRecordZonesOperation.recordZoneIDsToDelete`, `CKErrorQuotaExceeded = 25`,
+  `CKErrorZoneNotFound = 26`; `kLAPolicyDeviceOwnerAuthentication = 2`. **Not captured:** CloudKit
+  `encryptedValues` (the grep limit was filled by `privateCloudDatabase` doc examples; pattern split
+  for the next run) — stays UNVERIFIED.

@@ -31,6 +31,10 @@ session; GitHub Actions remains the validation environment)._
   `b062215` with overlapping KI-030 and spike records; duplicates consolidated in the next commit.
   Its finding is kept: the Secure Enclave initialiser's default accessibility is `AfterFirstUnlock`, so
   ADR-0014 requires an explicit `WhenUnlockedThisDeviceOnly` access control.
+- `a7e386e` runs: CI ✓, Security ✓, iOS ✗ only `testSessionsAreTimeBounded` (KI-031, intermittent,
+  no code change). Harness spike: simulator SQLite **3.54.0**, default `secure_delete` = FAST (must be
+  set ON explicitly), FTS5 enabled; CloudKit zone deletion and quota/zone errors declared;
+  `encryptedValues` not captured (pattern split).
 - Next: owner decisions; until then no code governed by ADR-0011…0017.
 
 ## Gate merge and M1 planning start (2026-12-15)
