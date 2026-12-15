@@ -87,6 +87,12 @@
   pairing enrollment (native code prompt, key fingerprint). Browser: unchanged with the feature off; with
   it on, an explicit "iPhone app only in this version" notice (D-8). One new `--danger` token. Vitest
   `conversation.test.ts`, `Chat.test.tsx`; Playwright `tests/e2e/conversation.spec.ts`.
+- **A-6 end to end in the simulator:** XCUITest `ConversationEndToEndUITests` pairs with a local Aura
+  server over HTTPS (throwaway CI CA added to the simulator), enrolls with a CLI code in the native
+  (secure-entry) prompt, sends a synthetic message, sees the streamed fake-provider reply and finds it in
+  History; runs in its own iOS workflow step after the launch screenshots; server log checked for
+  credentials and content. Simulator builds use software P-256 keys (`SimulatorSoftwareKeyFactory`,
+  `#if targetEnvironment(simulator)`); the archive check proves the type is absent from the device build.
 - **KI-031-F** (owner-approved corrective test change): deterministic time limit in
   `testSessionsAreTimeBounded` via an injected sleeper; new real-clock regression test.
 

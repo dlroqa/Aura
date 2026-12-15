@@ -148,6 +148,41 @@ struct SecureEnclaveKeyFactory: ProofKeyFactory {
     }
 }
 
+#if targetEnvironment(simulator)
+/// **Simulator builds only** (the simulator has no Secure Enclave). Software P-256 keys stand in for the
+/// Enclave keys so the end-to-end UI test can enroll and sign real proofs against a local server. This
+/// type is not compiled into device builds: the iOS workflow checks that the archived (device) binary
+/// does not contain it. Nothing produced with it is evidence of Secure Enclave behaviour.
+struct SimulatorSoftwareKeyFactory: ProofKeyFactory {
+    private struct Signer: ProofSigning {
+        let signing: P256.Signing.PrivateKey
+        var publicKeyDER: Data { signing.publicKey.derRepresentation }
+        var keyId: String { ProofFormat.keyId(publicKeyDER: publicKeyDER) }
+        func sign(_ message: Data) throws -> Data { try signing.signature(for: message).derRepresentation }
+    }
+
+    var isAvailable: Bool { true }
+
+    func makeKey(_ kind: ProofKeyKind) throws -> (blob: Data, signer: ProofSigning) {
+        let key = P256.Signing.PrivateKey()
+        return (key.rawRepresentation, Signer(signing: key))
+    }
+
+    func loadKey(_ kind: ProofKeyKind, blob: Data, context: LAContext?) throws -> ProofSigning {
+        Signer(signing: try P256.Signing.PrivateKey(rawRepresentation: blob))
+    }
+}
+#endif
+
+/// The key factory of this build: the Secure Enclave on devices (no software fallback, ADR-0014 §1).
+func platformKeyFactory() -> ProofKeyFactory {
+    #if targetEnvironment(simulator)
+    return SimulatorSoftwareKeyFactory()
+    #else
+    return SecureEnclaveKeyFactory()
+    #endif
+}
+
 // MARK: - Key storage (Keychain, this device only, only while unlocked)
 
 struct StoredProofKeys: Codable, Equatable, Sendable {
@@ -369,7 +404,7 @@ enum EnrollmentState: Equatable, Sendable {
 @MainActor
 final class ProofSession {
     static let shared = ProofSession(
-        credentials: KeychainCredentialStore(), keys: KeychainProofKeyStore(), factory: SecureEnclaveKeyFactory(),
+        credentials: KeychainCredentialStore(), keys: KeychainProofKeyStore(), factory: platformKeyFactory(),
         client: SecureServerClient()
     )
 

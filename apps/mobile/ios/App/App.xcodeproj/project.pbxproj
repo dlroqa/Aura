@@ -16,6 +16,7 @@
 		B1ECDC5236C64B090A636EE9 /* AuraProofs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4299AF6872A00510ED465A1E /* AuraProofs.swift */; };
 		3B1C3E7D5FF0273986E59BDD /* ActivationTone.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6F5AB62BE07EF22EFB690E1 /* ActivationTone.swift */; };
 		455C634CAD33C55C8D72141C /* AuraUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8CD55284BECD4BB6CE085FC /* AuraUITests.swift */; };
+		0422AAA2965C51A37442937D /* ConversationEndToEndUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F03339D45D9C1845882518 /* ConversationEndToEndUITests.swift */; };
 		4A0391FC3ED76E3A8B1D3C2F /* LiveActivitySessionCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 448C19BF47E84681A91EBFE4 /* LiveActivitySessionCoordinatorTests.swift */; };
 		4CD26FA9D561DFA47E1D7893 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7758666AF64E099CDD61E6FC /* Foundation.framework */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
@@ -126,6 +127,7 @@
 		CB1EBE2D16DCEBC62DA81DF6 /* AuraSessionController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuraSessionController.swift; sourceTree = "<group>"; };
 		DC4BE116A2B8CF8814B83B50 /* SessionTypes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SessionTypes.swift; sourceTree = "<group>"; };
 		E8CD55284BECD4BB6CE085FC /* AuraUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuraUITests.swift; sourceTree = "<group>"; };
+		F3F03339D45D9C1845882518 /* ConversationEndToEndUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ConversationEndToEndUITests.swift; sourceTree = "<group>"; };
 		FDE21B9D7641DDC3F7946D40 /* AppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -280,6 +282,7 @@
 			isa = PBXGroup;
 			children = (
 				E8CD55284BECD4BB6CE085FC /* AuraUITests.swift */,
+				F3F03339D45D9C1845882518 /* ConversationEndToEndUITests.swift */,
 			);
 			name = AppUITests;
 			path = AppUITests;
@@ -550,6 +553,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				455C634CAD33C55C8D72141C /* AuraUITests.swift in Sources */,
+				0422AAA2965C51A37442937D /* ConversationEndToEndUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

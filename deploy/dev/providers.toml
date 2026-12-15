@@ -1,0 +1,16 @@
+# M1A development backend only (O-11): the deterministic fake provider, synthetic replies, no network,
+# no key. "slow" streams for about 20 s so cancel, lock and airplane-mode checks (M1-2, M1-3, M1-6, M1-9)
+# can interrupt a reply. No real provider is configured in M1A (D-1, D-7).
+default = "synthetic"
+
+[[profiles]]
+id = "synthetic"
+display_name = "Synthetic (fake provider)"
+kind = "fake"
+fake_script = "default"
+
+[[profiles]]
+id = "synthetic-slow"
+display_name = "Synthetic, slow (fake provider)"
+kind = "fake"
+fake_script = "slow"

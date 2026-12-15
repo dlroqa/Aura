@@ -52,6 +52,7 @@ final class AuraPairingPlugin: CAPPlugin, CAPBridgedPlugin {
                 field.autocorrectionType = .no
                 field.spellCheckingType = .no
                 field.textContentType = .oneTimeCode
+                field.isSecureTextEntry = true  // codes never appear in screenshots or recordings
                 field.accessibilityIdentifier = "enrollment-code"
             }
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in

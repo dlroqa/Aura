@@ -221,9 +221,11 @@ jobs:
           TEST_RUNNER_AURA_UNTRUSTED_TLS_URL: https://localhost:8443
         run: |
           set -euo pipefail
+          # The end-to-end conversation UI test pairs the app, so it runs in its own step further down.
           xcodebuild test-without-building -project App.xcodeproj -scheme App \
             -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
             -resultBundlePath "$RUNNER_TEMP/ios-tests.xcresult" \
+            -skip-testing:AppUITests/ConversationEndToEndUITests \
             > "$RUNNER_TEMP/logs/test.log" 2>&1 || { tail -200 "$RUNNER_TEMP/logs/test.log"; exit 1; }
           grep -E "Test Case .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" "$RUNNER_TEMP/logs/test.log" || true
           # Gate G-4: the certificate test must have run against the TLS server, not been skipped.
@@ -265,6 +267,79 @@ jobs:
           done
           ls -la "$RUNNER_TEMP/shots"
 
+      # M1 acceptance A-6 end to end (simulator, fake provider, synthetic text). Runs after the launch
+      # screenshots because it leaves the app paired and enrolled.
+      - name: Set up uv for the local end-to-end backend
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          python-version: '3.14'
+
+      - name: Local Aura backend over HTTPS trusted by this simulator (A-6)
+        id: e2e_backend
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/e2e"
+          mkdir -p "$d/data"
+          chmod 700 "$d"
+          # Throwaway CI-only CA and server certificate (2 days, localhost only).
+          printf '[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=v3_ca\n[dn]\nCN=Aura CI throwaway test CA\n[v3_ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n' > "$d/ca.cnf"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$d/ca.key" -out "$d/ca.pem" -days 2 -sha256 -config "$d/ca.cnf" 2> "$d/openssl.log"
+          openssl req -newkey rsa:2048 -nodes -keyout "$d/server.key" -out "$d/server.csr" -subj "/CN=localhost" 2>> "$d/openssl.log"
+          printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nauthorityKeyIdentifier=keyid\n' > "$d/server.ext"
+          openssl x509 -req -in "$d/server.csr" -CA "$d/ca.pem" -CAkey "$d/ca.key" -CAcreateserial \
+            -out "$d/server.pem" -days 2 -sha256 -extfile "$d/server.ext" 2>> "$d/openssl.log"
+          xcrun simctl keychain "$UDID" add-root-cert "$d/ca.pem"
+          uv sync --frozen --no-dev
+          export AURA_TOKENS_FILE="$d/data/tokens.json" AURA_DATABASE_FILE="$d/data/aura.db" \
+            AURA_PROVIDERS_FILE="$PWD/deploy/dev/providers.toml" AURA_PUBLIC_ORIGINS=https://localhost:9443
+          nohup uv run --frozen --no-dev uvicorn --factory aura_server.app:create_app --host 127.0.0.1 --port 9443 \
+            --ssl-keyfile "$d/server.key" --ssl-certfile "$d/server.pem" > "$d/server.log" 2>&1 &
+          for _ in $(seq 1 30); do curl --cacert "$d/ca.pem" -fsS https://localhost:9443/api/health > "$d/health.json" 2>/dev/null && break; sleep 1; done
+          cat "$d/health.json"
+          python3 -c "import json,sys; f=json.load(open(sys.argv[1]))['features']; assert f['text_conversation'] is True, f" "$d/health.json"
+          out=$(uv run --frozen --no-dev python -m aura_server.tokens issue "CI simulator")
+          token=$(printf '%s\n' "$out" | tail -1)
+          echo "::add-mask::$token"
+          id=$(printf '%s\n' "$out" | sed -n 's/^Device id: \([0-9a-f]*\).*/\1/p')
+          code=$(uv run --frozen --no-dev python -m aura_server.tokens enroll "$id" | tail -1)
+          echo "::add-mask::$code"
+          umask 077
+          printf '%s' "$token" > "$d/token"
+          printf '%s' "$code" > "$d/code"
+          echo "local backend ready (synthetic, fake provider)"
+
+      - name: End-to-end conversation UI test (simulator, synthetic; A-6)
+        if: ${{ !cancelled() && steps.e2e_backend.outcome == 'success' }}
+        working-directory: apps/mobile/ios/App
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/e2e"
+          TEST_RUNNER_AURA_E2E_ORIGIN=https://localhost:9443 \
+          TEST_RUNNER_AURA_E2E_TOKEN="$(cat "$d/token")" \
+          TEST_RUNNER_AURA_E2E_CODE="$(cat "$d/code")" \
+          xcodebuild test-without-building -project App.xcodeproj -scheme App \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/ios-e2e.xcresult" \
+            -only-testing:AppUITests/ConversationEndToEndUITests \
+            > "$RUNNER_TEMP/logs/e2e.log" 2>&1 || { tail -200 "$RUNNER_TEMP/logs/e2e.log"; tail -50 "$d/server.log"; exit 1; }
+          grep -E "Test Case .* (passed|failed)|Executed" "$RUNNER_TEMP/logs/e2e.log" || true
+          grep -E "testSyntheticConversationStreamsEndToEnd\]' passed" "$RUNNER_TEMP/logs/e2e.log"
+          cp "$d/server.log" "$RUNNER_TEMP/logs/e2e-server.log"
+          # No credential or message content in the server log.
+          for secret in "$(cat "$d/token")" "$(cat "$d/code")" "Synthetic check one"; do
+            if grep -qF "$secret" "$RUNNER_TEMP/logs/e2e-server.log"; then echo "::error::secret or content in the server log"; exit 1; fi
+          done
+          grep -E "turn .* ended: complete" "$RUNNER_TEMP/logs/e2e-server.log" || grep -E "POST /api/conversations/[0-9a-f]+/turns" "$RUNNER_TEMP/logs/e2e-server.log"
+          mkdir -p "$RUNNER_TEMP/shots/e2e"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ios-e2e.xcresult" --output-path "$RUNNER_TEMP/shots/e2e" || true
+          # The simulator build contains the simulator-only software key factory (checked below to be absent from the device archive).
+          app="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          cat "$app/App" "$app/App.debug.dylib" 2>/dev/null | strings -a | grep -q SimulatorSoftwareKeyFactory
+          rm -f "$d/token" "$d/code" "$d/ca.key" "$d/server.key"
+
       - name: Unsigned device archive (generic iOS, Release)
         id: archive
         if: ${{ !cancelled() && steps.cap-sync.outcome == 'success' }}
@@ -305,6 +380,12 @@ jobs:
           check NSExtension.NSExtensionPointIdentifier com.apple.widgetkit-extension
           plist="$app/Info.plist"
           plutil -extract NSMicrophoneUsageDescription raw -o - "$plist"
+          # ADR-0014 §1: device builds use the Secure Enclave only; the simulator-only software key factory
+          # must not exist in the archived binary (the type name is visible: SecureEnclaveKeyFactory is).
+          strings -a "$app/App" | grep -q SecureEnclaveKeyFactory || { echo "::error::cannot see Swift type names in the archive"; exit 1; }
+          if strings -a "$app/App" | grep -q SimulatorSoftwareKeyFactory; then
+            echo "::error::simulator-only software keys in the device archive"; exit 1
+          fi
           # Gate G-4: no App Transport Security exception in the shipped app.
           if plutil -extract NSAppTransportSecurity xml1 -o - "$plist" > /dev/null 2>&1; then
             echo "::error::NSAppTransportSecurity present in the archived Info.plist"; exit 1

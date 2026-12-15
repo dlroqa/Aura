@@ -198,3 +198,11 @@ def test_app_start_up_loads_profiles_and_the_key_is_not_served(tmp_path: Path) -
     with TestClient(app) as client:
         for url in ("/api/health", "/", "/api/providers"):
             assert CANARY_KEY not in client.get(url).text
+
+
+def test_committed_development_profile_is_fake_only_and_keyless() -> None:
+    """`deploy/dev/providers.toml` (O-11 development backend) may only ever configure the fake provider."""
+    path = Path(__file__).parents[2] / "deploy" / "dev" / "providers.toml"
+    registry = load(path)
+    assert registry.profiles and all(p.kind == "fake" and p.key is None for p in registry.profiles)
+    assert {p.fake_script for p in registry.profiles} == {"default", "slow"}
