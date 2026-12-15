@@ -15,6 +15,10 @@ protocol AudioSessionDriving: AnyObject {
     func stop() -> CaptureSummary
 }
 
+/// Waits for the session time limit. Production uses `Task.sleep` on the continuous clock; unit tests
+/// inject a manually advanced sleeper so the limit fires deterministically (KI-031-F).
+typealias SessionLimitSleeper = @Sendable (Duration) async throws -> Void
+
 /// The single native session lifecycle for every activation surface: the in-app microphone
 /// button, the Siri / Shortcuts / Action-button App Intent and the diagnostic probe.
 ///
@@ -35,6 +39,7 @@ final class AuraSessionController {
     static let defaultMaxDuration: Duration = .seconds(120)
 
     private let driver: AudioSessionDriving
+    private let limitSleep: SessionLimitSleeper
     /// Identity of this instance (KI-022: does the stop intent reach the controller that owns the session?).
     let instanceId = UUID()
     /// Persists session start/end metadata for KI-022 diagnostics (nil in unit tests unless injected).
@@ -55,8 +60,12 @@ final class AuraSessionController {
         var events: [SessionEvent] = []
     }
 
-    init(driver: AudioSessionDriving) {
+    init(
+        driver: AudioSessionDriving,
+        limitSleep: @escaping SessionLimitSleeper = { duration in try await Task.sleep(for: duration) }
+    ) {
         self.driver = driver
+        self.limitSleep = limitSleep
         snapshot.permission = driver.permission
         snapshot.controllerInstanceId = instanceId
     }
@@ -260,9 +269,13 @@ final class AuraSessionController {
         await stop(reason: reason)
     }
 
+    /// The running session's time-limit task, so tests can await it instead of polling a wall clock.
+    var pendingLimitTask: Task<Void, Never>? { limitTask }
+
     private func scheduleLimit(id: UUID, after duration: Duration) {
+        let sleep = limitSleep
         limitTask = Task { [weak self] in
-            try? await Task.sleep(for: duration)
+            try? await sleep(duration)
             guard !Task.isCancelled else { return }
             await self?.stopIfCurrent(id, reason: .timeLimit)
         }

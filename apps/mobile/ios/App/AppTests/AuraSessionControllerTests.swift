@@ -42,6 +42,33 @@ final class FakeDriver: AudioSessionDriving {
     }
 }
 
+/// Manually advanced sleeper for deterministic time-limit tests (KI-031-F). `sleep` suspends until
+/// `elapse()`; `waitForRequest()` returns once a sleep has been requested.
+actor ManualSleeper {
+    private(set) var requested: [Duration] = []
+    private var sleeping: [CheckedContinuation<Void, Never>] = []
+    private var requestWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func sleep(for duration: Duration) async {
+        requested.append(duration)
+        let waiters = requestWaiters
+        requestWaiters = []
+        for waiter in waiters { waiter.resume() }
+        await withCheckedContinuation { sleeping.append($0) }
+    }
+
+    func waitForRequest() async {
+        if !requested.isEmpty { return }
+        await withCheckedContinuation { requestWaiters.append($0) }
+    }
+
+    func elapse() {
+        let ready = sleeping
+        sleeping = []
+        for continuation in ready { continuation.resume() }
+    }
+}
+
 struct FakeError: LocalizedError {
     var errorDescription: String? { "fake start failure" }
 }
@@ -156,9 +183,34 @@ final class AuraSessionControllerTests: XCTestCase {
         XCTAssertEqual(driver.stopCalls, 1)
     }
 
+    // KI-031-F (owner-approved 2026-12-15): the limit is driven by an injected sleeper instead of a 2 s
+    // wall-clock wait, so host-app main-thread stalls (KI-031) cannot fail the test. Same assertion.
     func testSessionsAreTimeBounded() async {
+        let sleeper = ManualSleeper()
+        controller = AuraSessionController(driver: driver, limitSleep: { await sleeper.sleep(for: $0) })
         _ = await controller.start(source: .appButton, maxDuration: .milliseconds(100))
-        await waitUntil { self.controller.snapshot.phase == .idle }
+        let limit = controller.pendingLimitTask
+        XCTAssertNotNil(limit)
+        await sleeper.waitForRequest()
+        let requested = await sleeper.requested
+        XCTAssertEqual(requested, [.milliseconds(100)])
+        XCTAssertEqual(controller.snapshot.phase, .active, "must not end before the limit elapses")
+        await sleeper.elapse()
+        await limit?.value
+        XCTAssertEqual(controller.snapshot.phase, .idle)
+        XCTAssertEqual(controller.snapshot.lastReport?.endReason, .timeLimit)
+    }
+
+    // Regression coverage of the real production timeout path (default sleeper, continuous clock).
+    // Awaits the limit task itself rather than polling against a wall-clock budget.
+    func testProductionTimeLimitEndsTheSessionOnTheRealClock() async {
+        let started = ContinuousClock.now
+        _ = await controller.start(source: .appButton, maxDuration: .milliseconds(100))
+        let limit = controller.pendingLimitTask
+        XCTAssertNotNil(limit)
+        await limit?.value
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - started, .milliseconds(100))
+        XCTAssertEqual(controller.snapshot.phase, .idle)
         XCTAssertEqual(controller.snapshot.lastReport?.endReason, .timeLimit)
     }
 
