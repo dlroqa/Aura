@@ -3,6 +3,17 @@
 _Last updated: 2026-12-14, temporary test deployment decision (docs only; local VS Code session; GitHub
 Actions remains the validation environment)._
 
+## Latest: deployment network verification (2026-12-14, docs only)
+Owner-reported on the MacBook Air (temporary host) + iPhone 15 Pro Max, deployment of `80b5c2c`:
+`check-deployment.sh` exit 0 (loopback-only listener, Serve 443, port 8735 preserved, no Funnel,
+verified HTTPS, `/api/session` 401). The script's LAN check skipped silently (KI-028); the owner's
+manual checks replace it: loopback 200, LAN IPv4 and IPv6 link-local refused (curl exit 7), iPhone
+Wi-Fi LAN test without Tailscale could not connect. Cellular: Tailscale off → not found (**P-7
+expected result**); Tailscale on → `/api/health` JSON as expected. Full record:
+`DEVICE-TESTING-IOS.md` → *2026-12-14 — deployment network verification*. **Not** native-app
+evidence: P-1…P-6 not run. Next: owner restores only the Xcode signing Team on the Mac's checkout
+(without applying `stash@{0}`), installs the gate build, then P-1…P-6.
+
 ## Latest: temporary test deployment decision (2026-12-14, docs only)
 Owner decision: for gate testing, keep the existing tailnet policy (no new grants or tags, machine
 name and existing Serve handlers such as port 8735 unchanged). The MacBook Air is a **temporary
@@ -120,7 +131,7 @@ stated); **I** = instrumented (CI test against a real local TLS server, APK bina
 | G-2 | Token never in WebView storage; native-only after pairing; browser memory-only | A: Playwright `pairing.spec.ts` ×5 browsers (localStorage, sessionStorage, IndexedDB, Cache Storage, cookies, console, DOM; real FastAPI + real tokens); Vitest `pairing.test.ts` (7); XCTest bridge-JSON-has-no-token, no cookies | — | automated ✓ |
 | G-3 | Pair verifies `/api/session`; origin binding; re-pair; 401 → credential deleted; local unpair ≠ revoke | A: XCTest (stub `URLProtocol`) pairing/origin/revocation/503-not-revoked/unpair; Playwright revoke + unpair against the real server | P-1, P-4 | pending P-1, P-4 |
 | G-4 | HTTPS-only origin; no ATS exception; system trust; redirects refused | A: XCTest origin/path/redirect (no request reaches the redirect target); source + archive ATS checks. I: `testInvalidCertificateIsRejected` against a self-signed TLS server in the iOS job (ran, not skipped: `AURA_TLS_REJECTION code=-1202`); archive ATS check ✓ on `359f55b` (iOS 49292282558) | P-5 | pending P-5 |
-| G-5 | No unauthorised public exposure: loopback bind; Tailscale Serve (not Funnel). Temporary test deployment keeps the existing tailnet policy, so access inside the tailnet is **not** device-restricted (KI-027) | Docs + `scripts/check-deployment.sh` (not runnable in CI) | Mac script output + P-7 | **owner only** |
+| G-5 | No unauthorised public exposure: loopback bind; Tailscale Serve (not Funnel). Temporary test deployment keeps the existing tailnet policy, so access inside the tailnet is **not** device-restricted (KI-027) | Docs + `scripts/check-deployment.sh` (not runnable in CI) | Mac script output + P-7: **recorded 2026-12-14** (owner-reported; manual LAN checks replace the silently skipped script check, KI-028) | owner evidence ✓; acceptance pending |
 | G-6 | No cleartext / mixed content on Android, any build type | I: `check-apk-cleartext.sh` on debug **and** release APKs: "no cleartext or mixed-content allowance" (CI 48550094094); negative test on the M0 APK detected both allowances | — | automated ✓ |
 | G-7 | ADR-0010; access classes; locked activation off by default; stop always allowed; unknown → locked | A: pytest `test_access_policy.py` (sensitive/admin 403 for missing/locked/unknown/malformed contexts); XCTest policy table (locked start denied unless enabled; stop always allowed), activation defaults off, sensitive request while locked never sent. The lock-screen intent calls this policy first (code; the intent itself is exercised only by P-6) | P-6; **ADR-0010 approval** | pending P-6 + approval |
 | G-8 | Explicit public allow-list (`/api/health`); start-up fails on unclassified routes; WebSocket on `/api` refused (1008) | A: pytest routes enumerated from the app: missing/malformed/invalid/revoked → 401; unclassified HTTP and WebSocket routes fail start-up; CORS preflight | — | automated ✓ |

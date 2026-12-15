@@ -23,6 +23,8 @@
 - Docs (2026-12-14): `DEPLOYMENT.md` no longer says to replace an existing tailnet policy, warns that
   renaming the Mac breaks existing Serve handlers, and removes only Aura's port instead of
   `tailscale serve reset` (which would remove the owner's other Serve configuration).
+- Evidence (2026-12-14): owner deployment network verification recorded for G-5 (check script exit 0, manual
+  LAN isolation IPv4 + IPv6 link-local, P-7 on cellular). KI-028: the script's LAN check can skip silently.
 
 ## [0.0.1] — M0 + M0.1 diagnostic foundation (owner-accepted 2026-12-10)
 ### Accepted (2026-12-10, docs only)

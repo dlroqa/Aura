@@ -106,6 +106,43 @@ native client (a 200 from `/api/session` is impossible without it).
 | --- | --- | --- | --- | --- |
 | 2026-12-09 | `705d875` (build number not reported) | iPhone 15 Pro Max / iOS not reported | Owner | Summary report, verbatim: Installation PASSED; Application interface PASS; Appearance PASS; Microphone permission PASS; Microphone capture PASS; Siri activation PASS; Background audio PASS; Locked-screen activation PASS; Live Activity PASS; **Hands-free termination FAIL**. Per-row (U/S/L) mapping, session reports and the failure details are pending — see notes below |
 | 2026-12-10 | `87b39c1` (Xcode physical-device build) | iPhone 15 Pro Max / iOS 26.6.2 | Owner | **U-1, U-2, U-3a, U-3b, U-4 PASSED.** U-1…U-3 owner-confirmed; U-4 instrumented (two probe reports). See *2026-12-10 — U-series on `87b39c1`* below |
+| 2026-12-14 | Deployment of `80b5c2c` on the MacBook Air (temporary host); no app build involved | MacBook Air + iPhone 15 Pro Max (Safari) | Owner | **Deployment network verification (G-5): PASS (owner-reported).** P-7 observation matches the expected result. **No native app row (P-1…P-6) run yet.** See *2026-12-14 — deployment network verification* below |
+
+### 2026-12-14 — deployment network verification (owner, G-5)
+Owner-reported on the MacBook Air (temporary test host, KI-027) and the iPhone 15 Pro Max. Screenshots
+were captured by the owner and are not committed (they may show the ts.net address). Diagnostic data
+only. This is **network evidence only**: Safari reachability does not exercise the native app, so it
+does **not** count towards P-1…P-6.
+
+`scripts/check-deployment.sh` on commit `80b5c2c`, exit code **0**:
+- Docker backend running and healthy; listener `127.0.0.1:8000` only.
+- Tailscale Serve HTTPS 443 configured for Aura; the existing Serve handler on port 8735 preserved;
+  no Funnel.
+- `/api/health` over HTTPS with normal certificate verification: PASS.
+- `/api/session` without a token: HTTP 401.
+- **LAN check: silently skipped** (`ipconfig getifaddr` returned nothing, so the loop printed nothing
+  and the exit code stayed 0). Recorded as KI-028. Replaced by the manual checks below.
+
+Supplementary LAN isolation (manual, owner): `ifconfig` showed `en0` active with a LAN IPv4 address
+and an IPv6 link-local address.
+
+| Check | Result |
+| --- | --- |
+| Loopback positive control (`http://127.0.0.1:8000/api/health`) | HTTP 200, curl exit 0 |
+| LAN IPv4 address, port 8000 | HTTP 000, curl exit 7 (connection refused) |
+| IPv6 link-local address, port 8000 | HTTP 000, curl exit 7 |
+| Container health afterwards | healthy |
+| iPhone on the same Wi-Fi, Tailscale disconnected, Safari to the Mac's LAN address | could not connect |
+
+External reachability (owner, iPhone, Wi-Fi off, 5G cellular):
+
+| Tailscale on iPhone | Safari to `https://<machine>.<tailnet>.ts.net/api/health` | Meaning |
+| --- | --- | --- |
+| Disconnected | "server could not be found" | **P-7 expected result observed** (not reachable outside the tailnet) |
+| Connected | Expected JSON: `status` ok, `service` aura-server, `version` 0.0.1, `api_version` 1, `text_conversation` / `voice` / `duplex` / `memory` false | Positive control: endpoint reachable through the tailnet |
+
+Status: G-5 owner evidence **complete (owner-reported)**: script output + manual LAN isolation + P-7.
+P-7 is a Safari check by design and does not depend on the app build. P-1…P-6 remain **NOT RUN**.
 
 Notes on the 2026-12-09 report (agent, no interpretation added to the owner's statuses):
 - The summary categories are not mapped onto individual rows until the owner confirms which

@@ -124,8 +124,9 @@ Agent (2026-12-14): iOS workflow recovery done. Automated validation is complete
 three workflows ✓, archive ATS check ✓). The owner actions below are unchanged; the build to install
 is the head of `milestone/m01-security-gate` (application code = `359f55b`).
 
-Owner: (1) ~~review ADR-0010~~ **done: approved as written 2026-12-14**; (2) set up the
-deployment on the Mac (`DEPLOYMENT.md`) and run `scripts/check-deployment.sh`; (3) update the Xcode
+Owner: (1) ~~review ADR-0010~~ **done: approved as written 2026-12-14**; (2) ~~set up the
+deployment on the Mac (`DEPLOYMENT.md`) and run `scripts/check-deployment.sh`~~ **done 2026-12-14**
+(exit 0, manual LAN isolation, P-7 observed; `DEVICE-TESTING-IOS.md`; KI-028); (3) update the Xcode
 install to `milestone/m01-security-gate` (`IOS-DISTRIBUTION.md` → *Updating an existing Xcode
 installation*) and run P-1…P-7 (`DEVICE-TESTING-IOS.md`); (4) accept or reject the gate. Agent:
 wait. No merge of the gate branch, no M1 conversation work, no real conversational data until the
