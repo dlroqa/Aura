@@ -108,6 +108,7 @@ final class ConversationStreamTests: XCTestCase {
     private var events: [[String: Any]] = []
     private var confirmer: RecordingConfirmer!
     private var center: NotificationCenter!
+    private var current: ConversationService?
 
     override func setUp() async throws {
         StreamStub.reset()
@@ -145,6 +146,9 @@ final class ConversationStreamTests: XCTestCase {
             proofs: proofs, streaming: client, tools: tools, confirmer: confirmer, leaseCenter: center
         )
         service.onEvent = { [unowned self] event in self.events.append(event) }
+        // Kept for the whole test, as the app keeps `ConversationService.shared`: the stream reader holds
+        // the service weakly, so an unretained service stops reading at once (iOS run 49596112326).
+        current = service
         return service
     }
 
