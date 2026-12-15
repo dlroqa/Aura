@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased] — M1 text conversation harness (planning; target 0.1.0)
+## [Unreleased] — M1 text conversation harness (M1A automated validation complete, device acceptance pending; target 0.1.0)
 ### M1A implementation (branch `milestone/m01-conversation`; synthetic data and fake providers only)
 - **Step 1 — storage foundation (ADR-0013 §1–§2):** `server/aura_server/storage/`: SQLite connection
   manager with `journal_mode=DELETE`, `secure_delete=ON`, `foreign_keys=ON` set and read back,
@@ -93,6 +93,21 @@
   History; runs in its own iOS workflow step after the launch screenshots; server log checked for
   credentials and content. Simulator builds use software P-256 keys (`SimulatorSoftwareKeyFactory`,
   `#if targetEnvironment(simulator)`); the archive check proves the type is absent from the device build.
+  Enrollment code field is now secure entry. Workflow fix (`7f2a1f4`): binary checks read `strings`
+  output from a file (`strings | grep -q` failed with SIGPIPE under pipefail).
+- **Step 10 — acceptance audit A-1…A-15 and corrections (`16c761f`):**
+  - **Fixed (KI-033):** after `SQLITE_FULL` the server's single SQLite connection could no longer commit
+    until a restart, and the original error was hidden by a failing `rollback()`.
+  - `storage_full` (507) is now produced: a full database refuses new conversations and turns, a reply
+    that cannot be stored ends with `turn.failed storage_full`; nothing is deleted to make room.
+  - Playwright `conversation-native.spec.ts`: the production web build in Chromium, WebKit and Firefox
+    with a test-only stand-in for the native Capacitor plugins — incremental streaming, every
+    client-visible error row, draft kept, retry only when useful, lock hides pending text, axe, nothing
+    persisted in Web Storage, cookies, IndexedDB or Cache Storage.
+  - pytest: `provider_misconfigured` over HTTP; Swift-signed canonical proof vectors verified by Python.
+  - Docs: acceptance matrix (`REQUIREMENTS-TRACEABILITY.md`), step 11 procedure proposed
+    (`DEPLOYMENT-M1A-DEV.md`, `docker-compose.dev.yml`, `deploy/dev/providers.toml`; **not executed**),
+    `SECURITY.md` M1A controls, KI-032 (M1-9 switch), KI-034.
 - **KI-031-F** (owner-approved corrective test change): deterministic time limit in
   `testSessionsAreTimeBounded` via an injected sleeper; new real-clock regression test.
 

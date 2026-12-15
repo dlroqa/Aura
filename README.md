@@ -10,9 +10,10 @@ configurable inference and private connectivity. **iOS-first.**
 > **Status — v0.0.1 diagnostic foundation (M0 + M0.1, accepted 2026-12-10) plus the M1 entry
 > security gate (accepted 2026-12-14).** Aura today is an installable app shell with native iOS
 > audio-session diagnostics, Keychain-backed device pairing over HTTPS, a FastAPI backend and a
-> CI/test pipeline. **It does not hold conversations yet**: no speech recognition, no AI replies, no
-> synthesized speech, no conversational memory. Next: the text conversation harness (M1), now in
-> planning and architectural verification.
+> CI/test pipeline. **M1A (text conversation harness, branch `milestone/m01-conversation`) is
+> implemented and automatically validated, not yet accepted:** text conversations on iOS with a
+> **fake provider and synthetic data only** — no real AI replies yet, no speech recognition, no
+> synthesized speech, no conversational memory. Next: owner device acceptance of M1A, then M1B.
 > Live status: [docs/PROJECT-STATE.md](docs/PROJECT-STATE.md).
 
 ## Vision
@@ -59,7 +60,13 @@ Haru and Memorilla are **planned integrations**; neither is implemented or verif
 - **GitHub Actions-first** build and test: web, backend, browser e2e/visual/a11y, Android APK, iOS
   simulator tests + unsigned archive, container smoke test, secret scan and dependency audits.
 
-Not implemented: conversation, speech recognition, synthesized replies, memory, wake word,
+**M1A on the development branch (automated validation complete, device acceptance pending):** streamed
+text conversation in the iOS app against the server's **deterministic fake provider** (synthetic data
+only), server-side SQLite history with delete one / delete all, Secure Enclave proof keys enrolled with a
+server-issued code, server-enforced stream leases and mid-stream revocation, tool interfaces with empty
+production registries. The browser keeps no conversation history (iPhone app only).
+
+Not implemented: a real inference provider, speech recognition, synthesized replies, memory, wake word,
 production-ready locked-screen conversation.
 
 ## Screenshots
@@ -70,6 +77,14 @@ Rendered by the CI Playwright suite (WebKit, iPhone 15 viewport). Settings: secu
 pairing* card). Talk, History, Memory: foundation commit `c5f2198`, artifact `screenshots-86bdd04…`
 of [CI run 48538230444](https://github.com/dlroqa/Aura/actions/runs/48538230444); byte-identical in
 the gate run. These are browser renderings of the shared UI, not device photos.
+
+M1A on iOS (simulator, synthetic fake-provider conversation; XCUITest attachments of
+[iOS run 49631446862](https://github.com/dlroqa/Aura/actions/runs/49631446862), commit `7f2a1f4`, artifact
+`ios-screenshots-7f2a1f4…`; simulator, not a device photo):
+
+| Talk with text conversation (dark) | History (dark) |
+| --- | --- |
+| <img src="docs/images/ios-m1a-chat-dark.png" width="160" alt="iOS Talk screen, dark theme: text conversation card with a synthetic message and the streamed synthetic reply from the fake provider, above the Standby orb"> | <img src="docs/images/ios-m1a-history-dark.png" width="160" alt="iOS History screen, dark theme: one synthetic conversation with Delete, a Delete all button and a note that server backups are not removed"> |
 
 | Talk (light) | Talk (dark) | History (light) | Memory (dark) | Settings (light) | Settings (dark) |
 | --- | --- | --- | --- | --- | --- |
@@ -82,7 +97,8 @@ the gate run. These are browser renderings of the shared UI, not device photos.
 | M0 — Foundation | **ACCEPTED** (2026-12-10) | Installable shell, backend, CI | UI shell, health API, PWA, Android APK, mic probe, CI | [M0](docs/milestones/M0.md) |
 | M0.1 — iOS engineering readiness | **ACCEPTED** (2026-12-10, RC `87b39c1`) | iOS shell, Siri activation, native audio feasibility | iOS shell, App Intents, `.voiceChat` capture, Live Activity, locked start (warm), server auth, security workflow | [M0.1](docs/milestones/M0.1.md) |
 | M1 entry security gate | **ACCEPTED** (2026-12-14, code `359f55b`) | Keychain tokens, pairing/revocation, HTTPS-only, private deployment (Tailscale Serve), lock-screen privacy policy (G-1…G-9) | CI ✓, Security ✓, iOS ✓ (66 + 4 tests, archive ATS check ✓) on `cb7bef5` [iOS 49448392259](https://github.com/dlroqa/Aura/actions/runs/49448392259); owner device checks P-1…P-7 PASS (iPhone 15 Pro Max, iOS 26.6.2) | [Acceptance](docs/milestones/M0.1.md#owner-acceptance-of-the-m1-entry-security-gate-2026-12-14) |
-| M1A — Harness foundation · M1B — Personalized harness | PLANNING COMPLETE (2026-12-15): one authoritative M1A/M1B specification; ADR-0011…0017 revision 2 PROPOSED (direction approved, final approval pending); no application code. M1A must be accepted before M1B | M1A: lifecycle, SSE streaming, fake inference, SQLite foundation, provider/memory/storage/tool interfaces, Secure Enclave proofs. M1B: personalization, storage tiers + iPhone cache, optional iCloud archive, internet gateway, tools, first real provider | — | [M1 specification](docs/milestones/M1.md) · [Design record](docs/proposals/m1-harness-architecture.md) |
+| M1A — Harness foundation | **AUTOMATED VALIDATION complete; DEVICE ACCEPTANCE PENDING** (steps 1–10, 2026-12-15; step 11 awaits owner approval) | Lifecycle, SSE streaming, fake inference, SQLite foundation, provider/memory/storage/tool interfaces, Secure Enclave proofs | CI ✓ · Security ✓ · iOS ✓ on `7f2a1f4` (pytest 277, Vitest 53, Playwright 138 + 2 skipped, iOS 98 XCTest + 5 XCUITest incl. the end-to-end conversation test) | [M1 specification](docs/milestones/M1.md) · [Acceptance matrix](docs/REQUIREMENTS-TRACEABILITY.md#m1a-acceptance-audit-a-1a-15-step-10-2026-12-15) |
+| M1B — Personalized harness | PLANNED (starts only after M1A acceptance) | Personalization, storage tiers + iPhone cache, optional iCloud archive, internet gateway, tools, first real provider | — | [M1 specification](docs/milestones/M1.md) |
 | M2 — Streaming voice & natural termination | PLANNED | Native audio → streaming STT/TTS; Aura-owned voice termination | — | [ADR-0009](docs/adr/0009-aura-owned-session-lifecycle.md) |
 | M3 — Haru native full-duplex speech | PLANNED | Haru adapter, duplex audio | Needs a GPU host | [Roadmap](docs/ROADMAP.md) |
 | M4 — Lite Memory | PLANNED | Local memory with correction/deletion | — | [Roadmap](docs/ROADMAP.md) |
@@ -161,6 +177,14 @@ docker compose up --build                # backend + built UI on http://127.0.0.
 
 ## Latest verified validation
 
+**M1A candidate `7f2a1f4`** (synthetic data, fake provider): CI ✓ [49631446861](https://github.com/dlroqa/Aura/actions/runs/49631446861)
+(5/5 jobs: pytest 277, Vitest 53, Playwright 138 passed / 2 skipped by design, Android, container proof/conversation/storage checks),
+Security ✓ [49631446894](https://github.com/dlroqa/Aura/actions/runs/49631446894) (3/3), iOS
+[49631446862](https://github.com/dlroqa/Aura/actions/runs/49631446862) (✓ on re-run attempt 2: 98 XCTest + 4 UI tests + the end-to-end conversation XCUITest, archive verified; attempt 1 hit the known simulator launch flake KI-023). Simulator with
+software keys ≠ iPhone with the Secure Enclave; device checks are pending.
+
+Earlier (v0.0.1 and the security gate):
+
 Foundation commit `c5f2198` (application code identical to the accepted release candidate
 `87b39c1`), released as `v0.0.1`. Security gate branch `30c0e4c`: CI ✓ 5/5 (Vitest 31, Playwright
 113 passed / 2 skipped, pytest 73, Android incl. APK cleartext check) [48550094094](https://github.com/dlroqa/Aura/actions/runs/48550094094),
@@ -188,7 +212,9 @@ Security ✓ [48550094166](https://github.com/dlroqa/Aura/actions/runs/485500941
 - **Cold-process locked activation** is not established; locked start is verified warm-process only (KI-012).
 - **Temporary diagnostic host only**: the accepted HTTPS deployment runs on a temporary host without device-specific network isolation (KI-027); its check script has a silent LAN skip (KI-028). No real conversational data until the owner authorises it.
 - **TestFlight** deferred; installation is via Xcode.
-- **No conversational functionality** yet (KI-001).
+- **No real AI replies yet:** M1A converses only with a fake provider on synthetic data and is not yet
+  accepted on a device; Secure Enclave locked-signing and Face ID behaviour are unverified until the
+  owner's M1-9/M1-10 checks (KI-001, KI-032).
 - Intermittent iOS simulator UI-launch failure in CI (KI-023).
 
 Full list: [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md).

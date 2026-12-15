@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Current milestone | **M1A — Lightweight conversational harness foundation: IMPLEMENTING** (`milestone/m01-conversation`, target `v0.1.0` together with M1B). **Owner authorisation 2026-12-15** (*Begin M1A Implementation*): ADR-0011…0017 rev. 2 **ACCEPTED**, `milestones/M1.md` **APPROVED**, O-10, D-3b (with conditions), KI-031-F and the O-11 requirement **APPROVED**; safeguards in `milestones/M1.md` §12.1. Sequence: M1A steps 1–10 → **stop before development deployment and iPhone installation** (step 11 procedure needs approval) → M1A acceptance → M1B. M1 entry security gate **ACCEPTED** 2026-12-14 and **merged** to `main` (`d32a6dd`) |
+| Current milestone | **M1A — Lightweight conversational harness foundation: AUTOMATED VALIDATION complete (steps 1–10), DEVICE ACCEPTANCE PENDING — step 11 awaits owner approval** (`milestone/m01-conversation`, target `v0.1.0` together with M1B). **Owner authorisation 2026-12-15** (*Begin M1A Implementation*): ADR-0011…0017 rev. 2 **ACCEPTED**, `milestones/M1.md` **APPROVED**, O-10, D-3b (with conditions), KI-031-F and the O-11 requirement **APPROVED**; safeguards in `milestones/M1.md` §12.1. Sequence: M1A steps 1–10 → **stop before development deployment and iPhone installation** (step 11 procedure needs approval) → M1A acceptance → M1B. M1 entry security gate **ACCEPTED** 2026-12-14 and **merged** to `main` (`d32a6dd`) |
 | Platforms | **iOS primary**, Android secondary, PWA |
 | Version | 0.0.1 (accepted diagnostic foundation; annotated tag `v0.0.1` = tag object `e596a72` → merge commit `827677b` on `main`) |
 | Branch | `milestone/m01-conversation` from `main` @ `d32a6dd` (merge commit of PR [#2](https://github.com/dlroqa/Aura/pull/2), 2026-12-15T05:14:15Z UTC; tree identical to tested head `6e0ca71`). `milestone/m01-security-gate` kept (not deleted) |
@@ -34,8 +34,28 @@ report*. Traceability: `REQUIREMENTS-TRACEABILITY.md` rows AURA-GATE-G1…G9.
 
 ## Implementation status
 M0: see `docs/milestones/M0.md`. M0.1 requirement table R1–R13: `docs/milestones/M0.1.md`.
-Conversation, voice replies, memory and wake word are **not implemented**. On iOS, a "session" is an
-on-device audio diagnostic (levels only, nothing recorded or sent), started by the mic button or Siri.
+**M1A (2026-12-15): steps 1–10 IMPLEMENTED, AUTOMATED VALIDATION complete on `7f2a1f4`; DEVICE
+ACCEPTANCE PENDING (step 11 not authorised yet).** Text conversation with the **fake provider only**
+(synthetic data), on iOS only (the browser has no history, D-8): streaming, history, delete one/all,
+cancellation, leases, Secure Enclave proof keys with CLI enrollment (simulator: software keys), tool
+interfaces with empty production registries. Not implemented: real provider, internet, enabled tools,
+personalization, memory retrieval, iPhone cache, CloudKit (M1B); voice replies (M2); wake word (M5).
+Acceptance matrix: `REQUIREMENTS-TRACEABILITY.md` → *M1A acceptance audit*.
+
+| Step | Final commit(s) | Status |
+| --- | --- | --- |
+| KI-031-F | `6efc711` | ✓ CI/Security/iOS |
+| 1 Storage | `6401154` (defect KI-033 fixed in `16c761f`) | ✓ |
+| 2 Inference contract, fake, configuration | `193ab0d` | ✓ |
+| 3 Memory, tiers, tool interfaces | `0e98547` | ✓ |
+| 4 Context, orchestration | `f8168da` | ✓ |
+| 5 Authentication (ADR-0014 rev. 2.1; `cryptography==51.0.1`) | `8c47307` | ✓ (rev. 2.1 owner review requested) |
+| 6 Routes + SSE | `64c8dc6` | ✓ (attempt 2; attempt 1 external apt 403) |
+| 7 iOS security bridge | `c7761be`, `c550a93` | ✓ (after fixture/gitleaks fix) |
+| 8 iOS streaming bridge | `224bbd9`, `a39cd72`, `05c9710`, `d14fa26` | ✓ (after 3 fixes) |
+| 9 Shared UI | `01299e4`, `9b840c9` | ✓ (after lint fix) |
+| 10 Evidence, audit corrections | `dd3fe31`, `16c761f`, `7f2a1f4` + docs | ✓ on `7f2a1f4` |
+| 11 Dev backend + device acceptance | — | **NOT AUTHORISED** (procedure proposed: `DEPLOYMENT-M1A-DEV.md`) |
 
 ## Verified build & test status (GitHub Actions — authoritative)
 | Run | Commit | Result |
@@ -128,6 +148,12 @@ distribution; KI-025 diagnostics → removed or restricted before external distr
 KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 hardening).
 
 ## Immediate next action
+Agent (2026-12-15, M1A step 10 complete): **stopped before step 11.** Owner: (1) review ADR-0014
+rev. 2.1 (§12); (2) decide the step 11 procedure (`DEPLOYMENT-M1A-DEV.md` §4.2: S11-1…S11-4, O-13);
+(3) confirm whether `docs/proposals/m3-harukit-architecture.md` (untracked) is the verbatim M3
+directive. Not started: deployment, iPhone installation, re-pairing, new credentials, M1B.
+
+Previous next action (superseded 2026-12-15 by step 10):
 Agent (2026-12-15, M1A implementation authorised): owner decisions recorded (`milestones/M1.md` §12,
 §12.1; ADR statuses). Next: KI-031-F corrective commit, validated in GitHub Actions; then M1A steps 1–10
 in order (`milestones/M1.md` §13), each green on its exact commit before the next. Stop before step 11

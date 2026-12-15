@@ -1,7 +1,8 @@
 # Handoff
 
-_Last updated: 2026-12-15, M1A implementation (single authoritative local session; GitHub Actions
-remains the validation environment)._
+_Last updated: 2026-12-15, M1A step 10 (single authoritative local session; GitHub Actions remains the
+validation environment). Step 11 (development deployment, iPhone installation) NOT started: needs the
+owner's approval of `DEPLOYMENT-M1A-DEV.md`._
 
 ## M1A implementation log (owner authorisation 2026-12-15)
 **Owner decisions recorded** (owner message *Owner authorization — Begin M1A Implementation*, which
@@ -17,8 +18,69 @@ come from GitHub Actions only.
 
 | Step | Commit | Workflows | Result |
 | --- | --- | --- | --- |
-| Decisions recorded (docs) | this commit | — | — |
+| Decisions recorded (docs) + KI-031-F | `156663c`, `6efc711` | CI [49531748584](https://github.com/dlroqa/Aura/actions/runs/49531748584) ✓ · Security [49531749028](https://github.com/dlroqa/Aura/actions/runs/49531749028) ✓ · iOS [49531748450](https://github.com/dlroqa/Aura/actions/runs/49531748450) ✓ | 67 XCTest + 4 XCUITest; `testSessionsAreTimeBounded` 0.006 s; real-clock test 0.534 s (stalls persist, KI-031 open) |
+| 1 Storage foundation | `6401154` | CI [49536121928](https://github.com/dlroqa/Aura/actions/runs/49536121928) ✓ · Security [49536121813](https://github.com/dlroqa/Aura/actions/runs/49536121813) ✓ · iOS [49536121731](https://github.com/dlroqa/Aura/actions/runs/49536121731) ✓ | pytest 90; container: SQLite 3.40.1, pragmas read back, canary absent after delete/VACUUM, backup `integrity_check`, newer schema refused, mode 0600, restart without migration |
+| 2 Inference contract, fake, configuration | `193ab0d` | CI [49540667044](https://github.com/dlroqa/Aura/actions/runs/49540667044) ✓ · Security [49540666927](https://github.com/dlroqa/Aura/actions/runs/49540666927) ✓ · iOS [49540666845](https://github.com/dlroqa/Aura/actions/runs/49540666845) ✓ | pytest 140 |
+| 3 Memory, tiers, tools | `0e98547` | CI [49545497036](https://github.com/dlroqa/Aura/actions/runs/49545497036) ✓ · Security [49545497071](https://github.com/dlroqa/Aura/actions/runs/49545497071) ✓ · iOS [49545496996](https://github.com/dlroqa/Aura/actions/runs/49545496996) ✓ | pytest 172 |
+| 4 Context and orchestration | `f8168da` | CI [49550548469](https://github.com/dlroqa/Aura/actions/runs/49550548469) ✓ · Security [49550548499](https://github.com/dlroqa/Aura/actions/runs/49550548499) ✓ · iOS [49550548434](https://github.com/dlroqa/Aura/actions/runs/49550548434) ✓ | pytest 198 |
+| 5 Authentication (+ `cryptography==51.0.1`) | `8c47307` | CI [49555889815](https://github.com/dlroqa/Aura/actions/runs/49555889815) ✓ · Security [49555889784](https://github.com/dlroqa/Aura/actions/runs/49555889784) ✓ · iOS [49555889878](https://github.com/dlroqa/Aura/actions/runs/49555889878) ✓ | pytest 240; container: unproven → 403, CLI enrollment 201, proof accepted once, replay refused, revocation deletes keys, no test code in the image; hash-locked pip-audit: no known vulnerabilities |
+| 6 Routes and SSE | `64c8dc6` | CI [49562313940](https://github.com/dlroqa/Aura/actions/runs/49562313940) ✗ attempt 1 → ✓ attempt 2 · Security [49562313930](https://github.com/dlroqa/Aura/actions/runs/49562313930) ✓ · iOS [49562313941](https://github.com/dlroqa/Aura/actions/runs/49562313941) ✓ | Attempt 1: `playwright install --with-deps` failed — `packages.microsoft.com` apt source HTTP 403 (external), e2e not run; all other jobs ✓. Attempt 2 (re-run of the failed job): Playwright 113 passed / 2 skipped (baselines unchanged). pytest 271; container conversation phases 1–2 ✓ |
+| 7 iOS security bridge | `c7761be` | CI [49568544925](https://github.com/dlroqa/Aura/actions/runs/49568544925) ✓ · Security [49568544762](https://github.com/dlroqa/Aura/actions/runs/49568544762) ✗ · iOS [49568544933](https://github.com/dlroqa/Aura/actions/runs/49568544933) ✗ | Swift compiled, archive ✓. iOS: 6 `ProofKeyTests` failed (`invalidResponse`): my synthetic epoch fixtures had 23 characters, a server epoch has 22 (product check correct). Security: gitleaks `generic-api-key` false positive on a Swift type name (`ProofKeyTests.swift:12`) |
+| 7 fix | `c550a93` | CI [49574417643](https://github.com/dlroqa/Aura/actions/runs/49574417643) ✓ · Security [49574417759](https://github.com/dlroqa/Aura/actions/runs/49574417759) ✓ · iOS [49574417635](https://github.com/dlroqa/Aura/actions/runs/49574417635) ✗ attempt 1 → ✓ attempt 2 | Fixtures corrected; property renamed; published finding recorded by fingerprint in `.gitleaksignore`. iOS attempt 1: 88/89, `testLaunchRendersSharedUIAndNavigates` “does not have a process ID” (KI-023, unchanged test); attempt 2: 89/89, archive ✓. Swift-signed vectors taken from attempt 1 logs and verified by Python |
+| 8 iOS streaming bridge | `224bbd9` | CI [49585078677](https://github.com/dlroqa/Aura/actions/runs/49585078677) ✓ · Security [49585078673](https://github.com/dlroqa/Aura/actions/runs/49585078673) ✓ · iOS [49585078699](https://github.com/dlroqa/Aura/actions/runs/49585078699) ✗ | Compile error `AuraConversationPlugin.swift:342`: stored task typed `Task<()?, Never>` |
+| 8 fix | `a39cd72` | CI [49588569912](https://github.com/dlroqa/Aura/actions/runs/49588569912) ✓ · Security [49588569687](https://github.com/dlroqa/Aura/actions/runs/49588569687) ✓ · iOS [49588569606](https://github.com/dlroqa/Aura/actions/runs/49588569606) ✗ | Compiled; 97/102: the 5 `ConversationStreamTests` whose stub streams had no `Content-Type` timed out (hypothesis: MIME sniffing holds back the first bytes); the stub with `text/event-stream` passed |
+| 8 fix 2 | `05c9710` | CI [49596112110](https://github.com/dlroqa/Aura/actions/runs/49596112110) ✓ · Security [49596112304](https://github.com/dlroqa/Aura/actions/runs/49596112304) ✓ · iOS [49596112326](https://github.com/dlroqa/Aura/actions/runs/49596112326) ✗ | Stub streams carry `text/event-stream`; 99/102: 3 `ConversationStreamTests` timed out ("waiting for interruption", "three tool results", "two answers") — the service was released while its stream was still running |
+| 8 fix 3 | `d14fa26` | CI [49604488136](https://github.com/dlroqa/Aura/actions/runs/49604488136) ✓ · Security [49604487927](https://github.com/dlroqa/Aura/actions/runs/49604487927) ✓ · iOS [49604487863](https://github.com/dlroqa/Aura/actions/runs/49604487863) ✓ | Tests retain the service for the stream's lifetime (no assertion changed); iOS 102/102, 0 skipped |
+| 9 Shared UI | `01299e4` | CI [49610345330](https://github.com/dlroqa/Aura/actions/runs/49610345330) ✗ · Security [49610345493](https://github.com/dlroqa/Aura/actions/runs/49610345493) ✓ · iOS [49610345392](https://github.com/dlroqa/Aura/actions/runs/49610345392) ✓ | Web job: type-aware ESLint errors in the new tests (`no-unnecessary-type-assertion`, `no-non-null-assertion`, `prefer-promise-reject-errors`, `no-misused-spread`); other jobs ✓ |
+| 9 fix | `9b840c9` | CI [49616901518](https://github.com/dlroqa/Aura/actions/runs/49616901518) ✓ · Security [49616901608](https://github.com/dlroqa/Aura/actions/runs/49616901608) ✓ · iOS [49616901665](https://github.com/dlroqa/Aura/actions/runs/49616901665) ✓ | Lint fixed without changing assertions. pytest 272; Vitest 53 (5 files); Playwright 123 passed / 2 skipped; iOS 102/102 (98 XCTest + **4** XCUITest — the A-6 conversation XCUITest did not exist yet); archive ✓ |
+| A-6 end-to-end XCUITest | `dd3fe31` | CI [49626870972](https://github.com/dlroqa/Aura/actions/runs/49626870972) ✓ · Security [49626870942](https://github.com/dlroqa/Aura/actions/runs/49626870942) ✓ · iOS [49626871012](https://github.com/dlroqa/Aura/actions/runs/49626871012) ✗ | Written by the previous session, pushed by this one after preflight. `testSyntheticConversationStreamsEndToEnd` **passed** (53.4 s; server log free of token, code, content) and main tests 102/102, archive ✓; but the e2e step and *Verify archive contents* failed on `strings: failed to flush output` (`strings \| grep -q` under pipefail, exit 141, reproduced locally). pytest 273; Playwright 123/2 skipped |
+| 10 fix (audit) | `16c761f` | no runs of its own (pushed together with `7f2a1f4`; validated at that head) | `storage_full` produced; SQLITE_FULL connection defect (KI-033); `provider_misconfigured` over HTTP; Playwright error rows and web storage with a test-only native-bridge stand-in; Swift-signed vectors |
+| A-6 workflow fix | `7f2a1f4` | CI [49631446861](https://github.com/dlroqa/Aura/actions/runs/49631446861) · Security [49631446894](https://github.com/dlroqa/Aura/actions/runs/49631446894) · iOS [49631446862](https://github.com/dlroqa/Aura/actions/runs/49631446862) | CI ✓ 5/5 (pytest 277; Vitest 53; Playwright 138 passed / 2 skipped — the 15 new runs incl. WebKit and Firefox; Android; container proof, conversation phase 1/2, storage checks ✓) · Security ✓ 3/3 · iOS **attempt 1 ✗**: 98/98 XCTest, 2 of 4 earlier UI tests failed in `app.launch()` with "does not have a process ID" (KI-023, no iOS code change since `dd3fe31`), while the A-6 XCUITest passed (63.5 s) and *Verify archive contents* ✓ (`SimulatorSoftwareKeyFactory` absent, Swift type names visible); **attempt 2 (re-run of the failed job) ✓**: 102/102 (98 XCTest + 4 XCUITest), 0 skipped, A-6 XCUITest passed (63.0 s), `AURA_TLS_REJECTION code=-1202`, archive ✓ and verified; TestFlight skipped |
 
+
+## Step 10 — acceptance audit and evidence (2026-12-15, continuation session)
+**Starting state (VERIFIED FACT):** local `HEAD` `dd3fe31` was **1 commit ahead** of remote `9b840c9`
+(the A-6 XCUITest, never pushed); uncommitted docs/vectors and three untracked files from the previous
+session. That session's process was still open but could not act ("this session can't continue on your
+current sign-in"); no other agent had this working copy as its directory. Nothing was reset, discarded
+or rewritten; the previous session's work was reviewed, kept and completed.
+
+**Audit (A-1…A-15 against source and CI logs; matrix: `REQUIREMENTS-TRACEABILITY.md` → *M1A
+acceptance audit*).** Findings at `9b840c9`:
+- **A-6 missing:** only the four earlier XCUITests existed (confirmed in iOS run 49616901665's log).
+  Closed by `dd3fe31` + `7f2a1f4` (XCUITest pairs over HTTPS with a CI-only CA, enrolls with a CLI code
+  in the native prompt, streams the fake reply, finds it in History; software keys behind
+  `#if targetEnvironment(simulator)`, proven absent from the device archive).
+- **A-3 partial:** `storage_full` was defined but never produced; Playwright rendered no error row
+  (browser has no history, D-8). Closed by `16c761f`.
+- **Defect KI-033** (step 1 storage): after SQLITE_FULL the single connection could no longer commit
+  until a restart and the original error was hidden. Fixed in `16c761f`.
+- **A-4 partial:** web-storage checks ran only in jsdom (no IndexedDB/Cache Storage, no real engine).
+  Closed by the Playwright native-bridge stand-in (`tests/e2e/fakeNative.ts`, test-only, injected by
+  Playwright; not in any build).
+- All other criteria met by existing tests; device criteria remain (§9.2).
+
+**Production artifacts and test-only code (VERIFIED, source + CI):** no server switch accepts unproven
+requests (pytest source check; container `proof_check.py`); the production tool registries (server and
+`NativeToolRegistry.production`) are empty and fake tools exist only in test targets; simulator software
+keys are compiled only for the simulator and checked absent from the archived device binary.
+
+**ADR-0014 rev. 2.1 (owner review requested, not self-approved):** implementation matches the addendum
+(`proofs.py` epochs: 16 random bytes, 5 s rotation, ≤ 10 s validity, in memory, monotonic clock;
+`leases.py`: expiry `min(now + 20 s, epoch_issued + 20 s)`, never shortened, 1 s watcher tick,
+revocation checked every tick; native renewal every 5 s from the server's `renew_interval`). Both
+clocks are `time.monotonic`. Bound for a non-cooperating client after locking: class-key grace
+(≈ 10 s, UNVERIFIED) + 20 s + 1 s; a `sensitive` read after locking: grace + 10 s. Swift↔Python vectors
+cross-checked in both directions. Physical Secure Enclave, lock and Face ID behaviour: **not claimed**.
+
+**M3 directive:** an untracked `docs/proposals/m3-harukit-architecture.md` is byte-identical to a file
+named `Aura-M3-HaruKit-Directive.md` that appeared in this working copy at 04:36 (outside the agent
+session), was swept into the unpublished commit `274997f` and removed from it before publishing. It
+has **not** been incorporated (no commit, no ROADMAP/ADR change); kept unchanged pending the owner's
+confirmation that it is the verbatim directive. No M3 work.
+
+**Step 11:** `DEPLOYMENT-M1A-DEV.md` (PROPOSED, not executed) + `docker-compose.dev.yml` +
+`deploy/dev/providers.toml`. Nothing deployed, installed, re-paired or issued.
 
 ## Unified M1A/M1B reconciliation and GitHub Actions recovery (2026-12-15, docs only)
 **Repository state before this work (VERIFIED FACT, `git fetch` + `gh`):** local `HEAD` = remote

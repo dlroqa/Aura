@@ -57,6 +57,47 @@ code and cleared from UI state); `Authorization` is an Apple "reserved" header t
 the access-context header is client-asserted (ADR-0010 §3). The browser/PWA path keeps no pairing
 across reloads by design.
 
+## M1A controls (ADR-0011…0016 rev. 2, ADR-0014 rev. 2.1; IMPLEMENTED on `milestone/m01-conversation`, device acceptance pending)
+Labels: server and native behaviour VERIFIED by pytest/XCTest in CI (software keys in the simulator);
+everything that depends on the Secure Enclave, the lock state or Face ID is **UNVERIFIED until M1-9 and
+M1-10** on the owner's iPhone.
+- **Proofs instead of the client-asserted header** for `sensitive`/`admin` routes: ECDSA P-256 over a
+  canonical string (origin, method, path, body hash, token id, server epoch, timestamp, nonce,
+  challenge). Server epochs (5 s rotation, ≤ 10 s validity) mean a proof cannot be signed in advance;
+  nonces are registered after verification under a lock (no concurrent replay); proofs from before a
+  restart are refused. `AURA_PUBLIC_ORIGINS` unset ⇒ no proof verifies (fail closed).
+- **Keys:** K_unlock and K_presence in the Secure Enclave with explicit `WhenUnlockedThisDeviceOnly`;
+  only Enclave key blobs are stored (Keychain, this device only). Simulator builds use software keys;
+  the iOS workflow proves that code is absent from the device archive.
+- **Enrollment:** a token alone cannot enroll keys. Single-use, 10-minute, 128-bit codes from the
+  server CLI, typed into a native secure prompt; consumed atomically under a file lock; at most 5
+  attempts; proof of possession of the new K_unlock. Gate tokens keep working for `general` routes and
+  are not auto-enrolled. Revocation deletes the token and its keys.
+- **Privileged operations** (delete all): K_presence proof over a single-use, operation-bound
+  challenge, signed through a new `LAContext` with no reuse window.
+- **Streams:** a per-turn lease timer independent of events; lease expiry anchored to the epoch of the
+  renewing proof, so an earlier signature cannot extend a stream past *last signature + 20 s*; the
+  token is re-checked every second and before every event and heartbeat. Bound for a
+  non-cooperating client after locking: class-key grace (≈ 10 s, UNVERIFIED) + 20 s + 1 s.
+- **Browser/PWA:** `general` routes only (no conversation history in the browser in M1).
+- **No test bypass in production:** the package has no switch that accepts unproven requests; tests
+  inject what they need through the app factory; CI checks the image sources and that the container
+  refuses unproven access.
+- **Provider keys** (none configured in M1A): key files mode 0600 only, never served, redacted from
+  log handlers.
+- **Tools:** the production registry is empty in M1A; confirmations are native and bound to the
+  SHA-256 of the canonical arguments; the device recomputes that hash and declines what it cannot
+  reproduce.
+
+### What deleting a conversation means (ADR-0013 §5, KNOWN LIMITATION)
+Deleting removes the conversation from Aura's database file (`secure_delete=ON` overwrites freed
+pages; delete-all also runs `VACUUM`) and it can no longer be retrieved through Aura. It is **not a
+forensic guarantee**: the rollback journal's blocks may remain on disk after it is unlinked; host and
+volume backups (for example Time Machine on the temporary MacBook Air) and snapshots made earlier keep
+their copies; SSDs and copy-on-write file systems (APFS) may retain old blocks; a third-party provider
+(none in M1A) keeps prompts under its own policy. There is no application-level encryption at rest on
+the server; host disk encryption is a deployment requirement.
+
 ## Temporary test deployment vs permanent production host (owner decision 2026-12-14)
 - The owner's MacBook Air is a **temporary development and device-acceptance host**, not Aura's
   permanent production server. For gate testing the owner chose to keep the existing tailnet

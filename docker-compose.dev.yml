@@ -1,0 +1,32 @@
+# M1A development backend (owner decision O-11): separate from the stable deployment in every respect.
+# Run ONLY with an explicit project name, so nothing is shared with the stable `docker-compose.yml`:
+#
+#   AURA_DEV_ORIGIN=https://<machine>.<tailnet>.ts.net:<dev-https-port> \
+#     docker compose -p aura-m1a-dev -f docker-compose.dev.yml up --build -d
+#
+# Stable deployment: default project, 127.0.0.1:8000, volume `<project>_aura-data` — never touched here.
+# Development: project `aura-m1a-dev`, 127.0.0.1:8001, volume `aura-m1a-dev_aura-dev-data`, its own
+# tokens and enrollment, the fake provider only, synthetic data only (D-7).
+services:
+  aura:
+    build:
+      context: .
+      args:
+        AURA_COMMIT: ${AURA_COMMIT:-unknown}
+    image: aura-server:m1a-dev
+    ports:
+      - '127.0.0.1:8001:8000' # loopback only; Tailscale Serve publishes it on a separate HTTPS port
+    environment:
+      AURA_PUBLIC_ORIGINS: ${AURA_DEV_ORIGIN:?set AURA_DEV_ORIGIN to the dev https origin}
+      AURA_PROVIDERS_FILE: /config/providers.toml
+      AURA_ALLOWED_ORIGINS: ${AURA_ALLOWED_ORIGINS:-}
+    volumes:
+      - aura-dev-data:/data # dev tokens, enrollment and SQLite history (synthetic only)
+      - ./deploy/dev/providers.toml:/config/providers.toml:ro
+    restart: 'no'
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ['no-new-privileges:true']
+
+volumes:
+  aura-dev-data:
