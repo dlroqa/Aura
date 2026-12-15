@@ -1,7 +1,26 @@
 # Handoff
 
-_Last updated: 2026-12-14, evidence reconciliation E-1…E-3 and final gate recommendation (docs only;
-local VS Code session; GitHub Actions remains the validation environment)._
+_Last updated: 2026-12-14, owner acceptance of the M1 entry security gate (docs only; local VS Code
+session; GitHub Actions remains the validation environment)._
+
+## Owner acceptance of the M1 entry security gate (2026-12-14)
+The owner **formally accepted G-1…G-9** on the basis of the automated validation, P-1…P-7 and
+E-1…E-3, with these conditions: G-5 for the temporary diagnostic deployment only; different-version
+Keychain upgrade persistence verified on the first M1 install over the paired gate build (M1-8);
+KI-028 fixed before the deployment script is relied on for permanent hosting; all known issues,
+evidence limitations and deferrals preserved. The owner reported an independent verification
+(ChatGPT) of `9533674`, its three workflows and the docs-only changes after `cb7bef5`; the agent
+re-checked the last point (`git diff 359f55b 9533674` outside `docs/` and `*.md`: empty). Full
+record: `milestones/M0.1.md` → *Owner acceptance of the M1 entry security gate*. README Settings
+screenshots replaced from CI run 49448392388 (`screenshots-cb7bef5…`, WebKit mobile; only the two
+Settings images differed, by the intentional *Security & pairing* card; the other four were
+byte-identical and are kept).
+
+Authorised next, in order: PR `milestone/m01-security-gate` → `main`, merged (merge commit, no
+rewrite) only after CI, Security and iOS pass on the PR merge ref; post-merge runs on `main`
+verified; `milestone/m01-conversation` from the merged `main`; verification spike; ADR-0011…0014
+drafts for owner approval. Still not authorised: code governed by unapproved ADRs, real
+conversational data, TestFlight, new servers, tailnet changes, teardown of the temporary host.
 
 ## Evidence reconciliation E-1…E-3 and final gate status (2026-12-14, docs only)
 The three evidence gaps of the final report below are **closed by owner-reported evidence**. No

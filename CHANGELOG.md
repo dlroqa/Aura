@@ -1,7 +1,14 @@
 # Changelog
 
-## [Unreleased] — M1 entry security gate (implemented; owner acceptance pending)
-### Security (branch `milestone/m01-security-gate`, not merged)
+## [Unreleased] — M1 entry security gate (owner-accepted 2026-12-14)
+### Security (branch `milestone/m01-security-gate`; merge to `main` authorised by the owner)
+- **Owner acceptance (2026-12-14):** the owner formally accepted the M1 entry security gate G-1…G-9
+  (code `359f55b` = device-tested `cb7bef5`; based on documentation head `9533674`), with recorded
+  conditions: G-5 for the temporary diagnostic deployment only (KI-027); different-version Keychain
+  upgrade persistence verified at the first M1 install over the paired gate build; KI-028 fixed
+  before permanent hosting. KI-021 resolved. Merge through a pull request authorised, subject to
+  all checks on the merge candidate. README Settings screenshots refreshed from CI run 49448392388
+  (intentional *Security & pairing* card). Record: `docs/milestones/M0.1.md`.
 - Docs (2026-12-14): evidence gaps closed by owner-reported evidence: **E-1 PASSED** (same-build
   install-over credential persistence; not a different-version upgrade), **E-2 RESOLVED** (certificate
   issuer Let's Encrypt YE1, expiry 2027-03-03), **E-3 PASSED** (tailnet admin console; KI-027 kept).
