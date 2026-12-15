@@ -105,6 +105,12 @@ jobs:
         with:
           inputs: requirements-audit.txt
           require-hashes: true
+      - name: M1 verification spike — audit candidate dependency for ADR-0014 (report only)
+        run: |
+          set -euo pipefail
+          # cryptography is NOT a project dependency; this audits the proposed pin before the owner decides (D-3b).
+          printf 'cryptography==51.0.1\n' > candidate-requirements.txt
+          uvx --from 'pip-audit==2.10.1' pip-audit -r candidate-requirements.txt --desc on
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

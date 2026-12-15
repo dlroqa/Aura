@@ -72,6 +72,25 @@ jobs:
             grep -nE -B3 "protocol (AudioRecordingIntent|LiveActivityIntent|AppShortcutsProvider)\b|static var supportedModes|public struct IntentModes|case (requiresAuthentication|alwaysAllowed)\b|static func request\(attributes|func end\(_ content|var activityStateUpdates|var areActivitiesEnabled|public static var activities|var systemContext|var currentMode|var canContinueInForeground|struct IntentSystemContext" "$iface" | head -100 || true
           done
 
+      - name: M1 verification spike — SDK declarations (report only; ADR-0012, ADR-0014)
+        run: |
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          fwdir="$sdk/System/Library/Frameworks"
+          iface() { local f; f=$(find "$fwdir/$1.framework" -name 'arm64e-apple-ios.swiftinterface' | head -1); [ -n "$f" ] || f=$(find "$fwdir/$1.framework" -name '*.swiftinterface' | head -1); echo "$f"; }
+          echo "=== Foundation: URLSession byte streaming"
+          grep -rnE -B4 --include='arm64e-apple-ios.swiftinterface' "func bytes\(for request: Foundation\.URLRequest|struct AsyncBytes|var lines: " "$fwdir/Foundation.framework" | head -40 || true
+          echo "=== CryptoKit: Secure Enclave P-256 signing"
+          f=$(iface CryptoKit); echo "file: ${f:-not found}"
+          [ -z "$f" ] || grep -nE -B3 "enum SecureEnclave|static var isAvailable|init\(compactRepresentable: Swift.Bool = true, accessControl|func signature\(for data|var derRepresentation|var x963Representation" "$f" | head -60 || true
+          echo "=== Security: SecAccessControl flags and keychain accessibility"
+          h="$fwdir/Security.framework/Headers"
+          grep -nE -B6 "kSecAccessControl(UserPresence|BiometryCurrentSet|DevicePasscode|PrivateKeyUsage) " "$h/SecAccessControl.h" | head -80 || true
+          grep -nE -B8 "extern const CFStringRef kSecAttrAccessibleWhenUnlockedThisDeviceOnly" "$h/SecItem.h" | head -30 || true
+          echo "=== UIKit: protected-data notifications"
+          grep -rnE -B4 "UIApplicationProtectedDataWillBecomeUnavailable|protectedDataAvailable" "$fwdir/UIKit.framework/Headers/UIApplication.h" | head -30 || true
+          echo "=== DeviceCheck: App Attest (deferred by ADR-0014; presence only)"
+          grep -rnE -B2 "@interface DCAppAttestService|isSupported" "$fwdir/DeviceCheck.framework/Headers/" | head -10 || true
+
       - run: npm ci
       - run: npm run build
       - name: Capacitor sync (iOS)

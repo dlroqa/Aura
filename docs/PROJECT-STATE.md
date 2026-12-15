@@ -2,14 +2,14 @@
 
 | Field | Value |
 | --- | --- |
-| Current milestone | **M1 entry security gate G-1…G-9 — ACCEPTED by the owner 2026-12-14** (code `359f55b` = device-tested `cb7bef5`; decision based on docs head `9533674`), with recorded conditions (G-5 temporary diagnostic host only; different-version Keychain upgrade check at M1-8; KI-028 before permanent hosting). Record: `milestones/M0.1.md` → *Owner acceptance of the M1 entry security gate*. Next: merge to `main` by pull request (authorised, subject to all checks on the merge candidate), then M1 planning and architectural verification (authorised) |
+| Current milestone | **M1 — Text conversation harness: PLANNING AND ARCHITECTURAL VERIFICATION** (`milestone/m01-conversation`, target `v0.1.0`). ADR-0011…0014 **PROPOSED, awaiting owner approval**; verification spike in progress (`REFERENCE-VERIFICATION.md` → *M1 verification spike*). M1 entry security gate **ACCEPTED** 2026-12-14 and **merged** to `main` (`d32a6dd`) |
 | Platforms | **iOS primary**, Android secondary, PWA |
 | Version | 0.0.1 (accepted diagnostic foundation; annotated tag `v0.0.1` = tag object `e596a72` → merge commit `827677b` on `main`) |
-| Branch | `milestone/m01-security-gate` (from `main` @ `827677b`). Merge to `main` **authorised** (owner, 2026-12-14) through a pull request with all checks green on the merge candidate; no history rewrite. M1 work then on `milestone/m01-conversation` from the merged `main` |
+| Branch | `milestone/m01-conversation` from `main` @ `d32a6dd` (merge commit of PR [#2](https://github.com/dlroqa/Aura/pull/2), 2026-12-15T05:14:15Z UTC; tree identical to tested head `6e0ca71`). `milestone/m01-security-gate` kept (not deleted) |
 | Acceptance state | **DEVICE ACCEPTED — M0 + M0.1 accepted by the owner 2026-12-10** as the completed diagnostic foundation (not production readiness, not conversation, not completed security). Accepted release candidate `87b39c1`; verified docs head `eb40948`. All deferrals and open known issues preserved (KI-019, KI-020, KI-022 incl. D-4a FAILED, KI-023, KI-024, KI-025; TestFlight; Android device testing; R9 → M1 gate). Full record: `milestones/M0.1.md` → *Owner acceptance*. Earlier evidence: U-1…U-4 PASSED on `87b39c1`; retest 7 PASS / 2 FAIL / 1 AMBIGUOUS (`DEVICE-TESTING-IOS.md`) |
 | Last accepted release | **v0.0.1** diagnostic foundation: PR [#1](https://github.com/dlroqa/Aura/pull/1) merged 2026-12-10 as merge commit `827677ba2ef85517bc969c432c73a94773497063` (application code identical to `87b39c1`); annotated tag `v0.0.1` (object `e596a7278eafe95660c527039bd1f089606dcc24`). No App Store, TestFlight or public distribution |
 | Release candidate | **`87b39c1`** (KI-022 diagnostic build; docs-only commits after it). Automated validation: CI ✓ (48398465449), Security ✓, iOS ✓ 44/44 on code-identical `0b287f0` (48441090018); earlier iOS attempts hit KI-023. Previous: `705d875` (installed on the owner's iPhone) |
-| M1 | **Planning and architectural verification authorised** (owner, 2026-12-14; target `v0.1.0`): ADR-0011…0014 drafts for owner approval and the verification spike. **Not authorised:** code governed by an unapproved ADR, real conversational data (D-7), TestFlight, new servers, tailnet policy changes, teardown of the temporary deployment |
+| M1 | Planning + verification authorised (owner, 2026-12-14). **Not authorised:** code governed by ADR-0011…0014 until approved, real conversational data (D-7), TestFlight, new servers, tailnet policy changes, teardown of the temporary deployment. Owner decisions open: ADR-0011…0014 approval, D-1 provider/model, D-3b, D-8 (`milestones/M1.md` §12) |
 
 ## M1 entry security gate — verified status (GitHub Actions; latest head `cb7bef5`)
 | Run | Commit | Result |
@@ -126,6 +126,13 @@ distribution; KI-025 diagnostics → removed or restricted before external distr
 KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 hardening).
 
 ## Immediate next action
+Agent (2026-12-15): gate merged (PR #2 → `d32a6dd`); post-merge CI, Security and iOS ✓ on `main`;
+`milestone/m01-conversation` created; ADR-0011…0014 drafted (PROPOSED); spike report steps added to
+the three workflows. **Stopped** before any code governed by those ADRs. Owner: approve, change or
+reject ADR-0011…0014; decide D-3b and D-8; D-1 (provider/model) stays open and is not needed for
+fake-provider work.
+
+Previous next action (completed 2026-12-15: acceptance recorded, merged, M1 branch created):
 Owner (2026-12-14): **accepted the M1 entry security gate** with recorded conditions; authorised the
 merge PR (all checks green on the exact merge candidate), then M1 planning and architectural
 verification on `milestone/m01-conversation` (ADR-0011…0014 drafts, verification spike). Agent:

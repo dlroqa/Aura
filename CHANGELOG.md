@@ -1,6 +1,16 @@
 # Changelog
 
-## [Unreleased] — M1 entry security gate (owner-accepted 2026-12-14)
+## [Unreleased] — M1 text conversation harness (planning; target 0.1.0)
+### Planning (branch `milestone/m01-conversation`, from `main` @ `d32a6dd`)
+- ADR-0011 provider adapter contract + runtime HTTP client, ADR-0012 SSE streaming transport,
+  ADR-0013 conversation persistence and deletion, ADR-0014 authentication reassessment
+  (device-bound Secure Enclave proofs, stream leases, revocation during streams, user presence for
+  delete-all): **PROPOSED**, awaiting owner approval.
+- Verification spike: official references and installed sources recorded in
+  `REFERENCE-VERIFICATION.md`; report-only CI steps for iOS SDK declarations, container SQLite/TLS
+  and the candidate `cryptography` audit. No application code.
+
+## M1 entry security gate (owner-accepted 2026-12-14; merged to `main` as `d32a6dd`, PR #2)
 ### Security (branch `milestone/m01-security-gate`; merge to `main` authorised by the owner)
 - **Owner acceptance (2026-12-14):** the owner formally accepted the M1 entry security gate G-1…G-9
   (code `359f55b` = device-tested `cb7bef5`; based on documentation head `9533674`), with recorded

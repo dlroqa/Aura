@@ -3,6 +3,24 @@
 _Last updated: 2026-12-14, owner acceptance of the M1 entry security gate (docs only; local VS Code
 session; GitHub Actions remains the validation environment)._
 
+## Gate merge and M1 planning start (2026-12-15)
+- Acceptance recorded in `6e0ca71`. PR [#2](https://github.com/dlroqa/Aura/pull/2) checks on the
+  merge candidate: CI [49466368032](https://github.com/dlroqa/Aura/actions/runs/49466368032) ✓
+  (Vitest 31, Playwright 113 passed / 2 skipped, pytest 73, Android G-6 both APKs, container),
+  Security [49466368028](https://github.com/dlroqa/Aura/actions/runs/49466368028) ✓ 3/3, iOS
+  [49466368033](https://github.com/dlroqa/Aura/actions/runs/49466368033) ✓ (66 XCTest + 4 XCUITest,
+  0 failures, `AURA_TLS_REJECTION code=-1202`, archive + ATS check ✓; TestFlight skipped). Logs
+  inspected.
+- Merged with a merge commit: **`d32a6dd7cda175f82a980b0fced77834a6c2725f`** (tree identical to
+  `6e0ca71`). `v0.0.1` unchanged (object `e596a72` → `827677b`); `827677b` and the gate history are
+  ancestors of `main`; nothing rewritten; gate branch not deleted.
+- Post-merge on `main` (`d32a6dd`): CI [49469358641](https://github.com/dlroqa/Aura/actions/runs/49469358641),
+  Security [49469358842](https://github.com/dlroqa/Aura/actions/runs/49469358842), iOS
+  [49469358638](https://github.com/dlroqa/Aura/actions/runs/49469358638) all ✓, same counts.
+- `milestone/m01-conversation` created from `d32a6dd`. ADR-0011…0014 drafted (PROPOSED). Spike: docs
+  and installed-source findings in `REFERENCE-VERIFICATION.md`; report-only CI steps added (iOS SDK
+  declarations, container SQLite/TLS, candidate `cryptography` audit). No application code changed.
+
 ## Owner acceptance of the M1 entry security gate (2026-12-14)
 The owner **formally accepted G-1…G-9** on the basis of the automated validation, P-1…P-7 and
 E-1…E-3, with these conditions: G-5 for the temporary diagnostic deployment only; different-version

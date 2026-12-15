@@ -307,3 +307,63 @@ Read from `developer.apple.com/tutorials/data/documentation/<path>.json` (HTTP 2
   `npx cap sync android` after removal deleted the file and the manifest reference.
 - **Experiment (agent, Codespace):** simulated owner Team change (8 × `DEVELOPMENT_TEAM` lines) survives
   `git stash` → gate `project.pbxproj` → `git stash pop` without conflicts.
+
+## M1 verification spike (2026-12-14) — sources for ADR-0011…0014
+Branch `milestone/m01-conversation` from `main` @ `d32a6dd`. Labels per `ENGINEERING-RULES.md`.
+- **OpenAI Chat Completions streaming — VERIFIED (official reference, read 2026-12-14).**
+  `platform.openai.com/docs/api-reference/chat*` now 301-redirects to
+  `developers.openai.com/api/reference/resources/chat` (+ `…/completions/streaming-events`).
+  `stream: true` → "server-sent events"; `stream_options.include_usage` → "an additional chunk …
+  before the `data: [DONE]` message", `choices` "always an empty array", and "If the stream is
+  interrupted, you may not receive the final usage chunk". Chunk `object` is always
+  `chat.completion.chunk`; `choices[].delta.content` string or null; `finish_reason` `stop`, `length`,
+  `tool_calls`, `content_filter`, `function_call` (deprecated). `max_tokens` "deprecated in favor of
+  `max_completion_tokens`". **NOT FOUND:** any documented error event or error format inside a Chat
+  Completions stream (the Responses API guide documents one; not applicable). The chat page was read
+  partly through a summary (page about 229k characters); the quotes above are verbatim.
+- **Apple Platform Security — VERIFIED (support.apple.com, read 2026-12-14).** *Data Protection
+  classes*: Class A key discarded "Shortly after the user locks a device (10 seconds, if the Require
+  Password setting is Immediately)". *Keychain data protection*: `kSecAttrAccessibleWhenUnlocked` →
+  Complete (Class A), `AfterFirstUnlock` → Class C; `WhenPasscodeSetThisDeviceOnly` not backed up and
+  not synced; ACLs can require Optic ID, Face ID, Touch ID or the passcode and "are evaluated inside
+  the Secure Enclave".
+- **Apple developer reference pages — NOT READABLE by the agent.** `developer.apple.com` pages for
+  `SecAccessControlCreateFlags`, `protectedDataWillBecomeUnavailableNotification`,
+  `URLSession.bytes(for:delegate:)` and the redirect delegate returned only their titles (rendered by
+  JavaScript). Replaced by the SDK header/interface report in iOS CI (step *M1 verification spike —
+  SDK declarations*). Results: below, after the run.
+- **SQLite — VERIFIED (sqlite.org, read 2026-12-14).** `wal.html`: changes "appended into a separate
+  WAL file"; a checkpoint "does not normally truncate the WAL file … merely causes SQLite to start
+  overwriting the WAL file from the beginning"; WAL deleted when the last connection closes cleanly;
+  WAL-reset bug "fixed in version 3.51.3 (2026-03-13) and later". `lang_vacuum.html`: "Running VACUUM
+  will clean the database of all traces of deleted content", an "alternative to setting PRAGMA
+  secure_delete=ON"; up to about twice the file size in free space. `pragma.html#pragma_secure_delete`
+  read only through a summary (ON zeroes deleted content in ordinary tables; FAST leaves freelist
+  traces; FTS shadow tables not covered): **re-read verbatim before ADR-0013 code.**
+- **Python 3.14 `sqlite3` — VERIFIED (docs.python.org/3.14).** `autocommit` "currently defaults to
+  LEGACY_TRANSACTION_CONTROL. The default will change to False in a future Python release";
+  `check_same_thread=False` → "write operations may need to be serialized by the user".
+- **MDN `Response.body` — VERIFIED:** a `ReadableStream`, Baseline "widely available". Safari table
+  not captured; WebKit behaviour is proven by Playwright in CI.
+- **`httpx2` 2.18.1 / `httpcore2` 2.18.1 — VERIFIED from installed source (`.venv`, uv.lock hashes).**
+  BSD-3-Clause; maintainer Pydantic Services Inc. `AsyncClient(follow_redirects=False, trust_env=True,
+  verify=True)` defaults; `DEFAULT_TIMEOUT_CONFIG = Timeout(timeout=5.0)`; `DEFAULT_MAX_REDIRECTS =
+  20`; `aiter_lines` default `max_line_length` 1 MiB. `httpcore2._ssl.default_ssl_context`: with
+  `trust_env`, `SSL_CERT_FILE`/`SSL_CERT_DIR` override trust; on Windows/macOS `truststore`; on Linux
+  `VERIFY_X509_PARTIAL_CHAIN | VERIFY_X509_STRICT` with OpenSSL compiled-in paths and fallbacks. The
+  client does not read netrc unless `NetRCAuth` is used. Runtime deps: `anyio`, `httpcore2`, `idna`,
+  `truststore` (+ `httpx2-jsfetch` on Emscripten only). pip-audit already covers them (Security
+  workflow audits `--all-groups`).
+- **Starlette 1.10.0 / Uvicorn 0.56.0 — VERIFIED from installed source.** All Uvicorn HTTP protocol
+  implementations report ASGI `spec_version` "2.3"; for `< 2.4`, `StreamingResponse` runs the body
+  and a `http.disconnect` listener in one task group and cancels the body on disconnect.
+- **Experiment (agent, local preflight, NOT CI evidence):** scratch script, FastAPI relay of an
+  `httpx2` SSE upstream; the client disconnected after 3 events; Aura's generator received
+  `CancelledError`, a shielded cleanup ran, the upstream generator was cancelled. Exit 0.
+- **Capacitor 9.1.1 — VERIFIED from installed source:** `CAPPlugin.notifyListeners(_:data:)` and
+  `notifyListeners(_:data:retainUntilConsumed:)` (`Sources/Capacitor/CAPPlugin+Bridge.swift`).
+- **`cryptography` (candidate, not a dependency) — PyPI JSON 2026-12-14:** latest 51.0.1,
+  `Apache-2.0 OR BSD-3-Clause`, requires `cffi>=2.0.0` (CPython). pip-audit of the pin: Security
+  workflow spike step (result below, after the run).
+- **Local measurement (preflight):** Python 3.14.6, SQLite 3.53.1, `secure_delete` 0, OpenSSL 3.5.7.
+  The container image is measured in CI (spike step in the container job).
