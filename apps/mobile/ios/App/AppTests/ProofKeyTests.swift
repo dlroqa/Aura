@@ -9,10 +9,10 @@ import XCTest
 
 /// Software stand-in for a Secure Enclave signing key.
 struct SoftwareSigner: ProofSigning {
-    let key: P256.Signing.PrivateKey
-    var publicKeyDER: Data { key.publicKey.derRepresentation }
+    let signing: P256.Signing.PrivateKey
+    var publicKeyDER: Data { signing.publicKey.derRepresentation }
     var keyId: String { ProofFormat.keyId(publicKeyDER: publicKeyDER) }
-    func sign(_ message: Data) throws -> Data { try key.signature(for: message).derRepresentation }
+    func sign(_ message: Data) throws -> Data { try signing.signature(for: message).derRepresentation }
 }
 
 final class SoftwareKeyFactory: ProofKeyFactory {
@@ -22,7 +22,7 @@ final class SoftwareKeyFactory: ProofKeyFactory {
 
     func makeKey(_ kind: ProofKeyKind) throws -> (blob: Data, signer: ProofSigning) {
         let key = P256.Signing.PrivateKey()
-        return (key.rawRepresentation, SoftwareSigner(key: key))
+        return (key.rawRepresentation, SoftwareSigner(signing: key))
     }
 
     func loadKey(_ kind: ProofKeyKind, blob: Data, context: LAContext?) throws -> ProofSigning {
@@ -31,7 +31,7 @@ final class SoftwareKeyFactory: ProofKeyFactory {
             presenceContexts.append(context)
             if refusePresence { throw ProofError.presenceCancelled }
         }
-        return SoftwareSigner(key: try P256.Signing.PrivateKey(rawRepresentation: blob))
+        return SoftwareSigner(signing: try P256.Signing.PrivateKey(rawRepresentation: blob))
     }
 }
 
@@ -111,8 +111,8 @@ final class RouteStub: URLProtocol {
 }
 
 private let proofToken = String(repeating: "Q", count: 21) + "x-_" + String(repeating: "k", count: 19)
-private let epochA = "ZXBvY2gtYS1zeW50aGV0aWM"
-private let epochB = "ZXBvY2gtYi1zeW50aGV0aWM"
+private let epochA = "ZXBvY2gtYS1zeW50aGV0Yw"  // 16 bytes, base64url: 22 characters like a server epoch
+private let epochB = "ZXBvY2gtYi1zeW50aGV0Yw"
 
 private func json(_ object: Any) -> Data { try! JSONSerialization.data(withJSONObject: object) }
 
@@ -221,7 +221,7 @@ final class ProofKeyTests: XCTestCase {
             // Swift-produced signature over the same string, printed for the Python cross-check
             // (recorded into the vector file from the CI log; pytest then verifies it).
             let swiftKey = P256.Signing.PrivateKey()
-            let swiftSignature = try SoftwareSigner(key: swiftKey).sign(Data(canonical.utf8))
+            let swiftSignature = try SoftwareSigner(signing: swiftKey).sign(Data(canonical.utf8))
             XCTAssertTrue(swiftKey.publicKey.isValidSignature(
                 try P256.Signing.ECDSASignature(derRepresentation: swiftSignature), for: Data(canonical.utf8)
             ))

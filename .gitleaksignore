@@ -1,0 +1,5 @@
+# Reviewed false positives only (gitleaks fingerprint format: commit:file:rule:line).
+# c7761be ProofKeyTests.swift line 12 declares a property of the CryptoKit P-256 private-key type in a
+# test-only software signer; the matched text is a Swift type name, not key material.
+# Published history is not rewritten; the property was renamed so it is not flagged again.
+c7761beb58281777e116e5cec01ea433875c82f1:apps/mobile/ios/App/AppTests/ProofKeyTests.swift:generic-api-key:12
