@@ -67,6 +67,13 @@ export function Pairing({ onPaired }: Props) {
             This device's credential is bound to this server. To use another server, unpair and pair
             again.
           </p>
+          {native && (
+            <Enrollment
+              status={status}
+              busy={busy}
+              onEnroll={() => void run(() => pairing().enroll())}
+            />
+          )}
           <div className="button-row">
             <button
               type="button"
@@ -149,6 +156,37 @@ export function Pairing({ onPaired }: Props) {
       </p>
       {native && <LockActivation />}
     </section>
+  );
+}
+
+/** ADR-0014 §2: Secure Enclave proof keys, enrolled with a single-use code typed into a native prompt. */
+function Enrollment({
+  status,
+  busy,
+  onEnroll,
+}: {
+  status: Extract<PairingStatus, { state: 'paired' }>;
+  busy: boolean;
+  onEnroll: () => void;
+}) {
+  if (status.enrolled)
+    return (
+      <p className="muted small" data-testid="enrollment">
+        Enrolled. Key fingerprint <code>{status.keyId}</code> — it should match{' '}
+        <code>python -m aura_server.tokens list</code> on the server.
+      </p>
+    );
+  return (
+    <div data-testid="enrollment">
+      <p className="muted small">
+        Not enrolled: conversations need this iPhone’s security keys. On the server run{' '}
+        <code>python -m aura_server.tokens enroll {status.deviceId}</code>, then enter the code
+        here.
+      </p>
+      <button type="button" disabled={busy} onClick={onEnroll}>
+        Enroll this iPhone
+      </button>
+    </div>
   );
 }
 

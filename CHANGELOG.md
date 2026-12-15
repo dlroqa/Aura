@@ -79,6 +79,14 @@
   recomputes the canonical-argument SHA-256 and declines anything it cannot reproduce; delete-all through
   a K_presence proof. Shared vector `tests/vectors/tool-arguments-v1.json` (pytest + XCTest). XCTest
   `ConversationStreamTests` (stub streams, software keys).
+- **Step 9 — shared UI (A1 client, A13):** `lib/conversation.ts` (typed `AuraConversation` bridge,
+  pure reducer for every turn transition incl. unlocked → locked mid-reply, M1 error texts), `Chat`
+  (iOS text chat: polite live log, Stop while streaming, errors keep the draft with retry, locked hides
+  pending text, content in memory only) placed above the unchanged M0.1 voice diagnostic, `History`
+  (native list, delete one, delete all with confirmation then Face ID/passcode), Settings → Security &
+  pairing enrollment (native code prompt, key fingerprint). Browser: unchanged with the feature off; with
+  it on, an explicit "iPhone app only in this version" notice (D-8). One new `--danger` token. Vitest
+  `conversation.test.ts`, `Chat.test.tsx`; Playwright `tests/e2e/conversation.spec.ts`.
 - **KI-031-F** (owner-approved corrective test change): deterministic time limit in
   `testSessionsAreTimeBounded` via an injected sleeper; new real-clock regression test.
 

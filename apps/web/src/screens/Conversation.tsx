@@ -1,4 +1,6 @@
 import type { HealthResult } from '../lib/backend';
+import { conversationBridge } from '../lib/conversation';
+import { Chat, ChatUnavailable, useChatAvailability } from './Chat';
 import { NativeConversation, useNativeSession } from './NativeConversation';
 import { NotYet } from './NotYet';
 
@@ -7,7 +9,29 @@ export function Conversation({ health }: { health: HealthResult | null }) {
     health === null ? 'Checking server…' : health.ok ? 'Server connected' : 'Server unreachable';
   // iOS shell: the microphone button drives the native session (same lifecycle as Siri).
   const native = useNativeSession();
-  if (native) return <NativeConversation state={native} status={status} />;
+  const availability = useChatAvailability(health);
+  const bridge = conversationBridge();
+  // M1A text chat (iOS) sits above the accepted M0.1 voice diagnostic, which is unchanged.
+  const chat =
+    availability === 'ready' && bridge ? (
+      <Chat bridge={bridge} />
+    ) : (
+      <ChatUnavailable availability={availability} />
+    );
+  if (native)
+    return (
+      <>
+        {availability !== 'off' && availability !== 'checking' && chat}
+        <NativeConversation state={native} status={status} />
+      </>
+    );
+  if (availability === 'browser')
+    return (
+      <section className="page">
+        <h1 id="screen-title">Conversation</h1>
+        {chat}
+      </section>
+    );
   return (
     <section className="conversation">
       <h1 id="screen-title" className="visually-hidden">

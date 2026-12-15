@@ -14,7 +14,16 @@ import { authHeaders } from './backend';
 
 export type PairingStatus =
   | { state: 'unpaired' }
-  | { state: 'paired'; origin: string; deviceId: string; deviceName: string; error?: string }
+  | {
+      state: 'paired';
+      origin: string;
+      deviceId: string;
+      deviceName: string;
+      /** iOS (M1A, ADR-0014): proof keys enrolled; `keyId` is the public K_unlock fingerprint. */
+      enrolled?: boolean;
+      keyId?: string;
+      error?: string;
+    }
   | { state: 'revoked'; origin: string }
   | { state: 'unavailable'; error: string };
 
@@ -25,6 +34,8 @@ interface AuraPairingPlugin {
   unpair(): Promise<PairingStatus>;
   getLockActivation(): Promise<{ enabled: boolean }>;
   setLockActivation(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
+  /** iOS only: shows a native prompt for the server-issued enrollment code (never the WebView). */
+  enroll(): Promise<PairingStatus>;
 }
 
 const NativePairing = registerPlugin<AuraPairingPlugin>('AuraPairing');
@@ -146,6 +157,8 @@ export function createMemoryPairing(
     getLockActivation: () => Promise.resolve({ enabled: false }),
     setLockActivation: () =>
       Promise.reject(new PairingError('Locked-screen activation exists only on iPhone.')),
+    enroll: () =>
+      Promise.reject(new PairingError('Enrollment needs the Secure Enclave of an iPhone.')),
   };
 }
 

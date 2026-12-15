@@ -12,6 +12,7 @@
   --orb-c: #3b2f8f;
   --note-bg: #fff6db;
   --note-text: #5a4300;
+  --danger: #b42318;
   font-family:
     system-ui,
     -apple-system,
@@ -32,6 +33,7 @@
   --focus: #93c5fd;
   --note-bg: #3a3010;
   --note-text: #ffe8a3;
+  --danger: #ff9b8f;
 }
 * {
   box-sizing: border-box;
@@ -373,6 +375,11 @@ button.secondary {
   background: transparent;
   color: var(--text);
 }
+button.danger {
+  background: transparent;
+  border-color: var(--danger);
+  color: var(--danger);
+}
 .card code {
   overflow-wrap: anywhere;
 }
@@ -394,4 +401,102 @@ button.secondary {
 .toggle-row p {
   grid-column: 1 / -1;
   margin: 0;
+}
+
+/* M1A text conversation (existing tokens only) */
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 55dvh;
+  overflow-y: auto;
+}
+.msg {
+  max-width: 85%;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.msg p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.msg.user {
+  align-self: flex-end;
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+.msg.assistant {
+  align-self: flex-start;
+  background: var(--surface);
+  color: var(--text);
+}
+.msg .msg-note {
+  margin-top: 0.25rem;
+  font-style: italic;
+}
+.chat-error {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--note-bg);
+  color: var(--note-text);
+}
+.chat-error p {
+  margin: 0 0 0.5rem;
+}
+.composer {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-end;
+}
+.composer textarea {
+  flex: 1;
+  min-height: 2.75rem;
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  resize: vertical;
+}
+.history-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.history-item a {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--text);
+  text-decoration: none;
+  min-height: 2.75rem;
+  justify-content: center;
+}
+.history-title {
+  font-weight: 600;
 }

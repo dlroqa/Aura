@@ -89,7 +89,7 @@ export function App() {
     <div className="app">
       <main className="screen" id="main" aria-labelledby="screen-title">
         {screen === 'conversation' && <Conversation health={currentHealth} />}
-        {screen === 'history' && <History />}
+        {screen === 'history' && <History health={currentHealth} />}
         {screen === 'memory' && <Memory />}
         {screen === 'settings' && (
           <Settings
