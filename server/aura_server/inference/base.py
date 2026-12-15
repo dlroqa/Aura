@@ -18,11 +18,22 @@ Role = Literal["system", "user", "assistant", "tool"]
 
 
 @dataclass(frozen=True)
+class ToolCallRequested:
+    """Only a request: validation and authorisation belong to the tool router (ADR-0016)."""
+
+    id: str
+    name: str
+    arguments_json: str
+
+
+@dataclass(frozen=True)
 class ChatMessage:
     role: Role
     content: str
     #: For ``tool`` messages: the call this result answers. Content is delimited data, never instructions.
     tool_call_id: str | None = None
+    #: For ``assistant`` messages of a tool round: the calls the model requested.
+    tool_calls: tuple[ToolCallRequested, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -56,15 +67,6 @@ class Usage:
 @dataclass(frozen=True)
 class TextDelta:
     text: str
-
-
-@dataclass(frozen=True)
-class ToolCallRequested:
-    """Only a request: validation and authorisation belong to the tool router (ADR-0016)."""
-
-    id: str
-    name: str
-    arguments_json: str
 
 
 @dataclass(frozen=True)

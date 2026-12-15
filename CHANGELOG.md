@@ -24,6 +24,15 @@
   authorise → confirm → execute → result, confirmation bound to the SHA-256 of canonical arguments,
   native-tool rendezvous, timeouts and result cap). Deterministic test tools live only in
   `tests/support`. pytest: `test_tools.py`, `test_tiers.py`.
+- **Step 4 — context assembly and turn orchestration (ADR-0012 §3, ADR-0013, ADR-0015, ADR-0016 §3):**
+  `harness/context.py` (system prompt, memory data block, newest history within a character budget),
+  `harness/repository.py` (conversations/messages on the SQLite store; delete one; delete all + VACUUM),
+  `harness/turns.py` (turn task separate from the HTTP stream; exactly one terminal outcome persisted
+  before the terminal event — `complete`, `partial`, `failed`, `cancelled` — shielded from
+  cancellation; one in-flight turn per conversation; per-device turn rate; message, context and reply
+  limits; whole-turn deadline; ≤ 3 tool rounds × ≤ 4 calls; revocation hook `cancel_device`). A turn
+  cancelled before its first step still persists `cancelled` (asyncio never runs the body of a task
+  cancelled that early: found by a hanging test, fixed). pytest: `test_turns.py`.
 - **KI-031-F** (owner-approved corrective test change): deterministic time limit in
   `testSessionsAreTimeBounded` via an injected sleeper; new real-clock regression test.
 
