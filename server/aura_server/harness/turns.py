@@ -38,7 +38,7 @@ from ..inference.base import (
 )
 from ..inference.guard import Timeouts, guarded_stream
 from ..memory import MemoryProvider, MemoryQuery, NullMemoryProvider
-from ..storage import AsyncDatabase
+from ..storage import AsyncDatabase, is_storage_full
 from ..storage.tiers import HotStore
 from ..tools.registry import ToolRegistry
 from ..tools.router import (
@@ -251,8 +251,10 @@ class TurnManager:
                     device_id=device_id,
                 )
             )
-        except BaseException:
+        except BaseException as err:
             self._release(turn)
+            if is_storage_full(err):  # the user's message was not stored; nothing else was touched
+                raise TurnRejectedError(ErrorCode.STORAGE_FULL) from err
             raise
         turn.task = asyncio.create_task(
             self._run(turn, adapter, timeouts, messages, profile_id, model), name=f"aura-turn-{turn.id}"
@@ -373,9 +375,11 @@ class TurnManager:
             )
         except asyncio.CancelledError:
             pass  # cancelled again while persisting: the shielded write still completes
-        except Exception:
+        except Exception as err:
             log.exception("turn %s: persisting the outcome failed", turn.id)
-            terminal = TurnFailed(ErrorCode.STORAGE_UNAVAILABLE)
+            terminal = TurnFailed(
+                ErrorCode.STORAGE_FULL if is_storage_full(err) else ErrorCode.STORAGE_UNAVAILABLE
+            )
         turn.outcome = status
         self._release(turn)
         log.info("turn %s ended: %s %s", turn.id, status, error or finish or "")

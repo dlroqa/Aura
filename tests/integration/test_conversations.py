@@ -447,6 +447,90 @@ def test_provider_failures_reach_the_client_and_the_store(
     assert assistant["content"] == "Synthetic partial text "
 
 
+def test_conversation_whose_profile_is_no_longer_configured_is_provider_misconfigured(tmp_path: Path) -> None:
+    """§11 `provider_misconfigured` (502, not retryable) through HTTP: the stored profile was removed from
+    the server configuration (for example after a restart with a changed providers file)."""
+
+    async def scenario(env: Env) -> tuple[int, dict[str, Any], int]:
+        cid = await new_conversation(env)
+        await env.app.state.database.run(
+            lambda d: (
+                d.conn.execute("UPDATE conversations SET profile_id = 'removed' WHERE id = ?", (cid,))
+                and d.conn.commit()
+            )
+        )
+        r = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "Synthetic check"})
+        body = await r.json()
+        messages = (await (await env.client.request("GET", f"/api/conversations/{cid}")).json())["messages"]
+        return r.status, body, len(messages)
+
+    status, body, stored = run(tmp_path, scenario)
+    assert status == 502
+    assert body == {
+        "error": {
+            "code": "provider_misconfigured",
+            "message": "The model provider is not configured correctly.",
+            "retryable": False,
+        }
+    }
+    assert stored == 0  # nothing was sent upstream and nothing was stored
+
+
+def test_full_storage_refuses_new_writes_with_507_and_deletes_nothing(tmp_path: Path) -> None:
+    """§11 `storage_full` (507) and ADR-0013 §12 "nothing is deleted silently": SQLite reports SQLITE_FULL
+    once the database reaches ``max_page_count`` (a deterministic stand-in for a full disk). New turns and
+    new conversations are refused, existing history stays readable and intact, and deleting a
+    conversation frees space for new writes."""
+
+    async def limit_to_current_size(env: Env) -> None:
+        def apply(d: Any) -> None:
+            assert d.conn.execute("PRAGMA freelist_count").fetchone()[0] == 0
+            pages = d.conn.execute("PRAGMA page_count").fetchone()[0]
+            d.conn.execute(f"PRAGMA max_page_count = {int(pages)}")
+
+        await env.app.state.database.run(apply)
+
+    async def scenario(env: Env) -> None:
+        cid = await new_conversation(env)
+        await collect(
+            await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x" * 8000})
+        )
+        before = await (await env.client.request("GET", f"/api/conversations/{cid}")).json()
+        assert [m["status"] for m in before["messages"]] == ["complete", "complete"]
+        await limit_to_current_size(env)
+
+        r = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "y" * 8000})
+        assert r.status == 507
+        assert await r.json() == {
+            "error": {
+                "code": "storage_full",
+                "message": "Storage is full; delete or archive conversations.",
+                "retryable": False,
+            }
+        }
+        after = await (await env.client.request("GET", f"/api/conversations/{cid}")).json()
+        assert after["messages"] == before["messages"] and after["active_turn_id"] is None
+
+        created = 0
+        for _ in range(2000):  # small rows: fill the remaining space until SQLite refuses
+            r = await env.client.request("POST", "/api/conversations", {})
+            if r.status != 201:
+                break
+            created += 1
+        assert r.status == 507 and (await r.json())["error"]["code"] == "storage_full"
+        listed = (await (await env.client.request("GET", "/api/conversations")).json())["conversations"]
+        assert len(listed) == created + 1  # every earlier conversation is still there
+
+        assert (await env.client.request("DELETE", f"/api/conversations/{cid}")).status == 204
+        fresh = await new_conversation(env)  # the freed pages are reused under the same limit
+        events = await collect(
+            await env.client.request("POST", f"/api/conversations/{fresh}/turns", {"text": "Synthetic check"})
+        )
+        assert events[-1][0] == "turn.completed"
+
+    run(tmp_path, scenario)
+
+
 # --- A-5: deletion ---------------------------------------------------------------------------------
 
 

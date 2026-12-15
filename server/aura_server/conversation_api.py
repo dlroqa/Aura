@@ -47,7 +47,7 @@ from .harness.turns import (
 )
 from .inference.providers import ProviderRegistry, ProviderUnavailableError, build_adapter
 from .proofs import VerifiedProof
-from .storage import AsyncDatabase
+from .storage import AsyncDatabase, is_storage_full
 from .tools.router import ConfirmationRequiredEvent, ToolRequestEvent, ToolResultEvent, ToolStartedEvent
 
 log = logging.getLogger("aura_server.conversations")
@@ -159,7 +159,12 @@ def register(
         if body.profile_id is not None and profile is None:
             return error_response(ErrorCode.INVALID_REQUEST)
         profile_id = profile.id if profile else None
-        row = await db.run(lambda d: repository.create_conversation(d, profile_id))
+        try:
+            row = await db.run(lambda d: repository.create_conversation(d, profile_id))
+        except Exception as err:
+            if is_storage_full(err):
+                return error_response(ErrorCode.STORAGE_FULL)
+            raise
         return JSONResponse(_conversation(row), status_code=201)
 
     @api_route(app, "/api/conversations", AccessClass.SENSITIVE)

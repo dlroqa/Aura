@@ -17,7 +17,14 @@ from fastapi.testclient import TestClient
 
 from aura_server.app import create_app
 from aura_server.config import Settings
-from aura_server.storage import LATEST_VERSION, AsyncDatabase, Database, SchemaTooNewError, StorageError
+from aura_server.storage import (
+    LATEST_VERSION,
+    AsyncDatabase,
+    Database,
+    SchemaTooNewError,
+    StorageError,
+    is_storage_full,
+)
 from aura_server.storage.database import (
     backup_to,
     connect,
@@ -247,6 +254,34 @@ def test_non_database_file_is_refused(tmp_path: Path) -> None:
     path.write_bytes(b"this is not an sqlite database, synthetic garbage " * 100)
     with pytest.raises(StorageError):
         Database.open(path)
+
+
+def test_full_database_refuses_the_write_and_the_connection_stays_usable(tmp_path: Path) -> None:
+    """SQLITE_FULL (database at ``max_page_count``, a deterministic stand-in for a full disk): the write is
+    refused with the original error (``storage_full``, M1.md §11), nothing earlier is lost, and the
+    single connection keeps working. SQLite rolls such a transaction back by itself; before this was
+    handled, the ``rollback()`` that followed raised "no transaction is active" and every later commit
+    failed until a restart."""
+    db = Database.open(tmp_path / "aura.db")
+    try:
+        kept = _insert_conversation(db, "synthetic kept")
+        assert db.conn.execute("PRAGMA freelist_count").fetchone()[0] == 0
+        pages = db.conn.execute("PRAGMA page_count").fetchone()[0]
+        db.conn.execute(f"PRAGMA max_page_count = {int(pages)}")
+        with pytest.raises(sqlite3.OperationalError) as refused:
+            _insert_conversation(db, CANARY * 2000)
+        assert is_storage_full(refused.value)
+        assert not is_storage_full(sqlite3.OperationalError("database is locked"))
+        assert not is_storage_full(StorageError("x"))
+        with db.transaction() as conn:  # reads and small writes still work on the same connection
+            ids = [row[0] for row in conn.execute("SELECT id FROM conversations")]
+            conn.execute("UPDATE conversations SET title = 'still writable' WHERE id = ?", (kept,))
+        assert ids == [kept]
+        assert db.conn.execute("SELECT title FROM conversations").fetchone()[0] == "still writable"
+        assert CANARY.encode() not in (tmp_path / "aura.db").read_bytes()
+        assert db.conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    finally:
+        db.close()
 
 
 def test_backup_helper_writes_an_integrity_checked_copy(tmp_path: Path) -> None:

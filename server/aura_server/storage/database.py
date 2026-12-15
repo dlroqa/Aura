@@ -45,6 +45,13 @@ class StorageError(RuntimeError):
     """The database cannot be used safely; start-up must stop."""
 
 
+def is_storage_full(exc: BaseException) -> bool:
+    """SQLite refused a write because the database reached its size limit or the disk is full
+    (``SQLITE_FULL``). Mapped to ``storage_full`` (507): the write is rolled back and nothing is deleted
+    to make room (ADR-0013 §12; `milestones/M1.md` §11)."""
+    return isinstance(exc, sqlite3.Error) and getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL
+
+
 class SchemaTooNewError(StorageError):
     """The database was written by a newer Aura version (ADR-0013 §2: refuse, never downgrade)."""
 
@@ -207,8 +214,19 @@ class Database:
             yield self.conn
             self.conn.commit()
         except BaseException:
-            self.conn.rollback()
+            self._end_failed_transaction()
             raise
+
+    def _end_failed_transaction(self) -> None:
+        """Roll back after an error. SQLite rolls back by itself on some errors (for example
+        ``SQLITE_FULL``), which leaves this ``autocommit=False`` connection without the transaction it
+        expects: ``rollback()`` would then raise and hide the original error, and every later commit
+        would fail. In that case re-open the implicit transaction so the connection stays usable."""
+        if self.conn.in_transaction:
+            self.conn.rollback()
+        else:
+            self.conn.autocommit = True
+            self.conn.autocommit = False
 
     def vacuum(self) -> None:
         """``VACUUM`` cannot run inside a transaction: switch to autocommit for that statement."""

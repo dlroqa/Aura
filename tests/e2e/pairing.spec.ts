@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmdirSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { FULL_PAGE_STYLE, setTheme } from './fixtures';
+import { FULL_PAGE_STYLE, persistedState, setTheme } from './fixtures';
 import { ROOT, TOKENS_FILE } from './paths';
 
 /** Issues a real device token. A directory lock serialises concurrent workers (the CLI rewrites the file). */
@@ -37,54 +37,6 @@ function issue(name: string): { id: string; token: string } {
     id: out.split('Device id: ')[1].split(/\s/)[0],
     token: out.trim().split('\n').at(-1) ?? '',
   };
-}
-
-/** Everything the page could have persisted: Web Storage, cookies, IndexedDB, Cache Storage. */
-async function persistedState(page: Page): Promise<string> {
-  const inPage = await page.evaluate(async () => {
-    const parts: string[] = [document.cookie];
-    for (const s of [localStorage, sessionStorage])
-      for (let i = 0; i < s.length; i++) {
-        const k = s.key(i) ?? '';
-        parts.push(k, s.getItem(k) ?? '');
-      }
-    for (const info of await indexedDB.databases()) {
-      if (!info.name) continue;
-      const name = info.name;
-      parts.push(`idb:${name}`);
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const req = indexedDB.open(name);
-        req.onsuccess = () => {
-          resolve(req.result);
-        };
-        req.onerror = () => {
-          reject(new Error(String(req.error)));
-        };
-      });
-      for (const store of Array.from(db.objectStoreNames)) {
-        const all = await new Promise<unknown[]>((resolve) => {
-          const req = db.transaction(store).objectStore(store).getAll();
-          req.onsuccess = () => {
-            resolve(req.result);
-          };
-        });
-        parts.push(JSON.stringify(all));
-      }
-      db.close();
-    }
-    if ('caches' in window)
-      for (const key of await caches.keys()) {
-        const cache = await caches.open(key);
-        for (const req of await cache.keys()) {
-          parts.push(req.url, JSON.stringify([...req.headers]));
-          const res = await cache.match(req);
-          if (res) parts.push(await res.text());
-        }
-      }
-    return parts.join('\n');
-  });
-  const cookies = JSON.stringify(await page.context().cookies());
-  return `${inPage}\n${cookies}`;
 }
 
 async function pair(page: Page, origin: string, token: string): Promise<void> {

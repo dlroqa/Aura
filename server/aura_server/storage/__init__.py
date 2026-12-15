@@ -7,6 +7,15 @@ from .database import (
     OpenReport,
     SchemaTooNewError,
     StorageError,
+    is_storage_full,
 )
 
-__all__ = ["LATEST_VERSION", "AsyncDatabase", "Database", "OpenReport", "SchemaTooNewError", "StorageError"]
+__all__ = [
+    "LATEST_VERSION",
+    "AsyncDatabase",
+    "Database",
+    "OpenReport",
+    "SchemaTooNewError",
+    "StorageError",
+    "is_storage_full",
+]

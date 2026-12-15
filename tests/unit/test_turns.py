@@ -165,6 +165,34 @@ def test_completed_turn_streams_and_persists(tmp_path: Path) -> None:
     assert adapter.opened == adapter.closed == 1
 
 
+def test_reply_that_does_not_fit_in_storage_fails_with_storage_full(tmp_path: Path) -> None:
+    """§11 `storage_full` at the end of a streamed turn: SQLite reports SQLITE_FULL (database at
+    ``max_page_count``) when the reply is written. The single terminal event is ``storage_full``, the
+    user's message stays stored and nothing is deleted to make room (ADR-0013 §12)."""
+    adapter = FakeAdapter(scripts=(FakeScript(deltas=("z" * 20_000,), delay=0.2),))
+
+    async def scenario(turns: TurnManager) -> tuple[list[TurnEvent], list[MessageRow]]:
+        cid = await new_conversation(turns)
+        turn = await turns.start(cid, "dev1", "synthetic hello", adapter, TIMEOUTS)
+
+        def limit(db: Any) -> None:  # runs before the delayed reply can be written
+            assert db.conn.execute("PRAGMA freelist_count").fetchone()[0] == 0
+            pages = db.conn.execute("PRAGMA page_count").fetchone()[0]
+            db.conn.execute(f"PRAGMA max_page_count = {int(pages)}")
+
+        await turns.database.run(limit)
+        events = await drain(turn)
+        assert not turns.busy(cid)
+        return events, await messages_of(turns, cid)
+
+    events, rows = run(tmp_path, scenario)
+    terminals = [e for e in events if isinstance(e, (TurnCompleted, TurnFailed))]
+    assert len(terminals) == 1 and isinstance(terminals[0], TurnFailed)
+    assert terminals[0].code is ErrorCode.STORAGE_FULL
+    assert [(r.role, r.content) for r in rows] == [("user", "synthetic hello")]
+    assert adapter.opened == adapter.closed == 1
+
+
 def test_history_is_part_of_the_next_context(tmp_path: Path) -> None:
     adapter = FakeAdapter()
 
