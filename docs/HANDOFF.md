@@ -20,6 +20,14 @@ session; GitHub Actions remains the validation environment)._
 - `milestone/m01-conversation` created from `d32a6dd`. ADR-0011…0014 drafted (PROPOSED). Spike: docs
   and installed-source findings in `REFERENCE-VERIFICATION.md`; report-only CI steps added (iOS SDK
   declarations, container SQLite/TLS, candidate `cryptography` audit). No application code changed.
+- Spike CI on `388ab06` (CI 49473104227, Security 49473104079, iOS 49473104020; all ✓, logs
+  inspected). **Finding:** the container links **SQLite 3.40.1**, older than the 3.51.3 WAL-reset
+  fix, so ADR-0013 now uses the rollback journal instead of WAL. `cryptography==51.0.1`: no known
+  vulnerabilities. Container CA bundle present (OpenSSL 3.0.22). iOS SDK declarations for
+  `AsyncBytes`, Secure Enclave, access-control flags and protected-data notifications verified.
+  `bytes(for:delegate:)` and the Secure Enclave `accessControl:` initialiser were missed by the
+  report's pattern (fixed); they stay UNVERIFIED until the next iOS run is inspected. Details:
+  `REFERENCE-VERIFICATION.md` → *M1 verification spike*.
 
 ## Owner acceptance of the M1 entry security gate (2026-12-14)
 The owner **formally accepted G-1…G-9** on the basis of the automated validation, P-1…P-7 and

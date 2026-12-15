@@ -331,7 +331,7 @@ Branch `milestone/m01-conversation` from `main` @ `d32a6dd`. Labels per `ENGINEE
   `SecAccessControlCreateFlags`, `protectedDataWillBecomeUnavailableNotification`,
   `URLSession.bytes(for:delegate:)` and the redirect delegate returned only their titles (rendered by
   JavaScript). Replaced by the SDK header/interface report in iOS CI (step *M1 verification spike —
-  SDK declarations*). Results: below, after the run.
+  SDK declarations*). Results: see *Spike CI results* below.
 - **SQLite — VERIFIED (sqlite.org, read 2026-12-14).** `wal.html`: changes "appended into a separate
   WAL file"; a checkpoint "does not normally truncate the WAL file … merely causes SQLite to start
   overwriting the WAL file from the beginning"; WAL deleted when the last connection closes cleanly;
@@ -363,7 +363,22 @@ Branch `milestone/m01-conversation` from `main` @ `d32a6dd`. Labels per `ENGINEE
 - **Capacitor 9.1.1 — VERIFIED from installed source:** `CAPPlugin.notifyListeners(_:data:)` and
   `notifyListeners(_:data:retainUntilConsumed:)` (`Sources/Capacitor/CAPPlugin+Bridge.swift`).
 - **`cryptography` (candidate, not a dependency) — PyPI JSON 2026-12-14:** latest 51.0.1,
-  `Apache-2.0 OR BSD-3-Clause`, requires `cffi>=2.0.0` (CPython). pip-audit of the pin: Security
-  workflow spike step (result below, after the run).
+  `Apache-2.0 OR BSD-3-Clause`, requires `cffi>=2.0.0` (CPython). pip-audit: see *Spike CI results*.
 - **Local measurement (preflight):** Python 3.14.6, SQLite 3.53.1, `secure_delete` 0, OpenSSL 3.5.7.
   The container image is measured in CI (spike step in the container job).
+- **Spike CI results (`388ab06`; CI [49473104227](https://github.com/dlroqa/Aura/actions/runs/49473104227),
+  Security [49473104079](https://github.com/dlroqa/Aura/actions/runs/49473104079), iOS
+  [49473104020](https://github.com/dlroqa/Aura/actions/runs/49473104020), all ✓, logs inspected).**
+  MEASURED, container (`python:3.14-slim-bookworm`): Python 3.14.11, **SQLite 3.40.1** (< 3.51.3 →
+  WAL rejected in ADR-0013), compile option `SECURE_DELETE` (default 1), FTS3/4/5 enabled; OpenSSL
+  3.0.22; `/usr/lib/ssl/cert.pem` and `/usr/lib/ssl/certs` present. Candidate audit:
+  `pip-audit==2.10.1 -r cryptography==51.0.1` → "No known vulnerabilities found". VERIFIED, iOS 27.2
+  SDK (Xcode 27.2): `URLSession.AsyncBytes` (iOS 15.0+, `lines`); CryptoKit `SecureEnclave` (13.0+),
+  `isAvailable`, P-256 `derRepresentation` (14.0+); `kSecAccessControlUserPresence`,
+  `BiometryCurrentSet` ("invalidated" when "Face ID is re-enrolled"), `DevicePasscode`,
+  `PrivateKeyUsage` (iOS 9.0+); `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`;
+  `UIApplicationProtectedDataWillBecomeUnavailable`, `isProtectedDataAvailable` (iOS 4.0+);
+  `DCAppAttestService.isSupported`. **Not captured** (agent's pattern did not match the interface's
+  module-qualified spelling, e.g. `Foundation::URLRequest`, `Swift::Bool`): `bytes(for:delegate:)`
+  and `SecureEnclave.P256.Signing.PrivateKey(…accessControl:)`. Pattern fixed in the follow-up
+  commit; both stay UNVERIFIED until that run is inspected.

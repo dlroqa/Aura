@@ -11,7 +11,7 @@ Status: **PROPOSED (2026-12-14) — awaiting owner approval.** Covers owner deci
   LEGACY_TRANSACTION_CONTROL. The default will change to False in a future Python release". A
   connection used from another thread raises `ProgrammingError` unless `check_same_thread=False`, in
   which case "write operations may need to be serialized by the user".
-- VERIFIED FACT (sqlite.org `wal.html`): in WAL mode "the changes are appended into a separate WAL
+- VERIFIED FACT (sqlite.org `wal.html`; context for rejecting WAL): in WAL mode "the changes are appended into a separate WAL
   file"; a checkpoint "does not normally truncate the WAL file … it merely causes SQLite to start
   overwriting the WAL file from the beginning"; the WAL file is deleted when the last connection
   closes cleanly. A WAL-reset corruption bug is "fixed in version 3.51.3 (2026-03-13) and later".
@@ -21,28 +21,38 @@ Status: **PROPOSED (2026-12-14) — awaiting owner approval.** Covers owner deci
 - From a summary of `pragma.html` (not quoted verbatim, re-check before implementation):
   `secure_delete=ON` overwrites deleted content with zeros in ordinary tables; `FAST` leaves traces on
   freelist pages; FTS shadow tables are not covered; the default is compile-time, normally off.
-- MEASURED (local preflight only): Python 3.14.6 with SQLite 3.53.1, `secure_delete` 0 by default.
-  The **container's** SQLite version is measured in CI (spike), because it must be ≥ 3.51.3 for WAL.
+- MEASURED (CI container job, spike run [49473104227](https://github.com/dlroqa/Aura/actions/runs/49473104227),
+  image `python:3.14-slim-bookworm`): Python 3.14.11 linked to **SQLite 3.40.1** (Debian bookworm's
+  system library), compiled with `SECURE_DELETE` (default `secure_delete` = 1), FTS3/4/5 enabled.
+  **3.40.1 predates the 3.51.3 WAL-reset fix**, so WAL mode is not used (decision 1). Local
+  preflight (uv's Python 3.14.6) had SQLite 3.53.1 with `secure_delete` 0: the two environments
+  differ, so tests must set every pragma explicitly and the container is the reference.
 
 ## Decision
-1. **Storage:** one SQLite file in the existing `aura-data` volume, stdlib `sqlite3`, WAL mode,
-   `autocommit=False`, `PRAGMA secure_delete=ON`, `foreign_keys=ON`. One writer connection used from
-   a single worker thread (writes serialised); readers on separate connections. Start-up refuses a
-   SQLite version older than 3.51.3.
+1. **Storage:** one SQLite file in the existing `aura-data` volume, stdlib `sqlite3`, **rollback
+   journal (`journal_mode=DELETE`), not WAL**, `autocommit=False`, `PRAGMA secure_delete=ON` and
+   `foreign_keys=ON` set explicitly on every connection. A single connection used from one worker
+   thread (single owner, low concurrency; WAL's concurrent readers are not needed). Start-up reads
+   the pragmas back and refuses to run if `journal_mode` is not `delete` or `secure_delete` is not 1.
+   Alternative (not proposed): a newer SQLite through a different base image or a bundled wheel
+   (another dependency); revisit only if measured contention requires WAL.
 2. **Schema** (version table + ordered SQL migrations, no ORM): `conversations` (id, created, updated,
    title, profile_id) and `messages` (id, conversation_id → cascade, role, content, status
    `complete | partial | cancelled | failed`, created, profile_id, model, finish_reason, device_id).
    No full-text index (FTS shadow tables are outside `secure_delete`).
 3. **Retention:** kept until the owner deletes it (D-4). No automatic expiry in M1.
 4. **Deletion:**
-   - *Delete one conversation* (`sensitive`, ADR-0014): delete its rows in one transaction, then
-     `PRAGMA wal_checkpoint(TRUNCATE)`.
-   - *Delete all* (`admin` with user-presence proof, ADR-0014): delete all rows, checkpoint, then
-     `VACUUM`. The response reports completion only after these steps succeed.
+   - *Delete one conversation* (`sensitive`, ADR-0014): delete its rows in one transaction
+     (`secure_delete` zeroes the freed content in the database file).
+   - *Delete all* (`admin` with user-presence proof, ADR-0014): delete all rows, then `VACUUM`. The
+     response reports completion only after both succeed.
    - Both refuse while a turn of an affected conversation is streaming (cancel first, then delete).
 5. **What deletion means (KNOWN LIMITATION, shown in the UI and in `SECURITY.md`):** the content is
-   removed from Aura's database and from its WAL after the checkpoint, and cannot be retrieved
-   through Aura. It is **not** a forensic guarantee:
+   removed from Aura's database file and cannot be retrieved through Aura. It is **not** a forensic
+   guarantee:
+   - the rollback journal of the deleting transaction held the original pages and is removed by
+     unlinking, so their blocks may remain on disk (UNVERIFIED detail of SQLite's journal; re-read
+     `atomiccommit.html` before implementation);
    - copies made before deletion survive: host or volume backups (for example Time Machine on the
      temporary MacBook Air), file-system snapshots, and the volume of any earlier host;
    - SSDs and copy-on-write file systems (APFS) may keep old physical blocks after SQLite overwrites
@@ -62,7 +72,8 @@ Status: **PROPOSED (2026-12-14) — awaiting owner approval.** Covers owner deci
 
 ## Verification
 - pytest: history survives restart; delete one / delete all remove rows; after deletion a byte search
-  of the database file **and** the WAL file finds no canary string (synthetic) for both paths;
-  delete refused while streaming; old SQLite refused; no content in logs.
-- CI spike: container SQLite version and compile options recorded.
+  of the database file finds no canary string (synthetic) for both paths; delete refused while
+  streaming; start-up refuses wrong `journal_mode`/`secure_delete`; no content in logs. Run in the
+  container too (CI), because its SQLite differs from the test runner's.
+- CI spike: container SQLite version and compile options recorded (done, run 49473104227).
 - Device M1-4 / M1-5: history after force-quit; gone after delete and relaunch.

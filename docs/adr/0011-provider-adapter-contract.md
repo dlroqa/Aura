@@ -76,8 +76,8 @@ Mandatory client configuration (VERIFIED FACT from the installed 2.18.1 source; 
 - `follow_redirects=False` (the default; set explicitly so a library change cannot flip it).
 - `verify` left at its default: on Linux, a client context with `VERIFY_X509_STRICT` and
   `VERIFY_X509_PARTIAL_CHAIN` loading OpenSSL's compiled-in CA paths (with fallbacks); on macOS, the
-  `truststore` system trust store. Whether the container image has a CA bundle at those paths is
-  checked in CI (spike).
+  `truststore` system trust store. MEASURED in the container (CI spike run 49473104227): OpenSSL
+  3.0.22, `/usr/lib/ssl/cert.pem` and `/usr/lib/ssl/certs` present.
 - An explicit `Timeout` per profile (the library default is 5 s for everything, too short for a first
   token) and a line-length cap (the `aiter_lines` default is 1 MiB).
 - One `AsyncClient` per process, closed on shutdown.

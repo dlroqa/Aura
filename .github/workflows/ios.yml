@@ -78,10 +78,10 @@ jobs:
           fwdir="$sdk/System/Library/Frameworks"
           iface() { local f; f=$(find "$fwdir/$1.framework" -name 'arm64e-apple-ios.swiftinterface' | head -1); [ -n "$f" ] || f=$(find "$fwdir/$1.framework" -name '*.swiftinterface' | head -1); echo "$f"; }
           echo "=== Foundation: URLSession byte streaming"
-          grep -rnE -B4 --include='arm64e-apple-ios.swiftinterface' "func bytes\(for request: Foundation\.URLRequest|struct AsyncBytes|var lines: " "$fwdir/Foundation.framework" | head -40 || true
+          grep -rnE -B4 --include='arm64e-apple-ios.swiftinterface' "func bytes\(for request: (Foundation(::|\.))?URLRequest|func bytes\(from url|struct AsyncBytes" "$fwdir/Foundation.framework" | head -40 || true
           echo "=== CryptoKit: Secure Enclave P-256 signing"
           f=$(iface CryptoKit); echo "file: ${f:-not found}"
-          [ -z "$f" ] || grep -nE -B3 "enum SecureEnclave|static var isAvailable|init\(compactRepresentable: Swift.Bool = true, accessControl|func signature\(for data|var derRepresentation|var x963Representation" "$f" | head -60 || true
+          [ -z "$f" ] || grep -nE -B3 "enum SecureEnclave|static var isAvailable|accessControl: |func signature\(for data|var derRepresentation|var x963Representation" "$f" | head -60 || true
           echo "=== Security: SecAccessControl flags and keychain accessibility"
           h="$fwdir/Security.framework/Headers"
           grep -nE -B6 "kSecAccessControl(UserPresence|BiometryCurrentSet|DevicePasscode|PrivateKeyUsage) " "$h/SecAccessControl.h" | head -80 || true

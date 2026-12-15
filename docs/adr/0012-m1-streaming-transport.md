@@ -18,9 +18,11 @@ streams.
   WebView with `notifyListeners(_:data:)`.
 - VERIFIED FACT (MDN `Response.body`): a `ReadableStream`, Baseline "widely available". The WebKit
   path is proven by Playwright in CI, not by this reference.
-- UNVERIFIED (spike, iOS CI SDK report): `URLSession.bytes(for:delegate:)` signature and
-  availability. Apple's developer pages render with JavaScript and could not be read by the agent,
-  so the SDK interface printed in CI is the reference.
+- VERIFIED FACT (iOS 27.2 SDK interface, CI spike run 49473104020): `URLSession.AsyncBytes`
+  (`AsyncSequence`, `Sendable`, iOS 15.0+) with `lines`. UNVERIFIED: the `bytes(for:delegate:)`
+  declaration itself (the report's pattern missed the interface's `Foundation::URLRequest` spelling;
+  pattern fixed, next iOS run) and per-task redirect refusal on it (XCTest in step 3). Apple's
+  developer pages render with JavaScript and could not be read by the agent.
 - UNVERIFIED (device): whether Tailscale Serve forwards a streamed response incrementally or buffers
   it. Measured at M1-1 (time to first text vs. time to completion).
 

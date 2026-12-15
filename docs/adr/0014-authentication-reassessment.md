@@ -36,11 +36,16 @@ server will ever hold. M1 is the first milestone that puts private data behind i
   protection (Class A); `…ThisDeviceOnly` items are not restored to another device; access-control
   lists can require Face ID, Touch ID or the passcode, and "ACLs are evaluated inside the Secure
   Enclave".
-- UNVERIFIED until the iOS CI SDK report and a device check: CryptoKit
-  `SecureEnclave.P256.Signing.PrivateKey(accessControl:)`, `SecAccessControlCreateFlags`
-  (`.privateKeyUsage`, `.userPresence`, `.biometryCurrentSet`), and that a Secure Enclave key created
-  with `WhenUnlockedThisDeviceOnly` **cannot sign while the device is locked**. That last point is
-  the foundation of this design; device check M1-9 tests it before acceptance.
+- VERIFIED FACT (iOS 27.2 SDK, CI spike run 49473104020): CryptoKit `SecureEnclave` (iOS 13.0+)
+  with `isAvailable` and P-256 `derRepresentation` (iOS 14.0+); `SecAccessControlCreateFlags`
+  `kSecAccessControlUserPresence`, `…BiometryCurrentSet`, `…DevicePasscode`, `…PrivateKeyUsage`
+  (iOS 9.0+); header: `BiometryCurrentSet` items are "invalidated" when "Face ID is re-enrolled";
+  `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`; `UIApplicationProtectedDataWillBecomeUnavailable`
+  and `isProtectedDataAvailable` (iOS 4.0+); `DCAppAttestService.isSupported` exists.
+- UNVERIFIED: the `SecureEnclave.P256.Signing.PrivateKey(…accessControl:)` initialiser (pattern
+  missed the interface's `Swift::Bool` spelling; fixed for the next iOS run), and that a Secure
+  Enclave key created with `WhenUnlockedThisDeviceOnly` **cannot sign while the device is locked**.
+  That last point is the foundation of this design; device check M1-9 tests it before acceptance.
 
 ## Decision (PROPOSED)
 
@@ -112,7 +117,9 @@ recommended).
 ### 7. Server dependency for signature verification (**OWNER** decision D-3b)
 The Python standard library cannot verify ECDSA. Proposed: `cryptography==51.0.1` (Apache-2.0 OR
 BSD-3-Clause; adds `cryptography`, `cffi`, `pycparser`), using only `ec.EllipticCurvePublicKey.verify`.
-Its pip-audit result is produced in the spike CI step before approval. Alternative without a
+pip-audit 2.10.1 of the pin (Security spike run
+[49473104079](https://github.com/dlroqa/Aura/actions/runs/49473104079)): "No known vulnerabilities
+found". Alternative without a
 dependency: an HMAC key in the Keychain (`WhenUnlockedThisDeviceOnly`, stdlib `hmac` on the server).
 It is weaker: once a compromised app has read the key while unlocked, it can keep signing while
 locked, so it does not meet the owner's requirement for T3. **Not recommended.**
