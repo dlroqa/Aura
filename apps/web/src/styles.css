@@ -353,3 +353,45 @@ button:disabled {
   -webkit-user-select: text;
   user-select: text;
 }
+/* Settings → Security & pairing (M1 entry security gate) */
+.row-form.stack {
+  margin: 12px 0 0;
+}
+.row-form.stack input {
+  flex-basis: 100%;
+}
+.row-form .secret {
+  -webkit-text-security: disc;
+}
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+button.secondary {
+  background: transparent;
+  color: var(--text);
+}
+.card code {
+  overflow-wrap: anywhere;
+}
+.toggle-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  align-items: center;
+  margin: 16px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--border);
+}
+.toggle-row input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.toggle-row p {
+  grid-column: 1 / -1;
+  margin: 0;
+}

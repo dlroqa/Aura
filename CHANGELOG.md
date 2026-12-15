@@ -1,5 +1,48 @@
 # Changelog
 
+## [Unreleased] — M1 entry security gate (owner-accepted 2026-12-14)
+### Security (branch `milestone/m01-security-gate`; merge to `main` authorised by the owner)
+- **Owner acceptance (2026-12-14):** the owner formally accepted the M1 entry security gate G-1…G-9
+  (code `359f55b` = device-tested `cb7bef5`; based on documentation head `9533674`), with recorded
+  conditions: G-5 for the temporary diagnostic deployment only (KI-027); different-version Keychain
+  upgrade persistence verified at the first M1 install over the paired gate build; KI-028 fixed
+  before permanent hosting. KI-021 resolved. Merge through a pull request authorised, subject to
+  all checks on the merge candidate. README Settings screenshots refreshed from CI run 49448392388
+  (intentional *Security & pairing* card). Record: `docs/milestones/M0.1.md`.
+- Docs (2026-12-14): evidence gaps closed by owner-reported evidence: **E-1 PASSED** (same-build
+  install-over credential persistence; not a different-version upgrade), **E-2 RESOLVED** (certificate
+  issuer Let's Encrypt YE1, expiry 2027-03-03), **E-3 PASSED** (tailnet admin console; KI-027 kept).
+  Final status G-1…G-9 met, P-1…P-7 PASS; recommendation for owner acceptance in `HANDOFF.md`. Gate
+  **not** accepted. PROPOSED (not started): M1 implementation specification (`docs/milestones/M1.md`)
+  and backend hosting transition (`docs/proposals/backend-hosting.md`).
+- Docs (2026-12-14): owner device checks **P-1…P-7 PASS** (owner-reported) on a signed Xcode build of
+  `cb7bef5` (iPhone 15 Pro Max, iOS 26.6.2); CI 49448392388, Security 49448392359 and iOS 49448392259 ✓
+  on the same commit. Final gate acceptance report with evidence gaps E-1…E-3 in `HANDOFF.md`. KI-029
+  records the reviewed Xcode warnings (no code change). Gate **not** accepted.
+- ADR-0010 lock-screen privacy and authorisation policy (written before implementation); **approved by the owner as written on 2026-12-14**, with future security requirements recorded (auth reassessment before sensitive features, unlocked→locked transition tests, opt-in locked activation, stop without unlock).
+- Backend access classes (public / general / sensitive / admin) with an explicit public allow-list
+  (`/api/health`); start-up fails on unclassified `/api` routes; sensitive/admin routes require an
+  unlocked access context (unknown → denied); WebSocket under `/api` refused (1008).
+- iOS native pairing: Keychain (`AfterFirstUnlockThisDeviceOnly`, not synchronisable), HTTPS-only
+  origin binding, system certificate validation, redirects refused, ephemeral session without
+  cookies or cache, revocation clears state, local unpair; `AuraPairing` plugin never returns the
+  token. Lock-screen voice activation is off by default and enforced in the intent.
+- Shared UI *Security & pairing* card (Settings); browser pairing is memory-only.
+- Android: ADR-0003 cleartext/mixed-content allowance removed; debug + release APKs checked in CI.
+- CI: transport-security source check; self-signed TLS server for the iOS certificate-rejection
+  test; archive ATS check. Tailscale Serve deployment guide and `scripts/check-deployment.sh`.
+- Release: PR #1 merged as `827677b`; annotated tag `v0.0.1` (`e596a72`).
+- CI (2026-12-14): in the iOS workflow, the unsigned archive and its verification (incl. the archive
+  ATS check) and the screenshot and packaging steps no longer skip after a simulator failure (KI-023).
+  The job still fails. The screenshot step boots a shut-down simulator again with a warning. Status
+  corrected: automated validation of the gate was not complete (the archive ATS check had not run).
+  It is complete on `359f55b`: CI, Security and iOS ✓ (iOS 49292282558: 70/70, archive ATS check ✓).
+- Docs (2026-12-14): `DEPLOYMENT.md` no longer says to replace an existing tailnet policy, warns that
+  renaming the Mac breaks existing Serve handlers, and removes only Aura's port instead of
+  `tailscale serve reset` (which would remove the owner's other Serve configuration).
+- Evidence (2026-12-14): owner deployment network verification recorded for G-5 (check script exit 0, manual
+  LAN isolation IPv4 + IPv6 link-local, P-7 on cellular). KI-028: the script's LAN check can skip silently.
+
 ## [0.0.1] — M0 + M0.1 diagnostic foundation (owner-accepted 2026-12-10)
 ### Accepted (2026-12-10, docs only)
 - Owner formally accepted M0 + M0.1 as the completed diagnostic foundation (release candidate

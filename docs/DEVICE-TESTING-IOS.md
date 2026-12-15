@@ -80,11 +80,109 @@ S-n: <status> | app state before: … | unlock asked: yes/no | mic indicator: ye
 Notes:
 ```
 
+## M1 entry security gate — owner checklist (P-1…P-7, build from `milestone/m01-security-gate`)
+Only gate items; foundation rows (U/S/L/D) are **not** repeated. Prerequisite: `docs/DEPLOYMENT.md`
+§1–§2 done (Tailscale on the Mac and iPhone, server on loopback, `tailscale serve --bg`), and
+`scripts/check-deployment.sh <origin>` output saved. Install: `IOS-DISTRIBUTION.md` → *Updating an
+existing Xcode installation* (this build adds Swift files: use the `git stash` / `git stash pop`
+step to keep your Team). Never put the token or the full ts.net address in a screenshot you share.
+
+| # | Steps | Expected | Gate |
+| --- | --- | --- | --- |
+| P-1 | Settings → *Security & pairing*: enter `https://<machine>.<tailnet>.ts.net` and a freshly issued token → *Pair* | "Paired with https://… as “Owner iPhone”"; token field empty | G-1, G-3, G-9 |
+| P-2 | Force-quit Aura, reopen → Settings | Still paired (Keychain); *Check connection* keeps it paired | G-1 |
+| P-3 | Lock the iPhone for 1 min, unlock, open Aura → *Check connection* | Still paired | G-1 |
+| P-4 | On the Mac: `… tokens revoke <id>` → in Aura *Check connection* | "The server no longer accepts this device (revoked)…"; pairing form shown again | G-3, G-8 |
+| P-5 | Pair form with `http://<mac-lan-ip>:8000` + any token | "The server address must start with https://."; nothing paired | G-4 |
+| P-6 | Without enabling it: Siri "start a lock screen check with Aura" while locked. Then Settings → enable *Voice activation while locked* and repeat; stop with the Action button / Shortcut while locked | Off: Siri reports that voice activation while locked is turned off, no microphone. On: session starts as in L-2/L-3; stop works while locked | G-7 |
+| P-7 | Turn the Tailscale VPN **off** on the iPhone, use cellular, open the ts.net address in Safari | Does not load (not reachable outside the tailnet) | G-5 |
+
+Report: iOS version, commit, P-1…P-7 PASS/FAIL with the on-screen text, and the
+`check-deployment.sh` output (no tokens). P-1 also proves the `Authorization` header is sent by the
+native client (a 200 from `/api/session` is impossible without it).
+
 ## Results log
 | Date | Commit / build | Device / iOS | Tester | Result |
 | --- | --- | --- | --- | --- |
 | 2026-12-09 | `705d875` (build number not reported) | iPhone 15 Pro Max / iOS not reported | Owner | Summary report, verbatim: Installation PASSED; Application interface PASS; Appearance PASS; Microphone permission PASS; Microphone capture PASS; Siri activation PASS; Background audio PASS; Locked-screen activation PASS; Live Activity PASS; **Hands-free termination FAIL**. Per-row (U/S/L) mapping, session reports and the failure details are pending — see notes below |
 | 2026-12-10 | `87b39c1` (Xcode physical-device build) | iPhone 15 Pro Max / iOS 26.6.2 | Owner | **U-1, U-2, U-3a, U-3b, U-4 PASSED.** U-1…U-3 owner-confirmed; U-4 instrumented (two probe reports). See *2026-12-10 — U-series on `87b39c1`* below |
+| 2026-12-14 | Deployment of `80b5c2c` on the MacBook Air (temporary host); no app build involved | MacBook Air + iPhone 15 Pro Max (Safari) | Owner | **Deployment network verification (G-5): PASS (owner-reported).** P-7 observation matches the expected result. **No native app row (P-1…P-6) run yet.** See *2026-12-14 — deployment network verification* below |
+| 2026-12-14 | `cb7bef5` (signed Xcode physical-device build; app and server code = `359f55b` = deployed `80b5c2c`) | iPhone 15 Pro Max / iOS 26.6.2 | Owner | **P-1…P-7 PASS (owner-reported observations).** See *2026-12-14 — M1 entry security gate P-1…P-7* below |
+| 2026-12-14 | `cb7bef5` (same signed Xcode build, re-installed over itself) | iPhone 15 Pro Max / iOS 26.6.2 + MacBook Air | Owner | **E-1 PASSED, E-2 RESOLVED, E-3 PASSED (owner-reported).** See *2026-12-14 — supplementary evidence E-1…E-3* below |
+
+### 2026-12-14 — deployment network verification (owner, G-5)
+Owner-reported on the MacBook Air (temporary test host, KI-027) and the iPhone 15 Pro Max. Screenshots
+were captured by the owner and are not committed (they may show the ts.net address). Diagnostic data
+only. This is **network evidence only**: Safari reachability does not exercise the native app, so it
+does **not** count towards P-1…P-6.
+
+`scripts/check-deployment.sh` on commit `80b5c2c`, exit code **0**:
+- Docker backend running and healthy; listener `127.0.0.1:8000` only.
+- Tailscale Serve HTTPS 443 configured for Aura; the existing Serve handler on port 8735 preserved;
+  no Funnel.
+- `/api/health` over HTTPS with normal certificate verification: PASS.
+- `/api/session` without a token: HTTP 401.
+- **LAN check: silently skipped** (`ipconfig getifaddr` returned nothing, so the loop printed nothing
+  and the exit code stayed 0). Recorded as KI-028. Replaced by the manual checks below.
+
+Supplementary LAN isolation (manual, owner): `ifconfig` showed `en0` active with a LAN IPv4 address
+and an IPv6 link-local address.
+
+| Check | Result |
+| --- | --- |
+| Loopback positive control (`http://127.0.0.1:8000/api/health`) | HTTP 200, curl exit 0 |
+| LAN IPv4 address, port 8000 | HTTP 000, curl exit 7 (connection refused) |
+| IPv6 link-local address, port 8000 | HTTP 000, curl exit 7 |
+| Container health afterwards | healthy |
+| iPhone on the same Wi-Fi, Tailscale disconnected, Safari to the Mac's LAN address | could not connect |
+
+External reachability (owner, iPhone, Wi-Fi off, 5G cellular):
+
+| Tailscale on iPhone | Safari to `https://<machine>.<tailnet>.ts.net/api/health` | Meaning |
+| --- | --- | --- |
+| Disconnected | "server could not be found" | **P-7 expected result observed** (not reachable outside the tailnet) |
+| Connected | Expected JSON: `status` ok, `service` aura-server, `version` 0.0.1, `api_version` 1, `text_conversation` / `voice` / `duplex` / `memory` false | Positive control: endpoint reachable through the tailnet |
+
+Status: G-5 owner evidence **complete (owner-reported)**: script output + manual LAN isolation + P-7.
+P-7 is a Safari check by design and does not depend on the app build. P-1…P-6 were **NOT RUN** at
+this point (run later the same day, next section).
+
+### 2026-12-14 — M1 entry security gate P-1…P-7 (owner)
+Owner-reported physical-device observations. Recorded as supplied: no screenshots, diagnostic
+messages, build numbers or instrumented reports were provided, and none are added here. Signing
+identifiers, the ts.net address and tokens are deliberately not recorded.
+
+Environment (owner-reported): branch `milestone/m01-security-gate`, commit
+`cb7bef5057eee7bd19c0678e2f1a1223153211b6`; iPhone 15 Pro Max, iOS 26.6.2; Xcode 27.2 (27B52);
+direct signed Xcode physical-device build; Node.js 26.15.0 (arm64), npm 11.21.3; backend Aura Server
+0.0.1 on the MacBook Air (temporary host, KI-027) behind private Tailscale Serve HTTPS. Code identity
+(VERIFIED FACT, `git diff --name-only`): no file outside `docs/` and `*.md` differs between `359f55b`
+(automated validation), `80b5c2c` (deployed server) and `cb7bef5` (installed app).
+
+Installation (owner-reported): `npm ci`, production web build and `cap sync ios` succeeded;
+lockfile unchanged. The existing Apple Developer Team was set on all four Xcode targets. The local
+`project.pbxproj` diff was reviewed by the owner: 8 `DEVELOPMENT_TEAM` additions and 11 redundant
+group-name deletions with their paths preserved; no application source, entitlements, bundle
+identifier or deployment target change. This local diff is **not committed**. The Mac's original
+`stash@{0}` is preserved. The signed app installed and launched.
+
+| # | Result | Owner observations (as reported) |
+| --- | --- | --- |
+| P-1 | **PASS** | Native HTTPS pairing succeeded; device identified as "Owner iPhone"; server connection successful; backend version 0.0.1; initial connection latency 567 ms; pairing form no longer displayed |
+| P-2 | **PASS** | Force-quit and reopened; pairing persisted; *Check connection* succeeded; no new token required |
+| P-3 | **PASS** | Locked 60 s, unlocked, *Check connection*: still paired |
+| P-4 | **PASS** | Server-side token revocation; the native app rejected the revoked credential; no backend restart needed |
+| P-5 | **PASS** | Pairing with an insecure `http://` address and a dummy token: address rejected |
+| P-6 | **PASS** | OFF: voice activation blocked, no Aura microphone capture. ON: voice activation works, Live Activity appears, *Stop Aura* works while locked |
+| P-7 | **PASS** | Recorded earlier the same day (previous section): Tailscale off on cellular → not reachable; on → reachable |
+
+Not reported, so not claimed: the exact on-screen texts of P-4 and P-5 (checklist expected texts
+are in the table above), whether the pairing form reappeared after P-4, the Siri response text in
+P-6 OFF, and certificate details (issuer, validity) for G-9. P-1 implies that the `Authorization`
+header was sent (KI-026): `/api/session` returns 401 without it (CI-verified, pytest).
+
+Observed Xcode warnings (owner-reported; non-blocking): see KI-029. The four compiler warnings also
+appear in the iOS CI build log of run 49448392259 (VERIFIED FACT).
 
 Notes on the 2026-12-09 report (agent, no interpretation added to the owner's statuses):
 - The summary categories are not mapped onto individual rows until the owner confirms which
@@ -93,6 +191,35 @@ Notes on the 2026-12-09 report (agent, no interpretation added to the owner's st
 - "Hands-free termination: FAIL" is recorded as **FAILED**; the path(s) that failed (Siri "stop talking
   to Aura", swiping the Live Activity away, End button, time limit) and the session report
   `endReason`/`events` are needed to reproduce and find the root cause (KI-022).
+
+### 2026-12-14 — supplementary evidence E-1…E-3 (owner)
+Owner-reported, recorded as supplied. Closes the evidence gaps of the final gate report
+(`HANDOFF.md`). No screenshots, tokens, signing identifiers or the ts.net address are recorded.
+Diagnostic data only.
+
+**E-1 — token persistence across an install-over (G-1): PASSED.**
+- Mac preflight: local commit `cb7bef5`; only `project.pbxproj` locally modified (signing; not
+  committed); original `stash@{0}` preserved; Aura Docker container running and healthy; backend
+  bound to `127.0.0.1:8000`.
+- iPhone preflight: Tailscale connected; the pairing form was showing before the test; voice
+  activation while locked OFF.
+- Procedure: a fresh diagnostic token was issued; Aura was paired; the same validated build was
+  re-installed through Xcode **without deleting the existing app**.
+- Result: the owner confirms Aura **remained paired** afterwards.
+- Classification: **owner-confirmed same-build install-over credential persistence.** This is **not**
+  a different-version upgrade test. No *Check connection* or other connection-check result after the
+  re-install was reported, so none is recorded.
+
+**E-2 — certificate evidence (G-9): RESOLVED** (previously established, owner-reported).
+Issuer Let's Encrypt YE1; expires 2027-03-03 04:17:37 GMT; normal HTTPS certificate validation
+succeeded; HTTPS `/api/health` returned 200; native authenticated pairing succeeded (P-1). No
+additional certificate test was required or run.
+
+**E-3 — tailnet administration (G-5, KI-027): PASSED** (owner, admin console). No outstanding user
+invitations; no users besides the owner, including users without devices; one human owner; device
+approval required; no pending device approvals visible; the Mac is not shared with external users.
+KI-027 stands: the temporary tailnet configuration does **not** enforce device-specific network
+isolation.
 
 ### 2026-12-09 — KI-022 diagnostic report (owner)
 Device iPhone 15 Pro Max, commit `705d875`, installed via **Xcode**; iOS version and build number not

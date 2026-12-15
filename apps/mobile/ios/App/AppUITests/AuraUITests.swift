@@ -112,5 +112,44 @@ final class AuraUITests: XCTestCase {
         XCTContext.runActivity(named: "Copy status: \(copied.label)") { _ in }
         screenshot(app, "ios-stop-diagnostics-copied")
     }
-}
 
+    /// Gate G-3 / G-4 in the real app: the pairing card renders in the native shell, locked-screen
+    /// activation is off by default, and an http:// server address is rejected by the native
+    /// pairing service before any request (the error text comes from Swift, not from JavaScript).
+    /// The token typed here is a dummy (43 × "A"); no server is contacted.
+    func testPairingCardRejectsInsecureServerAddress() {
+        let app = XCUIApplication()
+        app.launch()
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.staticTexts["Standby"].waitForExistence(timeout: 30))
+        web.links["Settings"].tap()
+        XCTAssertTrue(web.staticTexts["Security & pairing"].waitForExistence(timeout: 15), "pairing card not rendered")
+        XCTAssertTrue(web.staticTexts["Not paired"].waitForExistence(timeout: 10))
+
+        let address = web.textFields["Server address"]
+        var swipes = 0
+        while !address.isHittable, swipes < 6 {
+            web.swipeUp()
+            swipes += 1
+        }
+        let lockToggle = web.descendants(matching: .any)["Voice activation while locked"].firstMatch
+        XCTAssertTrue(lockToggle.waitForExistence(timeout: 10), "lock-screen activation setting missing")
+        XCTContext.runActivity(named: "Lock activation toggle value: \(String(describing: lockToggle.value))") { _ in }
+        screenshot(app, "ios-pairing")
+
+        address.tap()
+        address.typeText("http://192.168.1.20:8000")
+        let token = web.textFields["Pairing token"]
+        token.tap()
+        token.typeText(String(repeating: "A", count: 43))
+        web.buttons["Pair"].tap()
+
+        let rejected = web.staticTexts["The server address must start with https://."]
+        if !rejected.waitForExistence(timeout: 10) {
+            add(XCTAttachment(string: web.debugDescription))
+            XCTFail("insecure address was not rejected by the native pairing service")
+        }
+        XCTAssertTrue(web.staticTexts["Not paired"].exists)
+        screenshot(app, "ios-pairing-insecure-rejected")
+    }
+}

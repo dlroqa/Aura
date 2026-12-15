@@ -1,6 +1,327 @@
 # Handoff
 
-_Last updated: 2026-12-10, owner acceptance of M0 + M0.1 (docs commit)._
+_Last updated: 2026-12-14, owner acceptance of the M1 entry security gate (docs only; local VS Code
+session; GitHub Actions remains the validation environment)._
+
+## Owner acceptance of the M1 entry security gate (2026-12-14)
+The owner **formally accepted G-1…G-9** on the basis of the automated validation, P-1…P-7 and
+E-1…E-3, with these conditions: G-5 for the temporary diagnostic deployment only; different-version
+Keychain upgrade persistence verified on the first M1 install over the paired gate build (M1-8);
+KI-028 fixed before the deployment script is relied on for permanent hosting; all known issues,
+evidence limitations and deferrals preserved. The owner reported an independent verification
+(ChatGPT) of `9533674`, its three workflows and the docs-only changes after `cb7bef5`; the agent
+re-checked the last point (`git diff 359f55b 9533674` outside `docs/` and `*.md`: empty). Full
+record: `milestones/M0.1.md` → *Owner acceptance of the M1 entry security gate*. README Settings
+screenshots replaced from CI run 49448392388 (`screenshots-cb7bef5…`, WebKit mobile; only the two
+Settings images differed, by the intentional *Security & pairing* card; the other four were
+byte-identical and are kept).
+
+Authorised next, in order: PR `milestone/m01-security-gate` → `main`, merged (merge commit, no
+rewrite) only after CI, Security and iOS pass on the PR merge ref; post-merge runs on `main`
+verified; `milestone/m01-conversation` from the merged `main`; verification spike; ADR-0011…0014
+drafts for owner approval. Still not authorised: code governed by unapproved ADRs, real
+conversational data, TestFlight, new servers, tailnet changes, teardown of the temporary host.
+
+## Evidence reconciliation E-1…E-3 and final gate status (2026-12-14, docs only)
+The three evidence gaps of the final report below are **closed by owner-reported evidence**. No
+physical test was repeated by the agent, and no application code, dependency, signing configuration,
+Hermes infrastructure or Tailscale service was changed. The temporary backend stays deployed. Full
+record: `DEVICE-TESTING-IOS.md` → *2026-12-14 — supplementary evidence E-1…E-3*.
+
+| Gap | Owner result | Recorded as |
+| --- | --- | --- |
+| **E-1** (G-1 "survives relaunch/update") | **PASSED.** Preflight: Mac on local commit `cb7bef5`, only `project.pbxproj` locally modified (signing), original `stash@{0}` preserved, Aura container running and healthy, backend bound to `127.0.0.1:8000`; iPhone with Tailscale connected, pairing form showing, voice activation while locked OFF. A fresh diagnostic token was issued, Aura was paired, and the **same validated build** was re-installed from Xcode without deleting the app. Aura **remained paired** afterwards | **Owner-confirmed same-build install-over credential persistence.** It is **not** a different-version upgrade test. No *Check connection* result or other connection check was reported after the re-install, so none is claimed |
+| **E-2** (G-9 certificate evidence) | **RESOLVED** with previously established evidence: issuer **Let's Encrypt YE1**; expiry **2027-03-03 04:17:37 GMT**; normal HTTPS certificate validation succeeded; HTTPS `/api/health` 200; native authenticated pairing succeeded (P-1) | Owner-reported. The hostname is deliberately not recorded, so the agent did not re-check the certificate. Renewal before the expiry date was not observed (relevant only if the temporary host is kept until then) |
+| **E-3** (G-5, KI-027 admin console) | **PASSED.** No outstanding user invitations; no users other than the owner, including users without devices; one human owner; device approval required; no pending device approvals; the Mac is not shared with external users | Owner-reported admin-console check. **KI-027 is preserved:** the temporary tailnet configuration still has **no device-specific network isolation**. E-3 removes only the "admin-console confirmation pending" part |
+
+**Final status (agent reconciliation of all recorded evidence; owner acceptance outstanding).**
+
+| Gate | Evidence | Status |
+| --- | --- | --- |
+| G-1 Keychain token storage | `KeychainCredentialStoreTests` 3/3 (CI); P-1, P-2 relaunch, P-3 lock; E-1 same-build install-over | **Met.** Limitation: persistence across a different-version upgrade with a stored credential not yet observed |
+| G-2 No WebView credential storage | Playwright ×5 browsers, Vitest, XCTest (CI) | **Met** |
+| G-3 Pairing + revocation | XCTest, Playwright (CI); P-1, P-4 | **Met** |
+| G-4 HTTPS-only, certificate validation, no ATS exception | XCTest incl. self-signed rejection (ran, `code=-1202`), source + archive ATS checks (CI); P-5 | **Met** |
+| G-5 No unauthorised public exposure | `check-deployment.sh` exit 0 + manual LAN isolation (KI-028) + P-7; E-3 | **Met for the temporary diagnostic host**, with KI-027 (no device-specific isolation) and KI-028 |
+| G-6 Android cleartext restriction | APK check on debug + release (CI) | **Met** |
+| G-7 Lock-screen policy | ADR-0010 approved 2026-12-14; pytest + XCTest (CI); P-6 | **Met** |
+| G-8 Missing/invalid/revoked tokens rejected | pytest, routes enumerated, WebSocket refusal (CI); P-4 | **Met** |
+| G-9 Deployed secure connection verified | P-1 (backend 0.0.1, 567 ms); script HTTPS with normal verification; E-2 certificate issuer + expiry | **Met** |
+
+P-1 PASS · P-2 PASS · P-3 PASS · P-4 PASS · P-5 PASS · P-6 PASS · P-7 PASS (owner-reported,
+`cb7bef5`, iPhone 15 Pro Max, iOS 26.6.2). Automated evidence on the device-tested code: CI
+[49448392388](https://github.com/dlroqa/Aura/actions/runs/49448392388), Security
+[49448392359](https://github.com/dlroqa/Aura/actions/runs/49448392359), iOS
+[49448392259](https://github.com/dlroqa/Aura/actions/runs/49448392259), all ✓. Runs on this
+documentation-only commit are reported to the owner with stable links; no follow-up documentation
+commit is made just to record them (`AGENTS.md`).
+
+Carried forward unchanged: KI-027, KI-028, KI-026, KI-023, KI-025, KI-029, KI-003, KI-020 and Android
+device testing (deferred), KI-022 / KI-024 (M2), TestFlight (deferred, not authorised), Android
+Keystore (not in scope). Owner observations still recorded without exact on-screen texts (P-4, P-5,
+P-6 OFF). The local signing diff and `stash@{0}` on the Mac stay uncommitted and untouched.
+
+**Final recommendation (agent).** The evidence supports **formal owner acceptance of the M1 entry
+security gate G-1…G-9**, on code `359f55b` (= `cb7bef5`), with these recorded conditions:
+1. G-5 is accepted **for the temporary MacBook Air host only, as a diagnostic host**. Because of
+   KI-027, real conversational data should not be sent to it; real data needs either a permanent
+   host with device-specific access control (`proposals/backend-hosting.md`, PROPOSED) or an
+   explicit owner decision that accepts KI-027 for that data.
+2. G-1's different-version upgrade persistence is observed at the next build installed while paired
+   (for example the first M1 build). It is a carried limitation, not a gate failure.
+3. KI-028 is fixed before `check-deployment.sh` is used for a permanent host.
+
+Gate acceptance would **not** authorise merging the gate branch, starting M1, sending real
+conversational data, TestFlight, or tearing down the temporary backend. Each needs its own explicit
+owner decision. Proposals prepared for that decision (not started): `milestones/M1.md` (PROPOSED M1
+implementation specification) and `proposals/backend-hosting.md` (PROPOSED hosting and transition
+away from the MacBook Air).
+
+## Final security gate acceptance report (2026-12-14, docs only)
+Gate: **M1 entry security gate G-1…G-9** (defined in `milestones/M0.1.md`). Status: **automated
+validation complete, owner device checks P-1…P-7 PASS (owner-reported). Not accepted.** Only the
+owner can accept the gate; merging, M1 work, real conversational data and TestFlight each need
+separate explicit authorisation.
+
+**Commits (VERIFIED FACT).** Tested head `cb7bef5057eee7bd19c0678e2f1a1223153211b6` (local =
+`origin/milestone/m01-security-gate`, clean tree). No file outside `docs/` and `*.md` differs between
+`359f55b` (first fully green gate run), `80b5c2c` (deployed server) and `cb7bef5` (installed app), so
+the automated evidence, the deployed server and the device build are the same code.
+
+**GitHub Actions on `cb7bef5`** (MEASURED RESULT; `gh run view`, logs inspected by the agent):
+- CI [49448392388](https://github.com/dlroqa/Aura/actions/runs/49448392388) ✓ 5/5 jobs: Vitest 31 passed; Playwright 113 passed / 2 skipped
+  (skips are pre-existing and not counted as passes); pytest 73 passed; Android debug + release
+  "no cleartext or mixed-content allowance" (G-6); container ✓.
+- Security [49448392359](https://github.com/dlroqa/Aura/actions/runs/49448392359) ✓ 3/3 jobs (dependency audit, actionlint + shellcheck, gitleaks full
+  history).
+- iOS [49448392259](https://github.com/dlroqa/Aura/actions/runs/49448392259) ✓: 66 XCTest + 4 XCUITest, 0 failures;
+  `testInvalidCertificateIsRejected` ran (`AURA_TLS_REJECTION code=-1202`); `ARCHIVE SUCCEEDED`
+  (CFBundleVersion 32.1); *Verify archive contents* ✓ incl. the archive ATS check; TestFlight job
+  skipped (not authorised).
+
+**Owner device evidence** (owner-reported, iPhone 15 Pro Max, iOS 26.6.2, signed Xcode build of
+`cb7bef5`): P-1…P-7 PASS. Full record, including what was *not* reported:
+`DEVICE-TESTING-IOS.md` → *2026-12-14 — M1 entry security gate P-1…P-7*.
+
+| Gate | Requirement (evidence required by `M0.1.md`) | Automated (Actions) | Device / owner | Verdict |
+| --- | --- | --- | --- | --- |
+| G-1 | Keychain token storage; unit tests; device: survives relaunch/update | `KeychainCredentialStoreTests` 3/3 (this-device-only, not synchronisable) ✓ | P-1, P-2 (relaunch), P-3 (lock) PASS | **Met**, with gap E-1 (update) |
+| G-2 | No credential in WebView storage | Playwright pairing ×5 browsers, Vitest, XCTest bridge/cookie ✓ | — (not required) | **Met** |
+| G-3 | Pairing + revocation; flow on the iPhone | XCTest pairing/origin/revocation; Playwright revoke/unpair ✓ | P-1, P-4 PASS | **Met** |
+| G-4 | HTTPS-only, cert validation, no ATS exception; `Info.plist` check in CI | origin/redirect tests, self-signed rejection (ran), source + archive ATS ✓ | P-5 PASS | **Met** |
+| G-5 | No unauthorised public exposure; config review + external reachability | not runnable in CI | `check-deployment.sh` exit 0 + manual LAN checks (KI-028) + P-7 PASS | **Met for the temporary host**, with KI-027 and gap E-3 |
+| G-6 | Android cleartext restriction; config + CI check | APK check on debug + release ✓ | — | **Met** |
+| G-7 | Lock-screen policy approved; tests | pytest access policy + XCTest policy ✓ | ADR-0010 approved 2026-12-14; P-6 PASS | **Met** |
+| G-8 | Missing/invalid/revoked tokens rejected in CI | pytest, all routes enumerated, WebSocket refusal ✓ | P-4 (revoked on device) PASS | **Met** |
+| G-9 | iPhone → deployed HTTPS, with certificate and endpoint evidence (no secrets) | n/a | P-1 PASS (backend 0.0.1, 567 ms); script: HTTPS with normal verification | **Met**, with gap E-2 (certificate details) |
+
+Evidence gaps (none is a failed check; the owner decides whether each is acceptable). **Closed
+2026-12-14 by owner-reported evidence: see *Evidence reconciliation E-1…E-3* above.** Kept as written:
+- **E-1 (G-1).** The criterion says "survives relaunch/update". Relaunch (P-2) and lock (P-3) were
+  observed; an app **update while paired** was not (the gate build was installed over `87b39c1`,
+  which stored no credential). Option: re-install the same build from Xcode while paired and check
+  *Check connection* (about 2 minutes), or accept and defer to the next build installed while paired.
+- **E-2 (G-9).** Certificate validity is shown only indirectly: the app uses system trust (an
+  invalid certificate is rejected, CI-instrumented) and pairing succeeded; the script verified HTTPS
+  normally. Issuer and validity dates were not recorded. Option: record them from the Mac without
+  the hostname (for example `openssl x509 -noout -issuer -dates`).
+- **E-3 (G-5, KI-027).** Admin-console confirmation is still pending: users without devices,
+  pending invites, and whether the Mac is shared outside the tailnet. It becomes moot once the
+  temporary deployment is torn down; it is mandatory for any permanent host.
+- Owner observations recorded without exact on-screen texts (P-4, P-5, P-6 OFF). Nothing was added.
+
+Limitations and deferred issues carried forward unchanged: KI-027 (temporary host, no
+device-specific restriction; the MacBook Air is **not** an approved production server), KI-028
+(check script silent LAN skip; fix before any reuse), KI-026 (reserved `Authorization` header —
+P-1 is its device evidence; client-asserted access context; browser pairing in memory), KI-023 (CI
+UI-launch flake, open), KI-025 (diagnostics to remove/restrict before external distribution), KI-029
+(Xcode warnings, reviewed, no code change), KI-003 (dev-only advisories; reviewed exceptions kept;
+`@capacitor/cli` upgrade tracked separately), KI-020 and Android device testing (deferred), KI-022 /
+KI-024 (M2), TestFlight (deferred, not authorised). Android Keystore storage (G-1 "when Android is in
+scope") is not in scope.
+
+Xcode warnings (KI-029, reviewed against source): the two `defaultMaxDuration` warnings concern an
+immutable Sendable constant read from a default argument, so they carry no data-race risk; the plugin
+warning concerns a block already delivered on the main queue; `registrationList` is Capacitor's own
+code; "recommended settings" would rewrite `project.pbxproj`. All are Swift 6 language-mode
+migration items, not gate defects. No application code was changed, so the validated evidence stands.
+
+**Recommendation (agent).** The gate evidence supports owner acceptance of G-1…G-9 **for the
+diagnostic-only temporary deployment**, provided the owner either closes E-1/E-2 or accepts them as
+recorded gaps. E-3 does not block acceptance if the temporary deployment is torn down (or kept
+diagnostic-only) before any real conversational data; a permanent host needs its own access-control
+design and a fixed check script (KI-027, KI-028). Acceptance of the gate would **not** authorise
+merging, M1 conversation work, real conversational data or TestFlight. Teardown of the temporary
+deployment is proposed to the owner separately and has **not** been performed.
+
+
+## Latest: deployment network verification (2026-12-14, docs only)
+Owner-reported on the MacBook Air (temporary host) + iPhone 15 Pro Max, deployment of `80b5c2c`:
+`check-deployment.sh` exit 0 (loopback-only listener, Serve 443, port 8735 preserved, no Funnel,
+verified HTTPS, `/api/session` 401). The script's LAN check skipped silently (KI-028); the owner's
+manual checks replace it: loopback 200, LAN IPv4 and IPv6 link-local refused (curl exit 7), iPhone
+Wi-Fi LAN test without Tailscale could not connect. Cellular: Tailscale off → not found (**P-7
+expected result**); Tailscale on → `/api/health` JSON as expected. Full record:
+`DEVICE-TESTING-IOS.md` → *2026-12-14 — deployment network verification*. **Not** native-app
+evidence: P-1…P-6 not run. Next: owner restores only the Xcode signing Team on the Mac's checkout
+(without applying `stash@{0}`), installs the gate build, then P-1…P-6.
+
+## Latest: temporary test deployment decision (2026-12-14, docs only)
+Owner decision: for gate testing, keep the existing tailnet policy (no new grants or tags, machine
+name and existing Serve handlers such as port 8735 unchanged). The MacBook Air is a **temporary
+development and device-acceptance host, not the permanent production server**. Conditions: diagnostic
+data only; all gate requirements kept; no change to the milestone acceptance criteria or ADRs.
+
+G-5 requirement check (VERIFIED FACT, `milestones/M0.1.md`, approved text): "No unauthorised public
+exposure of the inference server"; evidence: "Deployment config review; external reachability
+check". ADR-0007 recommends Serve "to the owner's own devices" and sets no per-device rule. The
+"owner-only grant" wording in `SECURITY.md` and this file was agent-written and went beyond that text.
+It is corrected, not relaxed: G-5 is still loopback bind + Serve, no Funnel, no LAN reachability and
+P-7. The missing device-specific restriction is recorded as KI-027.
+
+Membership and sharing check (read-only, netmap seen from another node in the same tailnet,
+`tailscale status --json`; VERIFIED FACT): 1 human user; all 11 untagged peers belong to that user,
+including the MacBook Air (untagged); 1 tagged device (unrelated infrastructure); 0 shared-in nodes.
+Two device names under the account contain other people's first names. If others use those
+devices, they can reach the endpoint (they still need a device token for every route except
+`/api/health`). **Not provable from a netmap (owner check in the admin console pending):** users
+without devices, pending invites, and whether the MacBook Air is shared to anyone outside the tailnet.
+
+Docs corrected: `SECURITY.md`, `DEPLOYMENT.md` (temporary-deployment note, §4 teardown that removes
+only Aura's Serve handler and keeps volumes), `KNOWN-ISSUES.md` (KI-027), this file. Not touched, by
+owner scope: milestone criteria, ADRs, CHANGELOG, PROJECT-STATE, traceability.
+
+## iOS workflow recovery (2026-12-14)
+Recovery check (VERIFIED FACT): local `milestone/m01-security-gate` = `origin` = `450391b`, clean
+tree, no other worktrees; `main` = `827677b`, tag `v0.0.1` unchanged. Nothing was found that the
+repository did not already record.
+
+**Correction:** the 2026-12-10 readiness report said "AUTOMATED VALIDATION complete on `30c0e4c`".
+That was wrong. **No iOS run on the gate branch has passed, and the archive ATS check (G-4) has never
+run there.** The status is now *automated validation incomplete*.
+
+iOS failures on the gate branch, classified from logs and the `ios-test-results-450391b…` artifact:
+- iOS [48554146871](https://github.com/dlroqa/Aura/actions/runs/48554146871) (`450391b`, docs only, code = `30c0e4c`): MEASURED RESULT
+  unit tests 66/66 ✓ (incl. `testInvalidCertificateIsRejected`, `AURA_TLS_REJECTION` logged). UI
+  tests 3/4 ✓; `testLaunchRendersSharedUIAndNavigates` failed at `AuraUITests.swift:28`, inside
+  `app.launch()`: no automation session for 247 s, then "Application 'io.github.dlroqa.aura' does not
+  have a process ID". This is the KI-023 signature (same message as runs 48328334550 and
+  48398465370). It is not an assertion failure: the test never reached its first check. The same test
+  passed on identical code in run 48550094100.
+- iOS 48550094100 (`30c0e4c`): tests 70/70 ✓. The *Launch screenshots* step wrote the light
+  screenshot, then `simctl ui appearance dark` failed with `SimError 405` "Unable to lookup in
+  current state: Shutdown". That step is unchanged from `main` and passed in all 11 other runs that
+  reached it (`gh run list --workflow iOS`, 26 runs checked).
+- Structural cause (VERIFIED FACT, `ios.yml` before the fix): the unsigned archive and *Verify archive
+  contents* (incl. the archive ATS check) had the default `success()` condition. Any simulator
+  failure therefore skipped them, although the generic-iOS Release archive does not use the
+  simulator.
+
+Correction (iOS workflow recovery commit, `ios.yml` only, no app or test code changed):
+- The archive step runs if `!cancelled()` and Capacitor sync succeeded. Archive verification runs if
+  the archive succeeded. Screenshots run if the app was installed. Simulator packaging (and its
+  artifact upload) runs if the simulator build succeeded. **A failed step still fails the job**, so
+  test failures stay visible and the job stays red.
+- The screenshot step now checks the simulator's state before each mode. If it is not `Booted`, the
+  step emits a `::warning::` and boots it with `simctl bootstatus -b`. Both screenshots are still
+  required.
+- No retries were added, no tests were skipped and no assertions were changed. KI-023 stays **open**.
+- Preflight: actionlint 1.7.12 (checksum-verified, same pin as the Security workflow) ✓ on all
+  workflows. shellcheck runs in the Security workflow.
+
+Result on `359f55b` (MEASURED RESULT, logs and artifacts inspected):
+- iOS [49292282558](https://github.com/dlroqa/Aura/actions/runs/49292282558) ✓, every step. Tests **70/70, 0 failed, 0 skipped** (xcresult
+  summary): 66 XCTest incl. `testInvalidCertificateIsRejected` (`AURA_TLS_REJECTION code=-1202`),
+  4 XCUITest. App Intents metadata ✓. Launch screenshots light + dark ✓. `ARCHIVE SUCCEEDED`
+  (Release, generic iOS, arm64, CFBundleVersion 27.1). *Verify archive contents* ✓, incl. **no
+  `NSAppTransportSecurity`** in the archived app or Live Activity `Info.plist`. The agent also
+  checked the two plists in the `ios-test-results-359f55b…` artifact (`archive-info/`): 0 matches,
+  no `NSAllowsArbitraryLoads` / `NSExceptionDomains`. Simulator app packaged. TestFlight skipped.
+- CI [49292282605](https://github.com/dlroqa/Aura/actions/runs/49292282605) ✓ 5/5 (Vitest 31; Playwright 113 passed / 2 skipped; pytest 73; Android G-6 on debug +
+  release APKs; container). Security [49292282356](https://github.com/dlroqa/Aura/actions/runs/49292282356) ✓ 3/3.
+- KNOWN LIMITATION: KI-023 did not occur in this run, and the simulator stayed booted (no
+  `::warning::`). So the new run-after-failure conditions and the re-boot branch are verified only by
+  actionlint and review, not yet by a run that took them. The pre-existing build warning
+  "Metadata extraction skipped, no AppIntents.framework dependency found" also appears in the
+  450391b build; the app's own metadata check passed.
+- The pre-existing `.github/workflows/ios.yml` IDE warning on `environment: testflight` reflects
+  that the environment was never created (TestFlight deferred). It is not an error in Actions.
+
+**G-4 automated evidence is now complete.** P-5 (device) remains.
+
+
+## Latest: foundation release and M1 entry security gate (2026-12-10)
+
+### Foundation release (done, owner-authorised)
+- PR [#1](https://github.com/dlroqa/Aura/pull/1) `milestone/m00-foundation` → `main`: 18 checks ✓,
+  2 skipping (TestFlight jobs, not authorised). iOS push 48542679479 and PR 48542687391 ✓ (41 XCTest
+  + 3 XCUITest, 0 failures, log-inspected). Merged with a merge commit:
+  `827677ba2ef85517bc969c432c73a94773497063` (parents `6265e69`, `630a697`; tree = `630a697`).
+  `git diff 87b39c1 827677b` outside `docs/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`
+  is **empty**: the merged application code equals the accepted release candidate.
+- Annotated tag `v0.0.1`: object `e596a7278eafe95660c527039bd1f089606dcc24` → `827677b`, pushed.
+  Diagnostic foundation only; no App Store, TestFlight or public distribution.
+- `main` has no branch protection or rulesets (`protected: false`), so GitHub enforces no required
+  checks; all PR workflows were treated as required and were green before merging.
+- **Repository description and topics: BLOCKED for the agent** (`gh repo edit` → HTTP 403
+  "Resource not accessible by integration"). Owner, manually: github.com/dlroqa/Aura → gear icon next
+  to *About* → Description: "A lightweight, voice-first personal AI companion with natural
+  conversation, persistent memory, configurable inference, and private connectivity. iOS-first." →
+  Topics: `conversational-ai voice-assistant personal-ai ios swift react fastapi local-ai ai-memory
+  full-duplex privacy-first capacitor` → *Save changes*. Visibility and licence were not changed.
+  Note: `full-duplex` describes the goal (Haru, M3+); the current pipeline is not full-duplex.
+
+### G-1…G-9 acceptance readiness report (gate branch `milestone/m01-security-gate`)
+Status (corrected 2026-12-14): automated validation was **not** complete on `30c0e4c`. It **is complete on `359f55b`** (*iOS workflow recovery* above). **Superseded 2026-12-14 by *Final security gate acceptance report* (P-1…P-7 PASS on `cb7bef5`). Not accepted.** The table below is kept as written before the device checks.
+Evidence types: **A** = automated in GitHub Actions (simulator/browser/server, mocked network where
+stated); **I** = instrumented (CI test against a real local TLS server, APK binary inspection);
+**O** = owner-confirmed on the Mac/iPhone (not yet run).
+
+| Gate | Control (implementation) | A / I evidence (runs below) | O: owner | Ready? |
+| --- | --- | --- | --- | --- |
+| G-1 | Keychain, `AfterFirstUnlockThisDeviceOnly`, not synchronisable (`KeychainCredentialStore`) | A: `KeychainCredentialStoreTests` round trip + accessibility attribute + non-sync (real Security framework, simulator) | P-1, P-2, P-3 | pending P-1…P-3 |
+| G-2 | Token never in WebView storage; native-only after pairing; browser memory-only | A: Playwright `pairing.spec.ts` ×5 browsers (localStorage, sessionStorage, IndexedDB, Cache Storage, cookies, console, DOM; real FastAPI + real tokens); Vitest `pairing.test.ts` (7); XCTest bridge-JSON-has-no-token, no cookies | — | automated ✓ |
+| G-3 | Pair verifies `/api/session`; origin binding; re-pair; 401 → credential deleted; local unpair ≠ revoke | A: XCTest (stub `URLProtocol`) pairing/origin/revocation/503-not-revoked/unpair; Playwright revoke + unpair against the real server | P-1, P-4 | pending P-1, P-4 |
+| G-4 | HTTPS-only origin; no ATS exception; system trust; redirects refused | A: XCTest origin/path/redirect (no request reaches the redirect target); source + archive ATS checks. I: `testInvalidCertificateIsRejected` against a self-signed TLS server in the iOS job (ran, not skipped: `AURA_TLS_REJECTION code=-1202`); archive ATS check ✓ on `359f55b` (iOS 49292282558) | P-5 | pending P-5 |
+| G-5 | No unauthorised public exposure: loopback bind; Tailscale Serve (not Funnel). Temporary test deployment keeps the existing tailnet policy, so access inside the tailnet is **not** device-restricted (KI-027) | Docs + `scripts/check-deployment.sh` (not runnable in CI) | Mac script output + P-7: **recorded 2026-12-14** (owner-reported; manual LAN checks replace the silently skipped script check, KI-028) | owner evidence ✓; acceptance pending |
+| G-6 | No cleartext / mixed content on Android, any build type | I: `check-apk-cleartext.sh` on debug **and** release APKs: "no cleartext or mixed-content allowance" (CI 48550094094); negative test on the M0 APK detected both allowances | — | automated ✓ |
+| G-7 | ADR-0010; access classes; locked activation off by default; stop always allowed; unknown → locked | A: pytest `test_access_policy.py` (sensitive/admin 403 for missing/locked/unknown/malformed contexts); XCTest policy table (locked start denied unless enabled; stop always allowed), activation defaults off, sensitive request while locked never sent. The lock-screen intent calls this policy first (code; the intent itself is exercised only by P-6) | P-6; **ADR-0010 approval** | pending P-6 + approval |
+| G-8 | Explicit public allow-list (`/api/health`); start-up fails on unclassified routes; WebSocket on `/api` refused (1008) | A: pytest routes enumerated from the app: missing/malformed/invalid/revoked → 401; unclassified HTTP and WebSocket routes fail start-up; CORS preflight | — | automated ✓ |
+| G-9 | Real iPhone ↔ deployed HTTPS endpoint | none possible in CI | P-1 (+ P-4, P-7) | **owner only** |
+
+Runs on `30c0e4c`: CI [48550094094](https://github.com/dlroqa/Aura/actions/runs/48550094094) ✓ 5/5
+(Vitest 31, Playwright 113 passed / 2 skipped, pytest 73, Android incl. G-6, container); Security
+[48550094166](https://github.com/dlroqa/Aura/actions/runs/48550094166) ✓ 3/3; iOS
+[48550094100](https://github.com/dlroqa/Aura/actions/runs/48550094100) ✗ **overall** — Swift build ✓; tests ✓ **70/70, 0 failures**: 66 XCTest (incl. 21 `SecurityGateTests`, 3 `KeychainCredentialStoreTests`, `testInvalidCertificateIsRejected` **ran and passed** against the CI self-signed TLS server: `AURA_TLS_REJECTION code=-1202`) + 4 XCUITest (incl. `testPairingCardRejectsInsecureServerAddress`). Then the *Launch screenshots* step failed: the simulator was `Shutdown` before the dark-mode switch (`SimError 405`, exit 149) after the light screenshot was written; so the unsigned archive and **archive ATS check did not run**. Classified as a simulator/runner failure (ENGINEERING HYPOTHESIS: all tests had passed; an app process cannot shut the simulator down). Not re-runnable by the agent token; the archive check must pass on the next iOS run (docs commit on identical code) before G-4 is complete
+
+Earlier failures on `2a69cb8`, classified from logs: iOS 48548577309 Swift compile error in the new
+`AuraSecurity.swift` (fixed `30c0e4c`); CI 48548577373 e2e: 6 Settings visual diffs from the
+intentional new card, inspected; baselines replaced from that run's CI images (`de04850`). No
+assertion was weakened and no test was skipped.
+
+Rendered pairing UI (CI, no credentials visible): browser `pairing-paired.png`,
+`pairing-rejected-dark.png` in artifact `screenshots-30c0e4c…` (5 browser projects; the paired view
+shows only a throwaway CI device id); iOS simulator `ios-pairing`, `ios-pairing-insecure-rejected` in
+`ios-screenshots-30c0e4c…`. Accessibility: axe on the pairing card (Playwright, 5 projects) ✓; labelled
+inputs, status/message regions with test ids; XCUITest finds the card, toggle and error text through
+the accessibility tree.
+
+Review notes (requested): **CORS** allows only `Authorization` and `Aura-Access-Context` headers and
+configured origins; the native client does not depend on CORS. **WebSocket**: no WebSocket routes;
+any `/api` WebSocket is refused before routing; a future one must be classified and authenticated
+from the `Authorization` handshake header (no query tokens; `SECURITY.md` → *Future transports*).
+**Streaming HTTP**: the native client buffers today; streaming (M1) must reuse `SecureServerClient`
+(same origin binding, redirect refusal, header injection) via a native streaming bridge, not the
+WebView. **Origin validation**: native requests go only to the bound origin and fixed `/api/` paths.
+**Inference credentials**: server-side only, never sent to clients (M1 provider adapters).
+**Diagnostics (KI-025)**: unchanged; still to be removed or restricted to development builds before
+any external distribution (owner decision). Known limitations: KI-026 (`Authorization` is an
+Apple-reserved header; P-1 is the evidence that it is sent), simulator ≠ iPhone, Funnel default
+state documented inconsistently by Tailscale (the check script verifies it is off).
+
+**Stop.** The agent does not mark the gate accepted, does not merge the gate branch, does not begin
+M1 conversation work and sends no real conversational data. Owner next steps: `PROJECT-STATE.md` →
+*Immediate next action*.
 
 ## Latest: owner acceptance of M0 + M0.1 (2026-12-10, docs only)
 - The owner formally accepted M0 + M0.1 as the completed **diagnostic foundation**: release

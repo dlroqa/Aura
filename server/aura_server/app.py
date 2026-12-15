@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import __version__
+from .access import ACCESS_CONTEXT_HEADER, AccessClass, api_route, check_routes
 from .auth import BearerAuthMiddleware, Device, TokenStore
 from .config import Settings
 
@@ -45,23 +46,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Aura", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     # Starlette: the last-added middleware is the outermost. Auth is added first so CORS wraps it and
     # 401 responses still carry CORS headers for allowed origins (the client can read the status).
-    app.add_middleware(BearerAuthMiddleware, store=TokenStore(settings.tokens_file))
+    app.add_middleware(
+        BearerAuthMiddleware, store=TokenStore(settings.tokens_file), routes=lambda: app.router.routes
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.allowed_origins),
         allow_methods=["GET"],
-        allow_headers=["Authorization"],
+        allow_headers=["Authorization", ACCESS_CONTEXT_HEADER],
         allow_credentials=False,  # bearer header, not cookies
     )
 
-    @app.get("/api/health", response_model=Health)
+    # Every /api route declares its access class (ADR-0010). PUBLIC is the explicit allow-list:
+    # /api/health returns only service name, version, API version and feature flags.
+    @api_route(app, "/api/health", AccessClass.PUBLIC, response_model=Health)
     def health() -> Health:
         return Health(version=__version__, api_version=API_VERSION, features=Features())
 
-    @app.get("/api/session", response_model=SessionInfo)
+    @api_route(app, "/api/session", AccessClass.GENERAL, response_model=SessionInfo)
     def session(request: Request) -> SessionInfo:
         device: Device = request.scope["state"]["device"]
         return SessionInfo(device_id=device.id, device_name=device.name)
+
+    check_routes(app.router.routes)  # fail at start-up if any /api route is unclassified
 
     if settings.web_dist is not None and (settings.web_dist / "index.html").is_file():
         app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")

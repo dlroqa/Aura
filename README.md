@@ -7,11 +7,12 @@
 A lightweight, voice-first personal AI companion with natural conversation, persistent memory,
 configurable inference and private connectivity. **iOS-first.**
 
-> **Status — v0.0.1, diagnostic foundation (M0 + M0.1), owner-accepted 2026-12-10.**
-> Aura today is an installable app shell with native iOS audio-session diagnostics, a FastAPI
-> backend and a CI/test pipeline. **It does not hold conversations yet**: no speech recognition,
-> no AI replies, no synthesized speech, no conversational memory. The next step is the mandatory
-> M1 entry **security gate**, followed by the text conversation harness (M1).
+> **Status — v0.0.1 diagnostic foundation (M0 + M0.1, accepted 2026-12-10) plus the M1 entry
+> security gate (accepted 2026-12-14).** Aura today is an installable app shell with native iOS
+> audio-session diagnostics, Keychain-backed device pairing over HTTPS, a FastAPI backend and a
+> CI/test pipeline. **It does not hold conversations yet**: no speech recognition, no AI replies, no
+> synthesized speech, no conversational memory. Next: the text conversation harness (M1), now in
+> planning and architectural verification.
 > Live status: [docs/PROJECT-STATE.md](docs/PROJECT-STATE.md).
 
 ## Vision
@@ -38,7 +39,7 @@ There is no continuous standby microphone on iOS.
 | Optional [Memorilla](https://github.com/snap-stanford/memorilla) integration | PLANNED, optional (M7; needs an 80 GB GPU) |
 | Hands-free activation and termination | PARTIAL: Siri/Shortcuts activation and Shortcuts/Action-button stop work under tested conditions; voice termination planned (M2) |
 | Locked-screen and background conversational operation | PARTIAL: diagnostic capture only; conversation planned (M5/M6) |
-| Private, secure connectivity | PARTIAL: server token auth done; pairing, Keychain and HTTPS deployment in the M1 security gate |
+| Private, secure connectivity | IMPLEMENTED (security gate, accepted 2026-12-14): Keychain pairing, revocation, HTTPS-only transport, lock-screen access policy, Tailscale Serve guide. Deployment accepted for a temporary diagnostic host only; permanent hosting pending |
 
 Haru and Memorilla are **planned integrations**; neither is implemented or verified in Aura.
 
@@ -63,14 +64,16 @@ production-ready locked-screen conversation.
 
 ## Screenshots
 
-Rendered by the CI Playwright suite (WebKit, iPhone 15 viewport) on the foundation commit
-`c5f2198` — artifact `screenshots-86bdd04…` of
-[CI run 48538230444](https://github.com/dlroqa/Aura/actions/runs/48538230444). These are browser
-renderings of the shared UI, not device photos.
+Rendered by the CI Playwright suite (WebKit, iPhone 15 viewport). Settings: security-gate commit
+`cb7bef5`, artifact `screenshots-cb7bef5…` of
+[CI run 49448392388](https://github.com/dlroqa/Aura/actions/runs/49448392388) (adds the *Security &
+pairing* card). Talk, History, Memory: foundation commit `c5f2198`, artifact `screenshots-86bdd04…`
+of [CI run 48538230444](https://github.com/dlroqa/Aura/actions/runs/48538230444); byte-identical in
+the gate run. These are browser renderings of the shared UI, not device photos.
 
 | Talk (light) | Talk (dark) | History (light) | Memory (dark) | Settings (light) | Settings (dark) |
 | --- | --- | --- | --- | --- | --- |
-| <img src="docs/images/talk-light.png" width="140" alt="Talk screen, light theme: Standby orb, server connected, microphone button, not-available-yet notice"> | <img src="docs/images/talk-dark.png" width="140" alt="Talk screen, dark theme"> | <img src="docs/images/history-light.png" width="140" alt="History screen, light theme, marked not available yet"> | <img src="docs/images/memory-dark.png" width="140" alt="Memory screen, dark theme, marked not available yet"> | <img src="docs/images/settings-light.png" width="140" alt="Settings screen, light theme: appearance, server address, microphone probe"> | <img src="docs/images/settings-dark.png" width="140" alt="Settings screen, dark theme"> |
+| <img src="docs/images/talk-light.png" width="140" alt="Talk screen, light theme: Standby orb, server connected, microphone button, not-available-yet notice"> | <img src="docs/images/talk-dark.png" width="140" alt="Talk screen, dark theme"> | <img src="docs/images/history-light.png" width="140" alt="History screen, light theme, marked not available yet"> | <img src="docs/images/memory-dark.png" width="140" alt="Memory screen, dark theme, marked not available yet"> | <img src="docs/images/settings-light.png" width="140" alt="Settings screen, light theme: appearance, server address, security and pairing card"> | <img src="docs/images/settings-dark.png" width="140" alt="Settings screen, dark theme"> |
 
 ## Development progress
 
@@ -78,8 +81,8 @@ renderings of the shared UI, not device photos.
 | --- | --- | --- | --- | --- |
 | M0 — Foundation | **ACCEPTED** (2026-12-10) | Installable shell, backend, CI | UI shell, health API, PWA, Android APK, mic probe, CI | [M0](docs/milestones/M0.md) |
 | M0.1 — iOS engineering readiness | **ACCEPTED** (2026-12-10, RC `87b39c1`) | iOS shell, Siri activation, native audio feasibility | iOS shell, App Intents, `.voiceChat` capture, Live Activity, locked start (warm), server auth, security workflow | [M0.1](docs/milestones/M0.1.md) |
-| M1 entry security gate | PLANNED (authorised 2026-12-10) | Keychain tokens, pairing/revocation, HTTPS-only, private deployment (Tailscale Serve), lock-screen privacy policy (G-1…G-9) | — | [M0.1 → gate](docs/milestones/M0.1.md) |
-| M1 — Text conversation harness | PLANNED | Provider config, streaming text, history | — | [Roadmap](docs/ROADMAP.md) |
+| M1 entry security gate | **ACCEPTED** (2026-12-14, code `359f55b`) | Keychain tokens, pairing/revocation, HTTPS-only, private deployment (Tailscale Serve), lock-screen privacy policy (G-1…G-9) | CI ✓, Security ✓, iOS ✓ (66 + 4 tests, archive ATS check ✓) on `cb7bef5` [iOS 49448392259](https://github.com/dlroqa/Aura/actions/runs/49448392259); owner device checks P-1…P-7 PASS (iPhone 15 Pro Max, iOS 26.6.2) | [Acceptance](docs/milestones/M0.1.md#owner-acceptance-of-the-m1-entry-security-gate-2026-12-14) |
+| M1 — Text conversation harness | PLANNING (authorised 2026-12-14: planning, ADR-0011…0014 drafts, verification spike; implementation awaits ADR approval) | Provider config, streaming text, history | — | [Proposed spec](docs/milestones/M1.md) |
 | M2 — Streaming voice & natural termination | PLANNED | Native audio → streaming STT/TTS; Aura-owned voice termination | — | [ADR-0009](docs/adr/0009-aura-owned-session-lifecycle.md) |
 | M3 — Haru native full-duplex speech | PLANNED | Haru adapter, duplex audio | Needs a GPU host | [Roadmap](docs/ROADMAP.md) |
 | M4 — Lite Memory | PLANNED | Local memory with correction/deletion | — | [Roadmap](docs/ROADMAP.md) |
@@ -152,13 +155,17 @@ docker compose up --build                # backend + built UI on http://127.0.0.
 - **TestFlight:** pipeline prepared but **deferred** (not set up, no uploads).
 - **Android APK:** download `aura-android-debug-apk-<sha>` from a green CI run;
   [docs/DEVICE-TESTING.md](docs/DEVICE-TESTING.md).
-- **Secure HTTPS deployment:** being implemented in the M1 security gate (preferred: Tailscale
-  Serve, private to your tailnet). Until then, do not expose the backend beyond localhost.
+- **Secure HTTPS deployment:** Tailscale Serve, private to your tailnet:
+  [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (accepted for a temporary diagnostic host; permanent hosting pending). Never
+  expose the backend beyond localhost otherwise.
 
 ## Latest verified validation
 
 Foundation commit `c5f2198` (application code identical to the accepted release candidate
-`87b39c1`). All runs are GitHub Actions; simulator ≠ iPhone.
+`87b39c1`), released as `v0.0.1`. Security gate branch `30c0e4c`: CI ✓ 5/5 (Vitest 31, Playwright
+113 passed / 2 skipped, pytest 73, Android incl. APK cleartext check) [48550094094](https://github.com/dlroqa/Aura/actions/runs/48550094094),
+Security ✓ [48550094166](https://github.com/dlroqa/Aura/actions/runs/48550094166), iOS tests ✓ 70/70 (run ✗: simulator shut down before the launch-screenshot/archive steps)
+[48550094100](https://github.com/dlroqa/Aura/actions/runs/48550094100). On `359f55b` all three workflows ✓: CI [49292282605](https://github.com/dlroqa/Aura/actions/runs/49292282605), Security [49292282356](https://github.com/dlroqa/Aura/actions/runs/49292282356), iOS [49292282558](https://github.com/dlroqa/Aura/actions/runs/49292282558) (70/70, archive ATS check ✓). Gate head `cb7bef5` (same code): CI [49448392388](https://github.com/dlroqa/Aura/actions/runs/49448392388), Security [49448392359](https://github.com/dlroqa/Aura/actions/runs/49448392359), iOS [49448392259](https://github.com/dlroqa/Aura/actions/runs/49448392259) all ✓; this build passed the owner's P-1…P-7 device checks. All runs are GitHub Actions; simulator ≠ iPhone.
 
 | Area | Result | Run |
 | --- | --- | --- |
@@ -170,6 +177,7 @@ Foundation commit `c5f2198` (application code identical to the accepted release 
 | iOS simulator (XCTest + XCUITest, metadata, unsigned archive) | ✓ 44 tests (41 XCTest + 3 XCUITest), 0 failures; App Intents metadata ✓; unsigned archive ✓ | [iOS 48538230442](https://github.com/dlroqa/Aura/actions/runs/48538230442) |
 | Security (gitleaks, actionlint, npm/pip audit) | ✓ 3/3 jobs | [Security 48538230430](https://github.com/dlroqa/Aura/actions/runs/48538230430) |
 | Physical iPhone (15 Pro Max, iOS 26.6.2, `87b39c1`) | U-1…U-4 PASSED; device rows in [DEVICE-TESTING-IOS](docs/DEVICE-TESTING-IOS.md) | owner + instrumented |
+| Physical iPhone, security gate (`cb7bef5`, signed Xcode build) | P-1…P-7 PASS (pairing, persistence, revocation, HTTPS-only, lock-screen policy, private reachability) | owner-reported |
 | Distribution | Unsigned archive only; no TestFlight, no signed build, no App Store | — |
 
 ## Known limitations
@@ -178,7 +186,7 @@ Foundation commit `c5f2198` (application code identical to the accepted release 
   does (one failure, D-4a, on a Bluetooth route remains open). Voice termination → M2 (KI-022).
 - **AirPods microphone routing** is inconsistent → M2 (KI-024).
 - **Cold-process locked activation** is not established; locked start is verified warm-process only (KI-012).
-- **Security gate pending**: no pairing UI, Keychain storage or HTTPS deployment yet (KI-021).
+- **Temporary diagnostic host only**: the accepted HTTPS deployment runs on a temporary host without device-specific network isolation (KI-027); its check script has a silent LAN skip (KI-028). No real conversational data until the owner authorises it.
 - **TestFlight** deferred; installation is via Xcode.
 - **No conversational functionality** yet (KI-001).
 - Intermittent iOS simulator UI-launch failure in CI (KI-023).

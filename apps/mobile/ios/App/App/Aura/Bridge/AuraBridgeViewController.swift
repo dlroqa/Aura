@@ -5,5 +5,6 @@ import Capacitor
 final class AuraBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(AuraSessionPlugin())
+        bridge?.registerPluginInstance(AuraPairingPlugin())
     }
 }

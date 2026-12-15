@@ -75,6 +75,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Capacitor sync (iOS)
+        id: cap-sync
         working-directory: apps/web
         run: npx cap sync ios
 
@@ -87,6 +88,7 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
 
       - name: Build for testing (simulator)
+        id: build-sim
         working-directory: apps/mobile/ios/App
         run: |
           set -euo pipefail
@@ -120,13 +122,42 @@ jobs:
           [ "$(plutil -extract NSSupportsLiveActivities raw -o - "$app/Info.plist")" = "true" ]
 
       - name: Install app and pre-grant microphone (simulator)
+        id: install
         run: |
           set -euo pipefail
           xcrun simctl install "$UDID" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
           xcrun simctl privacy "$UDID" grant microphone "$BUNDLE_ID"
 
+      - name: Untrusted local TLS server for the certificate-validation test (gate G-4)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/tls"
+          mkdir -p "$d"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$d/key.pem" -out "$d/cert.pem" \
+            -days 1 -subj "/CN=localhost" 2> "$d/openssl.log"
+          cat > "$d/serve.py" <<'PY'
+          import http.server, ssl, sys
+          d = sys.argv[1]
+          server = http.server.HTTPServer(("127.0.0.1", 8443), http.server.SimpleHTTPRequestHandler)
+          ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+          ctx.load_cert_chain(f"{d}/cert.pem", f"{d}/key.pem")
+          server.socket = ctx.wrap_socket(server.socket, server_side=True)
+          server.serve_forever()
+          PY
+          mkdir -p "$d/www"  # serve an empty directory, not the throwaway key
+          (cd "$d/www" && nohup python3 ../serve.py "$d" > ../server.log 2>&1 &)
+          for _ in $(seq 1 20); do curl -sk -o /dev/null https://localhost:8443/ && break; sleep 0.5; done
+          echo "with -k (no verification): HTTP $(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/)"
+          if curl -s -o /dev/null https://localhost:8443/; then
+            echo "::error::self-signed server was trusted by curl"; exit 1
+          fi
+          echo "certificate is untrusted by default, as intended"
+
       - name: Unit and UI tests (simulator)
         working-directory: apps/mobile/ios/App
+        env:
+          # xcodebuild passes TEST_RUNNER_-prefixed variables to the test runner without the prefix.
+          TEST_RUNNER_AURA_UNTRUSTED_TLS_URL: https://localhost:8443
         run: |
           set -euo pipefail
           xcodebuild test-without-building -project App.xcodeproj -scheme App \
@@ -134,6 +165,9 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/ios-tests.xcresult" \
             > "$RUNNER_TEMP/logs/test.log" 2>&1 || { tail -200 "$RUNNER_TEMP/logs/test.log"; exit 1; }
           grep -E "Test Case .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" "$RUNNER_TEMP/logs/test.log" || true
+          # Gate G-4: the certificate test must have run against the TLS server, not been skipped.
+          grep -E "testInvalidCertificateIsRejected\]' passed" "$RUNNER_TEMP/logs/test.log"
+          grep -E "AURA_TLS_REJECTION code=" "$RUNNER_TEMP/logs/test.log"
 
       - name: Test result summary and UI-test screenshots
         if: always()
@@ -146,11 +180,22 @@ jobs:
             ls -la "$RUNNER_TEMP/shots/uitest" || true
           fi
 
+      # The steps below run even when the simulator tests failed (KI-023), so that a simulator flake
+      # cannot hide the archive and its security checks. A failed step still fails the job; nothing
+      # here runs after a cancellation, and each step needs the step that produces its input.
       - name: Launch screenshots (simulator, light and dark)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/shots"
           for mode in light dark; do
+            # Run 48550094100: the simulator was Shutdown between the light and dark screenshots
+            # (SimError 405). Boot it again if needed, and say so; both screenshots stay required.
+            state=$(xcrun simctl list devices | grep -F "$UDID" | sed -E 's/.*\(([A-Za-z]+)\) *$/\1/' || true)
+            if [ "$state" != "Booted" ]; then
+              echo "::warning::simulator state before $mode screenshot: ${state:-unknown}; booting it again (KI-023)"
+              xcrun simctl bootstatus "$UDID" -b
+            fi
             xcrun simctl ui "$UDID" appearance "$mode"
             xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
             xcrun simctl launch "$UDID" "$BUNDLE_ID"
@@ -160,6 +205,8 @@ jobs:
           ls -la "$RUNNER_TEMP/shots"
 
       - name: Unsigned device archive (generic iOS, Release)
+        id: archive
+        if: ${{ !cancelled() && steps.cap-sync.outcome == 'success' }}
         working-directory: apps/mobile/ios/App
         run: |
           set -euo pipefail
@@ -171,6 +218,7 @@ jobs:
           tail -3 "$RUNNER_TEMP/logs/archive.log"
 
       - name: Verify archive contents
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
         run: |
           set -euo pipefail
           app="$RUNNER_TEMP/Aura.xcarchive/Products/Applications/App.app"
@@ -196,6 +244,10 @@ jobs:
           check NSExtension.NSExtensionPointIdentifier com.apple.widgetkit-extension
           plist="$app/Info.plist"
           plutil -extract NSMicrophoneUsageDescription raw -o - "$plist"
+          # Gate G-4: no App Transport Security exception in the shipped app.
+          if plutil -extract NSAppTransportSecurity xml1 -o - "$plist" > /dev/null 2>&1; then
+            echo "::error::NSAppTransportSecurity present in the archived Info.plist"; exit 1
+          fi
           test -f "$app/public/index.html"
           test -d "$app/Metadata.appintents"
           archs=$(lipo -archs "$app/App"); echo "archs: $archs"; [[ "$archs" == *arm64* ]]
@@ -205,6 +257,8 @@ jobs:
           echo "Unsigned archive verified. It is NOT installable on a device (no signature)."
 
       - name: Package simulator app (simulator only, not installable on iPhone)
+        id: package-sim
+        if: ${{ !cancelled() && steps.build-sim.outcome == 'success' }}
         run: |
           set -euo pipefail
           mkdir -p dist-ios
@@ -228,7 +282,8 @@ jobs:
             ${{ runner.temp }}/intents/
             ${{ runner.temp }}/archive-info/
           if-no-files-found: warn
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: ${{ !cancelled() && steps.package-sim.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aura-ios-simulator-app-${{ github.sha }}
           path: dist-ios/
