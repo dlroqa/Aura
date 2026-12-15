@@ -126,12 +126,26 @@ class FakeAdapter:
             self.closed += 1
 
 
+#: ``lease_probe``: 240 deltas × 0.5 s ≈ 120 s of streaming.
+LEASE_PROBE_DELTAS = 240
+
+
 def named_script(name: str) -> FakeScript:
     """Scripts selectable from a provider profile (``fake_script``) for manual and device testing."""
     if name == "default":
         return FakeScript()
     if name == "slow":  # about 20 s of streaming: time to cancel, lock or lose the network mid-reply
         return FakeScript(deltas=tuple(f"Synthetic sentence {i}. " for i in range(1, 41)), delay=0.5)
+    if name == "lease_probe":
+        # M1-9 only (server-enforced lease bound): about 120 s of steady output, so the reply is still
+        # flowing long after the expected bound (class-key grace ≈ 10 s + LEASE 20 s + TICK 1 s). A turn
+        # that ends earlier was ended by something else (lease, revocation, cancel, disconnect), and the
+        # stored error code says which. Within the production limits: one delta every 0.5 s (idle 60 s),
+        # 120 s < the total timeout and turn deadline (300 s), ≈ 6 KB < the reply cap (64 000 chars).
+        return FakeScript(
+            deltas=tuple(f"Synthetic probe sentence {i}. " for i in range(1, LEASE_PROBE_DELTAS + 1)),
+            delay=0.5,
+        )
     if name == "stall":
         return FakeScript(deltas=("Synthetic start. ",), failure=FakeFailure.STALL, fail_after=1)
     if name.startswith("fail_"):
@@ -140,4 +154,10 @@ def named_script(name: str) -> FakeScript:
     raise ValueError(f"unknown fake script {name!r}")
 
 
-NAMED_SCRIPTS: tuple[str, ...] = ("default", "slow", "stall", *(f"fail_{f.value}" for f in FakeFailure))
+NAMED_SCRIPTS: tuple[str, ...] = (
+    "default",
+    "slow",
+    "lease_probe",
+    "stall",
+    *(f"fail_{f.value}" for f in FakeFailure),
+)

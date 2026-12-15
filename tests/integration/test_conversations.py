@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -283,6 +284,37 @@ def test_lease_expiry_stops_a_stalled_upstream_without_any_event(tmp_path: Path)
     events = run(tmp_path, scenario, script="stall")
     assert names(events)[0] == "turn.started"
     assert events[-1][0] == "turn.failed" and events[-1][1]["error"]["code"] == "lease_expired"
+
+
+def test_lease_expiry_ends_a_flowing_lease_probe_reply_with_lease_expired(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """M1-9 server side, scaled down: the probe reply is still flowing (one delta every 0.5 s for
+    ≈ 120 s) when an unrenewed lease runs out; the turn ends with ``lease_expired`` — not completion,
+    not ``cancelled`` — the partial text is stored with that code, and the log names the lease."""
+
+    async def scenario(env: Env) -> tuple[list[tuple[str, Any]], dict[str, Any], float]:
+        env.app.state.leases.lease = 1.2
+        env.app.state.leases.tick = 0.05
+        cid = await new_conversation(env)
+        started = time.monotonic()
+        events = await collect(
+            await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+        )
+        elapsed = time.monotonic() - started
+        conversation = await (await env.client.request("GET", f"/api/conversations/{cid}")).json()
+        return events, conversation, elapsed
+
+    with caplog.at_level(logging.INFO, logger="aura_server"):
+        events, conversation, elapsed = run(tmp_path, scenario, script="lease_probe")
+    assert names(events).count("delta") >= 1
+    assert events[-1][0] == "turn.failed" and events[-1][1]["error"]["code"] == "lease_expired"
+    assert elapsed < 10  # the 120 s reply was cut by the lease, not completed
+    assistant = conversation["messages"][-1]
+    assert assistant["status"] == "cancelled" and assistant["error_code"] == "lease_expired"
+    assert assistant["content"].startswith("Synthetic probe sentence 1.")
+    log = caplog.text
+    assert "lease expired" in log and "ended: cancelled lease_expired" in log
 
 
 def test_lease_renewal_keeps_the_turn_alive(tmp_path: Path) -> None:

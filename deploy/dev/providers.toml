@@ -1,6 +1,9 @@
 # M1A development backend only (O-11): the deterministic fake provider, synthetic replies, no network,
-# no key. "slow" streams for about 20 s so cancel, lock and airplane-mode checks (M1-2, M1-3, M1-6, M1-9)
-# can interrupt a reply. No real provider is configured in M1A (D-1, D-7).
+# no key. "slow" streams for about 20 s so cancel, lock and airplane-mode checks (M1-2, M1-3, M1-6)
+# can interrupt a reply. "lease-probe" streams for about 120 s, far beyond the M1-9 security bound
+# (grace ≈ 10 s + lease 20 s + tick 1 s), so a turn that ends early was ended by the server's lease or
+# revocation enforcement (or by a cancel/disconnect, which the stored error code distinguishes), never
+# by ordinary completion. No real provider is configured in M1A (D-1, D-7).
 default = "synthetic"
 
 [[profiles]]
@@ -14,3 +17,9 @@ id = "synthetic-slow"
 display_name = "Synthetic, slow (fake provider)"
 kind = "fake"
 fake_script = "slow"
+
+[[profiles]]
+id = "synthetic-lease-probe"
+display_name = "Synthetic, lease probe ~120 s (fake provider, M1-9 only)"
+kind = "fake"
+fake_script = "lease_probe"

@@ -9,7 +9,7 @@ A TOML file named by ``AURA_PROVIDERS_FILE`` (stdlib ``tomllib``), edited by the
     id = "synthetic"
     display_name = "Synthetic (fake provider)"
     kind = "fake"                         # fake | openai_compatible
-    fake_script = "default"               # fake only: default | slow | stall | fail_<failure>
+    fake_script = "default"               # fake only: default | slow | lease_probe | stall | fail_<failure>
     # base_url = "https://…"  model = "…"  key_file = "/run/secrets/provider_key"
     # timeouts = { connect = 10, first_event = 60, idle = 60, total = 300 }
     # include_usage = false  token_limit_field = "max_completion_tokens"  max_output_tokens = 1024

@@ -205,4 +205,6 @@ def test_committed_development_profile_is_fake_only_and_keyless() -> None:
     path = Path(__file__).parents[2] / "deploy" / "dev" / "providers.toml"
     registry = load(path)
     assert registry.profiles and all(p.kind == "fake" and p.key is None for p in registry.profiles)
-    assert {p.fake_script for p in registry.profiles} == {"default", "slow"}
+    assert {p.fake_script for p in registry.profiles} == {"default", "slow", "lease_probe"}
+    default = registry.default
+    assert default is not None and default.id == "synthetic"  # the probe is selected only for the M1-9 run

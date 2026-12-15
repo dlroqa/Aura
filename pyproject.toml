@@ -41,7 +41,7 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "C4", "SIM"]
 
 [tool.mypy]
 strict = true
-files = ["server", "tests"]
+files = ["server", "tests", "scripts"]
 mypy_path = "server:tests/support"
 
 [tool.pytest.ini_options]

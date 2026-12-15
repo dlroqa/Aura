@@ -12,6 +12,8 @@ from dataclasses import dataclass
 import pytest
 
 from aura_server.errors import ErrorCode
+from aura_server.harness.leases import LEASE_SECONDS, TICK
+from aura_server.harness.turns import Limits
 from aura_server.inference import (
     ChatMessage,
     Completed,
@@ -170,3 +172,17 @@ def test_every_named_script_exists() -> None:
         assert isinstance(named_script(name), FakeScript)
     with pytest.raises(ValueError):
         named_script("unknown")
+
+
+def test_lease_probe_outlasts_the_m1_9_bound_within_the_production_limits() -> None:
+    """M1-9: the probe must still be streaming well after grace (≈ 10 s) + lease + tick, so only the
+    server's lease or revocation enforcement (or a cancel/disconnect, told apart by the stored error
+    code) can end it early — and it must never need a relaxed production limit."""
+    script = named_script("lease_probe")
+    duration = script.delay * len(script.deltas)
+    production, limits = Timeouts(), Limits()
+    assert duration >= 3 * (10.0 + LEASE_SECONDS + TICK)  # ≈ 120 s against a ≈ 31 s bound
+    assert script.delay < production.first_event and script.delay < production.idle
+    assert duration < production.total and duration < limits.turn_deadline
+    assert sum(len(d) for d in script.deltas) < limits.max_reply_chars
+    assert script.failure is None and not script.tool_calls
