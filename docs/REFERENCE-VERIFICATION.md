@@ -385,19 +385,9 @@ Branch `milestone/m01-conversation` from `main` @ `d32a6dd`. Labels per `ENGINEE
   (URLSession.AsyncBytes, URLResponse)` (also `bytes(from:delegate:)`); Secure Enclave P-256
   `init(compactRepresentable:accessControl:authenticationContext:)` (iOS 13.0+) whose **default
   `accessControl` is `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`** (Aura must override it,
-  ADR-0014). VERIFIED.
-- **Spike CI results (`79977da`; iOS [49476327108](https://github.com/dlroqa/Aura/actions/runs/49476327108),
-  log inspected; attempt 1 ✗ only because of KI-030, owner re-run attempt 2 ✓).** VERIFIED, iOS 27.2 SDK `Foundation` interface:
-  `public func bytes(for request: Foundation::URLRequest, delegate: (any Foundation::URLSessionTaskDelegate)? = nil) async throws -> (Foundation::URLSession.Foundation::AsyncBytes, Foundation::URLResponse)`
-  (the adjacent `@available(… iOS 18.0 …)` belongs to the `Failure` typealias, not to this method;
-  the method's own availability line was outside the captured context — irrelevant at the iOS 26.0
-  deployment target, which exceeds every captured availability). VERIFIED, `CryptoKit` interface:
-  two `SecureEnclave` P-256 `PrivateKey` initialisers
-  `init(compactRepresentable: Swift::Bool = true, accessControl: Security::SecAccessControl = …, authenticationContext: LocalAuthentication::LAContext? = nil) throws`
-  under `@available(iOS 13.0, …)`; the captured context does not show which is `Signing` and which
-  `KeyAgreement` (both share the signature). Also present: Secure Enclave `MLDSA65` keys with
-  `accessControl:`. Still UNVERIFIED (device): a `WhenUnlockedThisDeviceOnly` Secure Enclave key
-  cannot sign while locked (M1-9).
+  ADR-0014). VERIFIED. Two initialisers with this signature are captured; the captured context does
+  not show which is `Signing` and which `KeyAgreement` (identical signatures). The `iOS 18.0`
+  attribute adjacent to `bytes(for:delegate:)` belongs to the `Failure` typealias, not the method.
 - **Harness spike (added 2026-12-15, report-only iOS step).** Prints the SDK `sqlite3.h` version,
   the **simulator** runtime `libsqlite3` version, compile options and default `secure_delete`, and
   the `NSFileProtectionComplete`, CloudKit `encryptedValues`/`privateCloudDatabase` and

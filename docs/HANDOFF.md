@@ -17,7 +17,8 @@ session; GitHub Actions remains the validation environment)._
   pushed while it ran): ✗ only `testInvalidCertificateIsRejected` (`-1001` timeout, KI-030; code
   identical to green `388ab06`); spike declarations `bytes(for:delegate:)` and Secure Enclave
   `accessControl:` initialisers now VERIFIED (`REFERENCE-VERIFICATION.md`).
-- Owner re-ran it (attempt 2, 06:31Z; the agent held its push so the re-run was not cancelled): ✓
+- Re-run attempt 2 (06:31Z, account `dlroqa`; the parallel session's commit `a7e386e` says it re-ran
+  the job; this session held its push so the re-run was not cancelled): ✓
   66/66 XCTest incl. `testInvalidCertificateIsRejected` (`code=-1202`), 4/4 XCUITest, archive build
   39.2. KI-030 stays OPEN (a passing re-run is not a resolution).
 - Added a report-only iOS step for the simulator SQLite runtime and storage declarations.
@@ -26,6 +27,10 @@ session; GitHub Actions remains the validation environment)._
   server-authoritative warm tier, read-only class-A iPhone cache, phone-bridged CloudKit cold tier,
   deletion propagation, backup/migration/rollback). CloudKit zone-deletion and error declarations added
   to the report-only spike.
+- Parallel session: `a7e386e` ("M1 entry security gate acceptance" session) was pushed 8 s after
+  `b062215` with overlapping KI-030 and spike records; duplicates consolidated in the next commit.
+  Its finding is kept: the Secure Enclave initialiser's default accessibility is `AfterFirstUnlock`, so
+  ADR-0014 requires an explicit `WhenUnlockedThisDeviceOnly` access control.
 - Next: owner decisions; until then no code governed by ADR-0011…0017.
 
 ## Gate merge and M1 planning start (2026-12-15)
