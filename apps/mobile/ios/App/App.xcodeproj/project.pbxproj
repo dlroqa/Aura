@@ -25,9 +25,11 @@
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		52C9A8885781817FD7735B2F /* SecurityGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FD7A4578B9C7ADBAE5AEAAE /* SecurityGateTests.swift */; };
+		313AC746140CF149B2A76901 /* ConversationStreamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DF76DD3AA34D89D84A5B16C /* ConversationStreamTests.swift */; };
 		00D054F16C8BDDF232594FE6 /* ProofKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E58CBEB010353A6C388FD550 /* ProofKeyTests.swift */; };
 		5FAD772B375083E45069F914 /* NativeAudioSessionDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ECF77740D2F232F322C2290 /* NativeAudioSessionDriver.swift */; };
 		622DEC2B5C3034CFC8B85CA0 /* AuraPairingPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A38C992502FD6866E72E6C35 /* AuraPairingPlugin.swift */; };
+		F8E063E460A36D21DF79B76E /* AuraConversationPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00CCF2ACF201F6671E49DEC /* AuraConversationPlugin.swift */; };
 		743E69DD7AB74A0C8CB0DDA9 /* AudioLevelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54DEE62A77A77AB3D6B9786F /* AudioLevelsTests.swift */; };
 		7D029C938DEEA6518A381791 /* LockScreenCheckIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71291D60749737A0F5016D62 /* LockScreenCheckIntent.swift */; };
 		86CF6D26F285D819EDB0AED8 /* AuraSessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1EBE2D16DCEBC62DA81DF6 /* AuraSessionController.swift */; };
@@ -105,6 +107,7 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		54DEE62A77A77AB3D6B9786F /* AudioLevelsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AudioLevelsTests.swift; sourceTree = "<group>"; };
 		5FD7A4578B9C7ADBAE5AEAAE /* SecurityGateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SecurityGateTests.swift; sourceTree = "<group>"; };
+		9DF76DD3AA34D89D84A5B16C /* ConversationStreamTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ConversationStreamTests.swift; sourceTree = "<group>"; };
 		E58CBEB010353A6C388FD550 /* ProofKeyTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProofKeyTests.swift; sourceTree = "<group>"; };
 		62DB472D08C43EBEDEBD6FD3 /* AuraShortcuts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuraShortcuts.swift; sourceTree = "<group>"; };
 		71291D60749737A0F5016D62 /* LockScreenCheckIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockScreenCheckIntent.swift; sourceTree = "<group>"; };
@@ -114,6 +117,7 @@
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		A38C992502FD6866E72E6C35 /* AuraPairingPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuraPairingPlugin.swift; sourceTree = "<group>"; };
+		D00CCF2ACF201F6671E49DEC /* AuraConversationPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuraConversationPlugin.swift; sourceTree = "<group>"; };
 		A621249EFEAFA42EAB38E439 /* AuraBridgeViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuraBridgeViewController.swift; sourceTree = "<group>"; };
 		A6F5AB62BE07EF22EFB690E1 /* ActivationTone.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ActivationTone.swift; sourceTree = "<group>"; };
 		B220F37983436E553A3ECA34 /* AuraLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AuraLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -215,6 +219,7 @@
 				C5D610FC0F84DD9961BE98F1 /* AuraSessionPlugin.swift */,
 				BF6FFA4EF9E8A898F4C19EAD /* SessionJSON.swift */,
 				A38C992502FD6866E72E6C35 /* AuraPairingPlugin.swift */,
+				D00CCF2ACF201F6671E49DEC /* AuraConversationPlugin.swift */,
 			);
 			name = Bridge;
 			path = Bridge;
@@ -301,6 +306,7 @@
 				19D24BA9EDCBF629074A9B5D /* AuraSessionControllerTests.swift */,
 				448C19BF47E84681A91EBFE4 /* LiveActivitySessionCoordinatorTests.swift */,
 				5FD7A4578B9C7ADBAE5AEAAE /* SecurityGateTests.swift */,
+				9DF76DD3AA34D89D84A5B16C /* ConversationStreamTests.swift */,
 				E58CBEB010353A6C388FD550 /* ProofKeyTests.swift */,
 			);
 			name = AppTests;
@@ -522,6 +528,7 @@
 				3ADA031827D0B94C02C09BD8 /* AuraSecurity.swift in Sources */,
 				B1ECDC5236C64B090A636EE9 /* AuraProofs.swift in Sources */,
 				622DEC2B5C3034CFC8B85CA0 /* AuraPairingPlugin.swift in Sources */,
+				F8E063E460A36D21DF79B76E /* AuraConversationPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -533,6 +540,7 @@
 				25B9247AB644816BFEABEE7F /* AuraSessionControllerTests.swift in Sources */,
 				4A0391FC3ED76E3A8B1D3C2F /* LiveActivitySessionCoordinatorTests.swift in Sources */,
 				52C9A8885781817FD7735B2F /* SecurityGateTests.swift in Sources */,
+				313AC746140CF149B2A76901 /* ConversationStreamTests.swift in Sources */,
 				00D054F16C8BDDF232594FE6 /* ProofKeyTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

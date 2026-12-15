@@ -481,6 +481,32 @@ final class ProofSession {
         }
     }
 
+    /// A signed `sensitive` request for the streaming client (ADR-0012 §4). The caller sends it with
+    /// `bytes(for:delegate:)`, feeds the response to `observe(_:)` and calls this again once if the
+    /// server answered `proof_stale`.
+    func signedStreamRequest(method: String, path: String, body: Data) async throws -> URLRequest {
+        let (credential, stored) = try loadEnrolled()
+        if case .deny(let reason) = LockScreenPolicy.decide(.serverRequest(.sensitive), context: accessContext()) {
+            throw SecureRequestError.deniedByPolicy(reason)
+        }
+        guard let url = credential.origin.url(forAPIPath: path) else { throw SecureRequestError.invalidPath }
+        let signer = try factory.loadKey(.unlock, blob: stored.unlockBlob, context: nil)
+        let proof = ProofContext(
+            origin: credential.origin, tokenId: credential.deviceId, signer: signer,
+            epoch: try await epoch(for: credential)
+        )
+        return try SecureServerClient.signedRequest(
+            url: url, method: method, target: path, body: body, token: credential.token, context: accessContext(),
+            proof: proof, now: now()
+        )
+    }
+
+    /// Records the epoch of a streamed response and applies the revocation path on 401.
+    func observe(_ response: SignedResponse) throws {
+        epochs.update(from: response.http)
+        try handleUnauthorized(response)
+    }
+
     private func loadEnrolled() throws -> (StoredCredential, StoredProofKeys) {
         guard accessContext() == .unlocked else { throw ProofError.locked }
         guard let credential = try credentials.load() else { throw SecureRequestError.notPaired }

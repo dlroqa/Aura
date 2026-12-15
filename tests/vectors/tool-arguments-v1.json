@@ -1,0 +1,53 @@
+{
+  "description": "Shared ADR-0014 §6 / ADR-0016 §4 confirmation vectors: canonical JSON of tool arguments (sorted keys, no whitespace, UTF-8, not ASCII-escaped) and its SHA-256. Python (server) and Swift (device) must produce exactly these. Synthetic values.",
+  "cases": [
+    {
+      "arguments": {
+        "text": "synthetic"
+      },
+      "canonical": "{\"text\":\"synthetic\"}",
+      "sha256": "1e1d1b95a088fb4bd75c54f76edbabd80e2dd84dfe50406d842945a52104eea7"
+    },
+    {
+      "arguments": {
+        "b": 2,
+        "a": "é ✓ ünïcode",
+        "c": true,
+        "d": false
+      },
+      "canonical": "{\"a\":\"é ✓ ünïcode\",\"b\":2,\"c\":true,\"d\":false}",
+      "sha256": "e8db4c81a31ab5b81d8099447e2a1ea475ab663771962c76963cc7016c69fa4c"
+    },
+    {
+      "arguments": {
+        "nested": {
+          "z": 1,
+          "a": [1, "two", null]
+        },
+        "path": "a/b",
+        "quote": "say \"hi\"\\ok"
+      },
+      "canonical": "{\"nested\":{\"a\":[1,\"two\",null],\"z\":1},\"path\":\"a/b\",\"quote\":\"say \\\"hi\\\"\\\\ok\"}",
+      "sha256": "7c2c45a2b6971a6dad7d564502ed4396eb052b66bfe1863f1684bce7648f66f1"
+    },
+    {
+      "arguments": {
+        "control": "line1\nline2\ttab\u0001end",
+        "empty": "",
+        "zero": 0,
+        "negative": -42
+      },
+      "canonical": "{\"control\":\"line1\\nline2\\ttab\\u0001end\",\"empty\":\"\",\"negative\":-42,\"zero\":0}",
+      "sha256": "1640ec03da3d972909843d8abd77073b701c9b5f9cdbd7b8e50c7679961c2bb4"
+    },
+    {
+      "arguments": {
+        "emoji": "🙂",
+        "Zed": 1,
+        "alpha": 2
+      },
+      "canonical": "{\"Zed\":1,\"alpha\":2,\"emoji\":\"🙂\"}",
+      "sha256": "d80f54d109dedbf67804e6624b8f2c34d72362a2e5a97d97ce9928b0e4f0e92d"
+    }
+  ]
+}

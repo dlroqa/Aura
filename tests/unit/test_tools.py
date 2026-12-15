@@ -335,3 +335,14 @@ def test_broker_cancel_all_cancels_pending_waits() -> None:
             await task
 
     asyncio.run(run())
+
+
+def test_canonical_arguments_match_the_shared_vector() -> None:
+    from pathlib import Path
+
+    vector = json.loads(
+        (Path(__file__).parents[1] / "vectors" / "tool-arguments-v1.json").read_text(encoding="utf-8")
+    )
+    for case in vector["cases"]:
+        assert canonical_arguments(case["arguments"]) == case["canonical"]
+        assert sha256_hex(case["canonical"]) == case["sha256"]

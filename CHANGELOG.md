@@ -69,6 +69,16 @@
   forgotten on unpair, revocation and re-pairing. XCTest `ProofKeyTests` with **software P-256
   stand-ins** (not Secure Enclave evidence). Gate test `testBridgeResultsNeverContainTheToken` extended
   for the new public `enrolled`/`keyId` fields.
+- **Step 8 — native iOS streaming bridge (ADR-0012 §4, ADR-0014 §4–§6, ADR-0016; A3/A10 native):**
+  `Aura/Bridge/AuraConversationPlugin.swift` (JS `AuraConversation`): signed conversation requests;
+  turn streams read with `URLSession.bytes(for:delegate:)` and the redirect-refusing delegate on the
+  task; byte-level SSE parser (complete events only, so split UTF-8 is safe); display-only events to the
+  WebView via `notifyListeners`; lease renewal at the server's `renew_interval`, stop on lock/resign
+  (connection closed, UI told to hide pending text); client-detected `stream.interrupted`; native tool
+  executor that re-validates its own registry (empty in production); native confirmation that
+  recomputes the canonical-argument SHA-256 and declines anything it cannot reproduce; delete-all through
+  a K_presence proof. Shared vector `tests/vectors/tool-arguments-v1.json` (pytest + XCTest). XCTest
+  `ConversationStreamTests` (stub streams, software keys).
 - **KI-031-F** (owner-approved corrective test change): deterministic time limit in
   `testSessionsAreTimeBounded` via an injected sleeper; new real-clock regression test.
 
