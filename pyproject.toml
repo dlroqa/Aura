@@ -8,6 +8,7 @@ description = "Aura conversational harness backend"
 version = "0.0.1"
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    "cryptography==51.0.1",
     "fastapi==0.166.0",
     "uvicorn==0.56.0",
 ]

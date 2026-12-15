@@ -195,7 +195,8 @@ jobs:
       - name: Smoke test
         run: |
           set -euo pipefail
-          docker run -d --name aura --read-only --tmpfs /tmp -v aura-ci-data:/data -p 127.0.0.1:8000:8000 aura-server:ci
+          docker run -d --name aura --read-only --tmpfs /tmp -v aura-ci-data:/data -p 127.0.0.1:8000:8000 \
+            -e AURA_PUBLIC_ORIGINS=https://aura.test aura-server:ci
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/api/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:8000/api/health | tee health.json
           python3 -c "import json; d=json.load(open('health.json')); assert d['status']=='ok' and d['version']=='$(node -p "require('./package.json').version")', d"
@@ -220,6 +221,19 @@ jobs:
           if docker logs aura 2>&1 | grep -qF "$token"; then echo "::error::token in container logs"; exit 1; fi
           docker logs aura 2>&1 | grep -F '/api/session?[redacted]'
           echo "auth smoke test passed"
+      - name: Proof authentication in the real image (ADR-0014; M1 A-12, A-15)
+        run: |
+          set -euo pipefail
+          # Unproven access refused, CLI enrollment code, real ECDSA proof (software key), replay refused,
+          # revocation deletes keys. Runs inside the container with the image's own cryptography.
+          docker exec -i aura python -I - < tests/container/proof_check.py
+          docker exec aura sh -c 'stat -c %a /data/device-auth.json' | grep -qx 600
+          # No authentication bypass can exist in the shipped package (ADR-0014 §8).
+          if docker exec aura grep -rIl -e ALLOW_UNPROVEN -e aura_test_support -e SoftwareDevice /app/server; then
+            echo "::error::test-only authentication code found in the image"; exit 1
+          fi
+          if docker exec aura test -e /app/tests; then echo "::error::tests copied into the image"; exit 1; fi
+          echo "proof checks passed"
       - name: Storage checks in the real image (ADR-0013; M1 A-5, A-9)
         run: |
           set -euo pipefail

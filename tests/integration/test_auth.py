@@ -95,7 +95,14 @@ def test_valid_token_identifies_the_device(store: TokenStore) -> None:
     store.issue("Other device")
     r = client_for(store).get("/api/session", headers=bearer(token))
     assert r.status_code == 200
-    assert r.json() == {"device_id": device.id, "device_name": "Owner iPhone"}
+    assert r.json() == {
+        "device_id": device.id,
+        "device_name": "Owner iPhone",
+        # M1A (ADR-0014): client class and enrollment state; a gate token is an unenrolled ios token.
+        "client": "ios",
+        "enrolled": False,
+        "unlock_key_id": None,
+    }
 
 
 def test_revocation_takes_effect_without_restart(store: TokenStore) -> None:

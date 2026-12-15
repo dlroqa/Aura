@@ -30,6 +30,9 @@ class Settings:
     tokens_file: Path | None = None  # hashed device tokens (ADR-0007); None = no device can authenticate
     database_file: Path | None = None  # authoritative SQLite store (ADR-0013); None = no history storage
     providers_file: Path | None = None  # provider profiles TOML (ADR-0011 §2); None = no provider
+    # https origins clients use to reach this server (signed into every proof, ADR-0014 §3). Empty =
+    # no proof can verify, so sensitive routes stay closed (fail closed).
+    public_origins: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Settings:
@@ -39,6 +42,7 @@ class Settings:
         tokens = env.get("AURA_TOKENS_FILE", "").strip()
         database = env.get("AURA_DATABASE_FILE", "").strip()
         providers = env.get("AURA_PROVIDERS_FILE", "").strip()
+        public = _split(env.get("AURA_PUBLIC_ORIGINS", ""))
         return cls(
             allowed_origins=origins,
             web_dist=Path(dist) if dist else None,
@@ -47,4 +51,10 @@ class Settings:
             tokens_file=Path(tokens) if tokens else None,
             database_file=Path(database) if database else None,
             providers_file=Path(providers) if providers else None,
+            public_origins=public,
         )
+
+    @property
+    def device_auth_file(self) -> Path | None:
+        """Enrolled proof keys and client classes live next to the tokens file (ADR-0014)."""
+        return self.tokens_file.with_name("device-auth.json") if self.tokens_file else None

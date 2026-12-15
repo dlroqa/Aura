@@ -33,6 +33,21 @@
   limits; whole-turn deadline; ≤ 3 tool rounds × ≤ 4 calls; revocation hook `cancel_device`). A turn
   cancelled before its first step still persists `cancelled` (asyncio never runs the body of a task
   cancelled that early: found by a hanging test, fixed). pytest: `test_turns.py`.
+- **Step 5 — server authentication (ADR-0014 rev. 2 + rev. 2.1 addendum; D-3b `cryptography==51.0.1`):**
+  `device_auth.py` (enrollment codes: 128-bit, hashed, token-bound, 10 min, 5 attempts, single use,
+  consumed atomically under `flock`; P-256 keys; `ios`/`browser` client classes; separate
+  `device-auth.json` so gate tokens keep their format), `proofs.py` (canonical string v1, server
+  epochs, ±30 s timestamps, pre-start refusal, nonce cache with concurrent-replay protection, single-use
+  operation-bound challenges, failure rate limit), middleware enforcement on `sensitive`/`admin`
+  routes (browser → `forbidden_client`, unenrolled → `enrollment_required`, admin → K_presence over a
+  challenge), `POST /api/device/keys` with proof of possession, `GET /api/auth/challenge`,
+  `harness/leases.py` (watcher independent of events; expiry anchored to the epoch; revocation stops
+  turns within a tick), CLI `tokens issue --browser | enroll | list | revoke` (revoke deletes keys),
+  `/api/session` reports client class and enrollment, `AURA_PUBLIC_ORIGINS` (unset ⇒ fail closed),
+  INFO audit lines with key redaction on handlers. Shared vectors `tests/vectors/proof-v1.json`.
+  pytest `test_proofs.py`; container check `tests/container/proof_check.py` + image source check.
+  Existing gate test `test_sensitive_and_admin_allowed_when_unlocked` superseded by design (token +
+  `unlocked` header is no longer enough; now asserted refused, and allowed only with proofs).
 - **KI-031-F** (owner-approved corrective test change): deterministic time limit in
   `testSessionsAreTimeBounded` via an injected sleeper; new real-clock regression test.
 

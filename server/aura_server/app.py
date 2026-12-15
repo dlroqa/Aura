@@ -11,11 +11,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__
+from . import __version__, security_api
 from .access import ACCESS_CONTEXT_HEADER, AccessClass, api_route, check_routes
 from .auth import BearerAuthMiddleware, Device, TokenStore
 from .config import Settings
+from .device_auth import DeviceAuthStore
 from .inference import providers
+from .proofs import ProofVerifier, normalize_origins
 from .storage import AsyncDatabase
 
 API_VERSION = 1
@@ -35,6 +37,12 @@ class SessionInfo(BaseModel):
 
     device_id: str
     device_name: str
+    #: ``ios`` or ``browser`` (ADR-0014 §7); a browser token never reaches sensitive routes.
+    client: str = "ios"
+    #: Whether proof keys are enrolled; without them only ``general`` routes work (ADR-0014 §2).
+    enrolled: bool = False
+    #: Fingerprint of the enrolled K_unlock key (shown in the app's Settings and by ``tokens list``).
+    unlock_key_id: str | None = None
 
 
 class Health(BaseModel):
@@ -45,8 +53,16 @@ class Health(BaseModel):
     features: Features
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, proof_verifier: ProofVerifier | None = None) -> FastAPI:
+    """``proof_verifier`` exists for tests (dependency injection, ADR-0014 §8). Production passes
+    nothing: the verifier is built from ``AURA_PUBLIC_ORIGINS``, and there is no switch that accepts
+    unproven requests."""
     settings = settings or Settings.from_env()
+    verifier = proof_verifier
+    if verifier is None and settings.public_origins:
+        verifier = ProofVerifier(normalize_origins(settings.public_origins))
+    tokens = TokenStore(settings.tokens_file)
+    device_auth = DeviceAuthStore(settings.device_auth_file)
 
     # ADR-0011 §2: provider profiles are validated at start-up (key-file mode, URL rules); any
     # violation raises here. Loaded keys are registered with the log redaction filter.
@@ -82,10 +98,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.database = database
     app.state.providers = provider_registry
+    app.state.tokens = tokens
+    app.state.device_auth = device_auth
+    app.state.proof_verifier = verifier
     # Starlette: the last-added middleware is the outermost. Auth is added first so CORS wraps it and
     # 401 responses still carry CORS headers for allowed origins (the client can read the status).
     app.add_middleware(
-        BearerAuthMiddleware, store=TokenStore(settings.tokens_file), routes=lambda: app.router.routes
+        BearerAuthMiddleware,
+        store=tokens,
+        routes=lambda: app.router.routes,
+        device_auth=device_auth,
+        verifier=verifier,
     )
     app.add_middleware(
         CORSMiddleware,
@@ -104,7 +127,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @api_route(app, "/api/session", AccessClass.GENERAL, response_model=SessionInfo)
     def session(request: Request) -> SessionInfo:
         device: Device = request.scope["state"]["device"]
-        return SessionInfo(device_id=device.id, device_name=device.name)
+        keys = device_auth.keys(device.id)
+        return SessionInfo(
+            device_id=device.id,
+            device_name=device.name,
+            client=device_auth.client_class(device.id).value,
+            enrolled=keys is not None,
+            unlock_key_id=keys.unlock_key_id if keys else None,
+        )
+
+    security_api.register(app, device_auth, verifier)
 
     check_routes(app.router.routes)  # fail at start-up if any /api route is unclassified
 

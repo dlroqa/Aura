@@ -190,6 +190,39 @@ while unlocked can keep signing while locked, so it does not meet T3. **Not reco
 | Enrollment and gate-token upgrade work | D-A1 / M1-8 | UNVERIFIED |
 | Proof latency | M1-1 timing | not stated |
 
+### 12. Rev. 2.1 implementation addendum (2026-12-15): proof freshness reconciled with lease timing
+**Status: IMPLEMENTED in M1A step 5 — owner review requested** (the owner directive of 2026-12-15
+required reconciling proof freshness and lease timing before implementing leases; this addendum is that
+reconciliation. It only tightens rev. 2; nothing that rev. 2 refuses is accepted).
+
+*Defect found in rev. 2 as written (ENGINEERING ANALYSIS):* the **signer chooses the timestamp**. A
+compromised but unlocked client (T3) could pre-sign proofs with future timestamps and use them after the
+phone locks: renewals (extending a locked-device stream past the §4 bound) and, more generally, any
+`sensitive` request with a predictable body (for example `GET /api/conversations`), defeating T3 and
+T7's "≤ 30 s". The nonce cache does not help (each pre-signed proof has its own nonce).
+
+*Decision:* every proof also signs a **server epoch** — 16 random bytes issued every 5 s, accepted for at
+most 10 s after issue, kept in memory only (a restart invalidates all earlier proofs), returned to
+clients in the `Aura-Proof-Epoch` response header on every `/api` response. Future epochs are
+unpredictable, so **a proof is always used within 10 s of being signed**. Lease expiry is anchored to the
+epoch's issue time: `expiry = min(now + 20 s, epoch_issued + 20 s)`; renewals never shorten a lease. A
+renewal signed earlier therefore cannot extend a stream beyond *last signature + 20 s*. The lease watcher
+ticks every second and also stops the turn as soon as the token is revoked.
+- Header: `Aura-Proof: v1;<key-id>;<epoch>;<timestamp>;<nonce>;<challenge-id or empty>;<signature>`.
+- Canonical string: `aura-proof-v1`, origin, METHOD, path[?query], body SHA-256, token id, **epoch**,
+  timestamp, nonce, challenge id (empty line when none). Shared vectors: `tests/vectors/proof-v1.json`.
+- `stale` covers both the ±30 s timestamp and an unknown/expired epoch; the client retries once with the
+  epoch from the 403 response's header.
+- Native renewal cadence: every 5 s (≥ 5 s of margin with a 10 s-old epoch).
+- Origins come from `AURA_PUBLIC_ORIGINS` (https only); unset ⇒ no proof verifies (fail closed).
+
+*Resulting bounds (to be measured at M1-9):* non-cooperating client after locking ≤ class-key grace
+(≈ 10 s, UNVERIFIED on the owner's iPhone) + 20 s lease + 1 s tick; a `sensitive` read after locking
+≤ grace + 10 s. *Other implementation details:* enrollment carries a proof signed by the submitted
+K_unlock (proof of possession); enrollment state lives in `device-auth.json` next to `tokens.json`, so
+the gate's token file format is unchanged (existing pairings survive the upgrade; a rolled-back gate image
+still reads its tokens); both files are written under one `flock`.
+
 ## Consequences
 - Pairing gains a native enrollment step with a host-issued code.
 - Every `sensitive`/`admin` request costs one Secure Enclave signature (MEASURED at M1-1).

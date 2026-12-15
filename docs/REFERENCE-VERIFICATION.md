@@ -424,3 +424,19 @@ Branch `milestone/m01-conversation` from `main` @ `d32a6dd`. Labels per `ENGINEE
   Tests use `contextlib.closing`.
 - SQLite `STRICT` tables need SQLite ≥ 3.37.0 (sqlite.org `stricttables.html`); container 3.40.1 and
   local 3.53.1 both accept them (CI container check, local tests).
+- **D-3b dependency review, `cryptography==51.0.1`** (2026-12-15, before installation, as the owner
+  required): PyPI JSON API — license `Apache-2.0 OR BSD-3-Clause`, not yanked, no PyPI-listed
+  vulnerabilities; requires `cffi>=2.0.0` on CPython. Wheels: `cp311-abi3` manylinux_2_28/2_34 for
+  **x86_64 and aarch64** (CI runner and the owner's Apple-silicon Docker host; the container's Debian
+  bookworm has glibc 2.36). `uvx pip-audit==2.10.1 -r` (`cryptography==51.0.1`, resolved with its
+  dependencies): "No known vulnerabilities found" (MEASURED locally; the Security workflow re-audits the
+  hash-locked `uv.lock` on every push). Locked with the CI-pinned uv 0.13.13 (`uv.lock` version 1,
+  revision 5 unchanged): `cryptography 51.0.1`, `cffi 2.1.1` (cp314 wheels for x86_64 and aarch64),
+  `pycparser 3.12`. Used only through `load_der_public_key`, `EllipticCurvePublicKey.verify` with
+  `ECDSA(SHA256)` and, in tests only, key generation and signing.
+- Python logging: filters attached to a **logger** apply only to records created by that logger, not to
+  records propagated from child loggers; filters on **handlers** see every record the handler emits
+  (Python `logging` docs, *Filter Objects*). Hence the key-redaction filter is attached to handlers
+  (`__main__.py`), after `uvicorn.Config` has configured uvicorn's handlers.
+- asyncio: a task cancelled before its first step never executes its coroutine body (no `try/finally`
+  runs). MEASURED in `test_turns.py` (hang before the fix in `harness/turns.py`).

@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import aura_test_support as support
 import pytest
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
 
-from aura_server.access import ACCESS_CONTEXT_HEADER, AccessClass, api_route, check_routes
+from aura_server.access import ACCESS_CONTEXT_HEADER, AccessClass, api_route, check_routes, route_table
 from aura_server.app import create_app
 from aura_server.auth import TokenStore
 from aura_server.config import Settings
@@ -28,7 +29,7 @@ def store(tmp_path: Path) -> TokenStore:
 
 
 def make_app(store: TokenStore) -> FastAPI:
-    return create_app(Settings(tokens_file=store.path))
+    return create_app(Settings(tokens_file=store.path, public_origins=(support.ORIGIN,)))
 
 
 def bearer(token: str, context: str | None = None) -> dict[str, str]:
@@ -110,12 +111,19 @@ def test_every_protected_route_rejects_bad_credentials(store: TokenStore, case: 
 
 
 def test_valid_credential_reaches_every_general_route(store: TokenStore) -> None:
+    # Each route with its own method (M1A added the general POST /api/device/keys). GET routes answer
+    # 200; a route that needs a body answers a validation error, never an authentication refusal.
     _, token = store.issue("phone")
     app = make_app(store)
     c = TestClient(app)
-    for path, access in api_table(app).items():
+    for key, access in route_table(app.router.routes).items():
         if access is AccessClass.GENERAL:
-            assert c.get(path, headers=bearer(token)).status_code == 200, path
+            method, path = key.split(" ", 1)
+            status = c.request(method, path, headers=bearer(token)).status_code
+            if method == "GET":
+                assert status == 200, key
+            else:
+                assert status not in (401, 403), key
 
 
 # --- G-7: sensitive / admin routes need an unlocked device ----------------------------------------
@@ -130,7 +138,7 @@ def policy_app(store: TokenStore) -> tuple[TestClient, str]:
     def _memory(item: str) -> dict[str, str]:
         return {"item": item}
 
-    @api_route(app, "/api/test/admin", AccessClass.ADMIN)
+    @api_route(app, "/api/test/admin", AccessClass.ADMIN, presence_op="test_admin")
     def _admin() -> dict[str, str]:
         return {"ok": "admin"}
 
@@ -154,9 +162,39 @@ def test_sensitive_and_admin_denied_unless_unlocked(
 
 
 @pytest.mark.parametrize("path", ["/api/test/memory/42", "/api/test/admin"])
-def test_sensitive_and_admin_allowed_when_unlocked(policy_app: tuple[TestClient, str], path: str) -> None:
+def test_sensitive_and_admin_need_more_than_token_and_unlocked_header(
+    policy_app: tuple[TestClient, str], path: str
+) -> None:
+    # Gate G-7 originally allowed these with token + `unlocked` header. ADR-0014 rev. 2 (accepted
+    # 2026-12-15) replaces the client-asserted header with device-bound proofs (M1 acceptance A-12):
+    # the same request is now refused, and is allowed only with a valid proof (next test).
     c, token = policy_app
-    assert c.get(path, headers=bearer(token, "unlocked")).status_code == 200
+    r = c.get(path, headers=bearer(token, "unlocked"))
+    assert r.status_code == 403
+    assert r.json()["error"]["code"] == "enrollment_required"
+
+
+def test_sensitive_and_admin_allowed_when_unlocked_with_valid_proofs(
+    store: TokenStore, tmp_path: Path
+) -> None:
+    device, token = store.issue("phone")
+    app = make_app(store)
+
+    @api_route(app, "/api/test/memory/{item}", AccessClass.SENSITIVE)
+    def _memory(item: str) -> dict[str, str]:
+        return {"item": item}
+
+    @api_route(app, "/api/test/admin", AccessClass.ADMIN, presence_op="test_admin")
+    def _admin() -> dict[str, str]:
+        return {"ok": "admin"}
+
+    software = support.SoftwareDevice()
+    support.enroll_directly(app.state.device_auth, device.id, software)
+    client = support.ProofClient(TestClient(app), token, device.id, software)
+    assert client.request("GET", "/api/test/memory/42").json() == {"item": "42"}
+    challenge = app.state.proof_verifier.challenges.issue(device.id, "test_admin")
+    r = client.request("GET", "/api/test/admin", presence=True, challenge=challenge)
+    assert r.status_code == 200 and r.json() == {"ok": "admin"}
 
 
 @pytest.mark.parametrize("context", [None, "locked", "unknown", "unlocked"])

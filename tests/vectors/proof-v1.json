@@ -1,0 +1,142 @@
+{
+  "description": "Shared ADR-0014 proof v1 canonical-string vectors. Synthetic values only. Python (pytest) and Swift (XCTest) must both build exactly these canonical strings and verify every signature; Swift-produced signatures are added under 'signatures' once recorded from CI.",
+  "format": "aura-proof-v1",
+  "cases": [
+    {
+      "name": "turn start with JSON body",
+      "body_utf8": "{\"text\":\"Synthetic hello — ünïcode ✓\"}",
+      "fields": {
+        "origin": "https://Aura-Host.example.ts.net",
+        "method": "post",
+        "target": "/api/conversations/3f2a9c/turns",
+        "body_hash": "7b692c23ce02a270c1f8b6be15b4a8064bc00a4c72f42149d501396c0e998cdc",
+        "token_id": "a1b2c3d4",
+        "epoch": "ZXBvY2gtdmFsdWUtMTIzNA",
+        "timestamp": 1797328800,
+        "nonce": "bm9uY2UtdmFsdWUtMTIzNA",
+        "challenge_id": ""
+      },
+      "canonical_lines": [
+        "aura-proof-v1",
+        "https://aura-host.example.ts.net",
+        "POST",
+        "/api/conversations/3f2a9c/turns",
+        "7b692c23ce02a270c1f8b6be15b4a8064bc00a4c72f42149d501396c0e998cdc",
+        "a1b2c3d4",
+        "ZXBvY2gtdmFsdWUtMTIzNA",
+        "1797328800",
+        "bm9uY2UtdmFsdWUtMTIzNA",
+        ""
+      ],
+      "signatures": [
+        {
+          "signer": "python cryptography 51.0.1 (software key)",
+          "public_key_spki_der_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKHASvsPOcguOStgGUMYEgYgYrqgncSEEt8HM/ZuaXEJ9U9Fg6/ayNb0Xv6+2Khuj5Ptp5sl98Ay1LC3wD9rhXw==",
+          "signature_b64url": "MEUCIHcBNby2gvuCO4wkerDZSymr6yzM8ac7knXTc3hwpdiPAiEAlgqu-8xo2DCgMJM0qMdIQIhWSfOrwfhDti3zfKpg4PU"
+        }
+      ]
+    },
+    {
+      "name": "list with empty body",
+      "body_utf8": "",
+      "fields": {
+        "origin": "https://aura-host.example.ts.net:8443",
+        "method": "GET",
+        "target": "/api/conversations",
+        "body_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "token_id": "a1b2c3d4",
+        "epoch": "ZXBvY2gtdmFsdWUtMTIzNA",
+        "timestamp": 1797328800,
+        "nonce": "bm9uY2UtdmFsdWUtMTIzNA",
+        "challenge_id": ""
+      },
+      "canonical_lines": [
+        "aura-proof-v1",
+        "https://aura-host.example.ts.net:8443",
+        "GET",
+        "/api/conversations",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "a1b2c3d4",
+        "ZXBvY2gtdmFsdWUtMTIzNA",
+        "1797328800",
+        "bm9uY2UtdmFsdWUtMTIzNA",
+        ""
+      ],
+      "signatures": [
+        {
+          "signer": "python cryptography 51.0.1 (software key)",
+          "public_key_spki_der_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKHASvsPOcguOStgGUMYEgYgYrqgncSEEt8HM/ZuaXEJ9U9Fg6/ayNb0Xv6+2Khuj5Ptp5sl98Ay1LC3wD9rhXw==",
+          "signature_b64url": "MEUCIQC6pGk2Lvzlq6eNTx4Auhz2EX7P4iHDn6vgTHeEytSrBQIgeNpax6qqljKR_1hV-8EkxK_pRImVjN2-9WuqLV-gwRc"
+        }
+      ]
+    },
+    {
+      "name": "privileged delete all with challenge",
+      "body_utf8": "",
+      "fields": {
+        "origin": "https://aura-host.example.ts.net",
+        "method": "DELETE",
+        "target": "/api/conversations",
+        "body_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "token_id": "a1b2c3d4",
+        "epoch": "ZXBvY2gtdmFsdWUtMTIzNA",
+        "timestamp": 1797328800,
+        "nonce": "bm9uY2UtdmFsdWUtMTIzNA",
+        "challenge_id": "c2hvcnQtY2hhbGxlbmdlMQ"
+      },
+      "canonical_lines": [
+        "aura-proof-v1",
+        "https://aura-host.example.ts.net",
+        "DELETE",
+        "/api/conversations",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "a1b2c3d4",
+        "ZXBvY2gtdmFsdWUtMTIzNA",
+        "1797328800",
+        "bm9uY2UtdmFsdWUtMTIzNA",
+        "c2hvcnQtY2hhbGxlbmdlMQ"
+      ],
+      "signatures": [
+        {
+          "signer": "python cryptography 51.0.1 (software key)",
+          "public_key_spki_der_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKHASvsPOcguOStgGUMYEgYgYrqgncSEEt8HM/ZuaXEJ9U9Fg6/ayNb0Xv6+2Khuj5Ptp5sl98Ay1LC3wD9rhXw==",
+          "signature_b64url": "MEYCIQDhkYJ9-pxyPfGTI4rXfHHSmAoulnaKU-aHPhuy2rYR-AIhAMIGcvNbSwix24vKCV9shyNDx9i1UjT5Q8pgYSB9WvrJ"
+        }
+      ]
+    },
+    {
+      "name": "query and percent-encoding kept raw",
+      "body_utf8": "",
+      "fields": {
+        "origin": "https://aura-host.example.ts.net",
+        "method": "GET",
+        "target": "/api/auth/challenge?op=delete_all&x=%2Fa",
+        "body_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "token_id": "a1b2c3d4",
+        "epoch": "ZXBvY2gtdmFsdWUtMTIzNA",
+        "timestamp": 1797328800,
+        "nonce": "bm9uY2UtdmFsdWUtMTIzNA",
+        "challenge_id": ""
+      },
+      "canonical_lines": [
+        "aura-proof-v1",
+        "https://aura-host.example.ts.net",
+        "GET",
+        "/api/auth/challenge?op=delete_all&x=%2Fa",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "a1b2c3d4",
+        "ZXBvY2gtdmFsdWUtMTIzNA",
+        "1797328800",
+        "bm9uY2UtdmFsdWUtMTIzNA",
+        ""
+      ],
+      "signatures": [
+        {
+          "signer": "python cryptography 51.0.1 (software key)",
+          "public_key_spki_der_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKHASvsPOcguOStgGUMYEgYgYrqgncSEEt8HM/ZuaXEJ9U9Fg6/ayNb0Xv6+2Khuj5Ptp5sl98Ay1LC3wD9rhXw==",
+          "signature_b64url": "MEQCIFq_lkfrN3_BtOW2jJFXNZHS6-S3qdH6RlaDgfRiJjp6AiBwAUnnjnlPRCm_xUjiv6XHmS0Wz2OwkdvblkOklNh2jg"
+        }
+      ]
+    }
+  ]
+}
