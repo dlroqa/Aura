@@ -33,7 +33,7 @@ type EventBody = TurnEvent extends infer E
   : never;
 
 const ev = (event: EventBody, conversationId = 'c1') =>
-  ({ type: 'event', event: { conversationId, ...event } as TurnEvent }) as const;
+  ({ type: 'event', event: { conversationId, ...event } }) as const;
 
 function run(...actions: Parameters<typeof chatReducer>[1][]): ChatState {
   return actions.reduce(chatReducer, initialChat);
@@ -118,7 +118,9 @@ describe('chat reducer', () => {
     ]) {
       const s = run(loaded, send, ev({ type: 'delta', text: 'a' }), end);
       expect(s.messages.at(-1)).toMatchObject({ content: 'a', status: 'cancelled' });
-      expect(messageLabel(s.messages.at(-1)!)).toBe('Stopped');
+      const last = s.messages.at(-1);
+      if (!last) throw new Error('no message');
+      expect(messageLabel(last)).toBe('Stopped');
     }
   });
 

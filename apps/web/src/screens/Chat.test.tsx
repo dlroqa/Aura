@@ -31,7 +31,9 @@ function fakeBridge(options: { sendError?: { code: string; message: string } } =
     send: ({ text }) => {
       calls.push(`send:${text}`);
       return options.sendError
-        ? Promise.reject(options.sendError)
+        ? Promise.reject(
+            Object.assign(new Error(options.sendError.message), { code: options.sendError.code }),
+          )
         : Promise.resolve({ accepted: true });
     },
     cancel: () => {
@@ -40,14 +42,14 @@ function fakeBridge(options: { sendError?: { code: string; message: string } } =
     },
     deleteConversation: () => Promise.resolve({ deleted: true }),
     deleteAll: () => Promise.resolve({ deleted: 0 }),
-    addListener: ((_event: string, listener: Listener) => {
+    addListener: (_event: string, listener: Listener) => {
       listeners.push(listener);
       return Promise.resolve({ remove: () => Promise.resolve() });
-    }) as ConversationBridge['addListener'],
+    },
   };
   const emit = (event: EventBody) => {
     act(() => {
-      for (const l of listeners) l({ conversationId: 'c1', ...event } as TurnEvent);
+      for (const l of listeners) l({ conversationId: 'c1', ...event });
     });
   };
   return { bridge, emit, calls };
@@ -105,7 +107,7 @@ describe('Chat', () => {
       await Promise.resolve();
     });
     expect(screen.getByTestId('chat-error').textContent).toContain('could not be sent');
-    expect((screen.getByTestId('composer') as HTMLTextAreaElement).value).toBe('keep me');
+    expect(screen.getByTestId<HTMLTextAreaElement>('composer').value).toBe('keep me');
   });
 
   it('locking mid-reply hides the pending text and offers a reload', async () => {
@@ -141,7 +143,12 @@ describe('Chat', () => {
     await typeAndSend('synthetic secret message');
     emit({ type: 'delta', text: 'synthetic secret reply' });
     emit({ type: 'turn.completed', finishReason: 'stop' });
-    const stored = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage });
+    const dump = (s: Storage) =>
+      Array.from({ length: s.length }, (_, i) => {
+        const key = s.key(i) ?? '';
+        return `${key}=${s.getItem(key) ?? ''}`;
+      }).join(';');
+    const stored = dump(localStorage) + dump(sessionStorage);
     expect(stored).not.toContain('synthetic secret');
     expect(document.cookie).toBe('');
   });
