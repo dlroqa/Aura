@@ -48,6 +48,16 @@
   pytest `test_proofs.py`; container check `tests/container/proof_check.py` + image source check.
   Existing gate test `test_sensitive_and_admin_allowed_when_unlocked` superseded by design (token +
   `unlocked` header is no longer enough; now asserted refused, and allowed only with proofs).
+- **Step 6 — conversation routes and SSE (ADR-0012, ADR-0013 §4, ADR-0014 §4–§6):**
+  `conversation_api.py` — every M1A route of `milestones/M1.md` §10 with its access class
+  (`GET /api/providers` general; conversations, turns, lease, cancel, tool results, delete one
+  sensitive; delete all admin with a K_presence `delete_all` challenge); SSE event grammar with one
+  terminal event, 15 s comment heartbeats, revocation check before every event and heartbeat, client
+  disconnect → `cancelled`; deletes refused while a turn streams; validation errors mapped to the M1
+  error model without echoing input; `/api/health` `text_conversation` true only with storage, an
+  available provider and configured proof origins. pytest `test_conversations.py` (raw ASGI client for
+  true streaming); container check `tests/container/conversation_check.py` (stream, restart, delete all
+  with presence proof, canary absent from the database file).
 - **KI-031-F** (owner-approved corrective test change): deterministic time limit in
   `testSessionsAreTimeBounded` via an injected sleeper; new real-clock regression test.
 

@@ -194,3 +194,140 @@ class ProofClient:
         if payload is not None:
             headers["Content-Type"] = "application/json"
         return self.client.request(method, path, content=body, headers=headers)
+
+
+# --- raw ASGI client: true streaming, concurrent requests and client disconnects --------------------
+# Starlette's TestClient and httpx's ASGI transport buffer whole responses, so streaming behaviour is
+# driven directly through the ASGI interface (spec_version 2.3, as Uvicorn 0.56 reports).
+
+
+class RawResponse:
+    def __init__(
+        self,
+        status: int,
+        headers: dict[str, str],
+        queue: asyncio.Queue[Any],
+        task: Any,
+        disconnect: asyncio.Event,
+    ) -> None:
+        self.status = status
+        self.headers = headers
+        self._queue = queue
+        self._task = task
+        self._disconnect = disconnect
+        self.done = False
+
+    def disconnect(self) -> None:
+        self._disconnect.set()
+
+    async def body(self) -> bytes:
+        chunks = [chunk async for chunk in self.chunks()]
+        return b"".join(chunks)
+
+    async def json(self) -> Any:
+        return _json.loads(await self.body() or b"null")
+
+    async def chunks(self) -> Any:
+        while not self.done:
+            message = await self._queue.get()
+            if message["type"] == "http.response.body":
+                if not message.get("more_body", False):
+                    self.done = True
+                if message.get("body"):
+                    yield message["body"]
+
+    async def events(self) -> Any:
+        """Parsed SSE events as (name, data) tuples; comment lines are returned as (":", text)."""
+        buffer = b""
+        async for chunk in self.chunks():
+            buffer += chunk
+            while b"\n\n" in buffer:
+                block, buffer = buffer.split(b"\n\n", 1)
+                text = block.decode("utf-8")
+                if text.startswith(":"):
+                    yield (":", text[1:].strip())
+                    continue
+                name = data = ""
+                for line in text.split("\n"):
+                    if line.startswith("event: "):
+                        name = line[7:]
+                    elif line.startswith("data: "):
+                        data = line[6:]
+                yield (name, _json.loads(data))
+
+    async def close(self) -> None:
+        self.disconnect()
+        await asyncio.wait_for(asyncio.shield(self._task), timeout=5)
+
+
+class RawClient:
+    def __init__(self, app: Any, token: str, device_id: str, device: SoftwareDevice) -> None:
+        self.app = app
+        self.token = token
+        self.device_id = device_id
+        self.device = device
+
+    async def request(
+        self,
+        method: str,
+        target: str,
+        payload: object = None,
+        *,
+        sign: bool = True,
+        presence: bool = False,
+        challenge: str = "",
+        token: str | None = None,
+    ) -> RawResponse:
+        body = b"" if payload is None else _json.dumps(payload).encode("utf-8")
+        path, _, query = target.partition("?")
+        headers = [
+            (b"authorization", f"Bearer {token or self.token}".encode()),
+            (b"aura-access-context", b"unlocked"),
+            (b"content-type", b"application/json"),
+        ]
+        if sign:
+            proof = self.device.proof(
+                device_id=self.device_id,
+                epoch=self.app.state.proof_verifier.current_epoch(),
+                method=method,
+                target=target,
+                body=body,
+                presence=presence,
+                challenge=challenge,
+            )
+            headers.append((b"aura-proof", proof.encode()))
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": method,
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": query.encode(),
+            "root_path": "",
+            "headers": headers,
+            "client": ("127.0.0.1", 50000),
+            "server": ("testserver", 80),
+            "state": {},
+        }
+        queue: asyncio.Queue[Any] = asyncio.Queue()
+        disconnect = asyncio.Event()
+        sent_body = False
+
+        async def receive() -> dict[str, Any]:
+            nonlocal sent_body
+            if not sent_body:
+                sent_body = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            await disconnect.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message: dict[str, Any]) -> None:
+            await queue.put(message)
+
+        task = asyncio.create_task(self.app(scope, receive, send))
+        start = await asyncio.wait_for(queue.get(), timeout=10)
+        assert start["type"] == "http.response.start", start
+        response_headers = {k.decode().lower(): v.decode() for k, v in start.get("headers", [])}
+        return RawResponse(start["status"], response_headers, queue, task, disconnect)

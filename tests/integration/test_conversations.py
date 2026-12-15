@@ -1,0 +1,587 @@
+"""Conversation routes and SSE streaming (ADR-0012, ADR-0013 §4, ADR-0014 §4–§6).
+M1 acceptance A-1, A-2, A-3 (server), A-4 (server), A-5, A-11 (server, through HTTP), A-13, A-14.
+
+Real SQLite, the deterministic fake provider, software P-256 proof keys; synthetic text only. Streams
+are driven through the raw ASGI interface (``RawClient``) so cancellation, disconnects, leases and
+heartbeats are exercised as they happen.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import aura_test_support as support
+import pytest
+from fastapi import FastAPI
+
+from aura_server import conversation_api
+from aura_server.access import AccessClass, route_table
+from aura_server.app import create_app
+from aura_server.auth import TokenStore
+from aura_server.config import Settings
+from aura_server.harness import repository
+from aura_server.harness.turns import Limits
+from aura_server.inference import ToolCallRequested
+from aura_server.inference.fake import FakeAdapter, FakeScript
+from aura_server.inference.providers import ProviderProfile
+
+CANARY_KEY = "sk-aura-conversation-canary-5c1e0b7a"
+CANARY_TEXT = "AURA-SYNTHETIC-CONVERSATION-CANARY-77aa"
+
+
+@dataclass
+class Env:
+    app: FastAPI
+    client: support.RawClient
+    store: TokenStore
+    db_path: Path
+
+
+def write_providers(tmp_path: Path, script: str) -> Path:
+    key = tmp_path / "provider.key"
+    key.write_text(CANARY_KEY)
+    os.chmod(key, 0o600)
+    path = tmp_path / "providers.toml"
+    path.write_text(
+        f'default = "synthetic"\n[[profiles]]\nid = "synthetic"\ndisplay_name = "Synthetic"\nkind = "fake"\n'
+        f'fake_script = "{script}"\nkey_file = "{key}"\n'
+    )
+    return path
+
+
+@asynccontextmanager
+async def environment(
+    tmp_path: Path, script: str = "default", heartbeat: float = 15.0, **kwargs: Any
+) -> AsyncIterator[Env]:
+    store = TokenStore(tmp_path / "data" / "tokens.json")
+    device, token = store.issue("phone")
+    db_path = tmp_path / "data" / "aura.db"
+    settings = Settings(
+        tokens_file=store.path,
+        database_file=db_path,
+        providers_file=write_providers(tmp_path, script),
+        public_origins=(support.ORIGIN,),
+    )
+    app = create_app(settings, heartbeat_seconds=heartbeat, **kwargs)
+    software = support.SoftwareDevice()
+    support.enroll_directly(app.state.device_auth, device.id, software)
+    try:
+        yield Env(app, support.RawClient(app, token, device.id, software), store, db_path)
+    finally:
+        await app.state.turns.cancel_all_and_wait()
+        await app.state.leases.close()
+        app.state.database.close()
+
+
+def run(tmp_path: Path, scenario: Callable[[Env], Awaitable[Any]], **kwargs: Any) -> Any:
+    async def main() -> Any:
+        async with environment(tmp_path, **kwargs) as env:
+            return await scenario(env)
+
+    return asyncio.run(main())
+
+
+async def new_conversation(env: Env) -> str:
+    r = await env.client.request("POST", "/api/conversations", {})
+    assert r.status == 201
+    return str((await r.json())["id"])
+
+
+async def collect(response: support.RawResponse) -> list[tuple[str, Any]]:
+    return [event async for event in response.events()]
+
+
+def names(events: list[tuple[str, Any]]) -> list[str]:
+    return [name for name, _ in events]
+
+
+# --- A-1: classification of every route ----------------------------------------------------------
+
+EXPECTED_ROUTES = {
+    "GET /api/health": AccessClass.PUBLIC,
+    "GET /api/session": AccessClass.GENERAL,
+    "GET /api/providers": AccessClass.GENERAL,
+    "POST /api/device/keys": AccessClass.GENERAL,
+    "GET /api/auth/challenge": AccessClass.SENSITIVE,
+    "POST /api/conversations": AccessClass.SENSITIVE,
+    "GET /api/conversations": AccessClass.SENSITIVE,
+    "DELETE /api/conversations": AccessClass.ADMIN,
+    "GET /api/conversations/{conversation_id}": AccessClass.SENSITIVE,
+    "DELETE /api/conversations/{conversation_id}": AccessClass.SENSITIVE,
+    "POST /api/conversations/{conversation_id}/turns": AccessClass.SENSITIVE,
+    "POST /api/conversations/{conversation_id}/turns/{turn_id}/lease": AccessClass.SENSITIVE,
+    "POST /api/conversations/{conversation_id}/turns/{turn_id}/cancel": AccessClass.SENSITIVE,
+    "POST /api/conversations/{conversation_id}/turns/{turn_id}/tool-results/{call_id}": AccessClass.SENSITIVE,
+}
+
+
+def test_route_table_matches_the_m1a_specification(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> dict[str, AccessClass]:
+        return route_table(env.app.router.routes)
+
+    assert run(tmp_path, scenario) == EXPECTED_ROUTES
+
+
+@pytest.mark.parametrize("case", ["missing", "invalid", "revoked"])
+def test_every_route_and_method_refuses_bad_tokens_with_401(tmp_path: Path, case: str) -> None:
+    async def scenario(env: Env) -> None:
+        if case == "revoked":
+            assert env.store.revoke(env.client.device_id)
+        token = {"missing": " ", "invalid": "x" * 43, "revoked": env.client.token}[case]
+        for key, access in EXPECTED_ROUTES.items():
+            if access is AccessClass.PUBLIC:
+                continue
+            method, path = key.split(" ", 1)
+            concrete = (
+                path.replace("{conversation_id}", "c").replace("{turn_id}", "t").replace("{call_id}", "k")
+            )
+            r = await env.client.request(method, concrete, {} if method != "GET" else None, token=token)
+            assert r.status == 401, (key, case)
+            assert CANARY_KEY not in (await r.body()).decode()
+
+    run(tmp_path, scenario)
+
+
+def test_health_reports_text_conversation_and_providers_hide_the_key(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[Any, Any]:
+        health = await (await env.client.request("GET", "/api/health", sign=False)).json()
+        listed = await (await env.client.request("GET", "/api/providers", sign=False)).json()
+        return health, listed
+
+    health, listed = run(tmp_path, scenario)
+    assert health["features"] == {"text_conversation": True, "voice": False, "duplex": False, "memory": False}
+    assert listed == {
+        "providers": [
+            {
+                "id": "synthetic",
+                "display_name": "Synthetic",
+                "kind": "fake",
+                "model": None,
+                "configured": True,
+                "available": True,
+                "default": True,
+            }
+        ]
+    }
+
+
+# --- A-2: streaming --------------------------------------------------------------------------------
+
+
+def test_turn_streams_deltas_then_exactly_one_terminal_event_and_persists(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[Any, list[tuple[str, Any]], Any]:
+        cid = await new_conversation(env)
+        r = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "synthetic hello"})
+        headers = r.headers
+        events = await collect(r)
+        conversation = await (await env.client.request("GET", f"/api/conversations/{cid}")).json()
+        return headers, events, conversation
+
+    headers, events, conversation = run(tmp_path, scenario)
+    assert headers["content-type"].startswith("text/event-stream")
+    assert headers["cache-control"] == "no-store"
+    assert names(events)[0] == "turn.started" and names(events)[-1] == "turn.completed"
+    assert set(names(events)[1:-1]) == {"delta"}
+    assert sum(n in ("turn.completed", "turn.failed") for n in names(events)) == 1
+    started = events[0][1]
+    assert set(started) == {"conversation_id", "turn_id", "lease_expires_in", "renew_interval"}
+    assert 9.5 <= started["lease_expires_in"] <= 20.0
+    text = "".join(data["text"] for name, data in events if name == "delta")
+    assert [(m["role"], m["status"], m["content"]) for m in conversation["messages"]] == [
+        ("user", "complete", "synthetic hello"),
+        ("assistant", "complete", text),
+    ]
+    assert conversation["active_turn_id"] is None and conversation["title"] == "synthetic hello"
+
+
+def test_history_survives_a_restart(tmp_path: Path) -> None:
+    async def first(env: Env) -> str:
+        cid = await new_conversation(env)
+        await collect(
+            await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "remember"})
+        )
+        return cid
+
+    cid = run(tmp_path / "a", first)
+    # A second app on the same files (a restart): history and enrollment are still there.
+    store = TokenStore(tmp_path / "a" / "data" / "tokens.json")
+    app = create_app(
+        Settings(
+            tokens_file=store.path,
+            database_file=tmp_path / "a" / "data" / "aura.db",
+            providers_file=tmp_path / "a" / "providers.toml",
+            public_origins=(support.ORIGIN,),
+        )
+    )
+    try:
+        assert app.state.device_auth.keys(store.devices()[0].id) is not None
+        rows = app.state.database.call(repository.list_conversations)
+    finally:
+        app.state.database.close()
+    assert [r.id for r in rows] == [cid] and rows[0].message_count == 2
+
+
+def test_cancel_route_stops_the_reply_and_persists_cancelled(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[list[tuple[str, Any]], Any]:
+        cid = await new_conversation(env)
+        stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+        events: list[tuple[str, Any]] = []
+        async for event in stream.events():
+            events.append(event)
+            if event[0] == "delta":
+                turn_id = events[0][1]["turn_id"]
+                r = await env.client.request("POST", f"/api/conversations/{cid}/turns/{turn_id}/cancel", {})
+                assert r.status == 202
+        conversation = await (await env.client.request("GET", f"/api/conversations/{cid}")).json()
+        return events, conversation
+
+    events, conversation = run(tmp_path, scenario, script="slow")
+    assert events[-1] == (
+        "turn.failed",
+        {"error": {"code": "cancelled", "message": "The reply was cancelled.", "retryable": False}},
+    )
+    assistant = conversation["messages"][-1]
+    assert assistant["status"] == "cancelled" and assistant["error_code"] == "cancelled"
+
+
+def test_client_disconnect_cancels_the_turn(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> Any:
+        cid = await new_conversation(env)
+        stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+        async for name, _ in stream.events():
+            if name == "delta":
+                break
+        await stream.close()  # http.disconnect, as when the phone drops the connection
+        for _ in range(100):
+            if not env.app.state.turns.busy(cid):
+                break
+            await asyncio.sleep(0.02)
+        return await (await env.client.request("GET", f"/api/conversations/{cid}")).json()
+
+    conversation = run(tmp_path, scenario, script="slow")
+    assert conversation["messages"][-1]["status"] == "cancelled"
+    assert conversation["active_turn_id"] is None
+
+
+def test_lease_expiry_stops_a_stalled_upstream_without_any_event(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> list[tuple[str, Any]]:
+        env.app.state.leases.lease = 0.4
+        env.app.state.leases.tick = 0.05
+        cid = await new_conversation(env)
+        return await collect(
+            await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+        )
+
+    events = run(tmp_path, scenario, script="stall")
+    assert names(events)[0] == "turn.started"
+    assert events[-1][0] == "turn.failed" and events[-1][1]["error"]["code"] == "lease_expired"
+
+
+def test_lease_renewal_keeps_the_turn_alive(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[list[float], str]:
+        # Scaled-down timing. Epoch rotation/validity scale with the lease: a renewal's expiry is
+        # anchored to the issue time of the epoch it signed (ADR-0014 rev. 2.1).
+        env.app.state.leases.lease = 0.6
+        env.app.state.leases.tick = 0.05
+        env.app.state.proof_verifier.epochs.rotation = 0.1
+        env.app.state.proof_verifier.epochs.validity = 0.2
+        cid = await new_conversation(env)
+        stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+        remaining: list[float] = []
+        events = stream.events()
+        _, started = await anext(events)
+        turn_id = started["turn_id"]
+        for _ in range(4):  # 1.2 s in total: twice the lease
+            await asyncio.sleep(0.3)
+            r = await env.client.request("POST", f"/api/conversations/{cid}/turns/{turn_id}/lease", {})
+            assert r.status == 200
+            remaining.append((await r.json())["lease_expires_in"])
+        assert env.app.state.turns.busy(cid)
+        cancel = await env.client.request("POST", f"/api/conversations/{cid}/turns/{turn_id}/cancel", {})
+        assert cancel.status == 202
+        last = [e async for e in events][-1]
+        return remaining, last[1]["error"]["code"]
+
+    remaining, code = run(tmp_path, scenario, script="stall")
+    assert all(r > 0 for r in remaining)
+    assert code == "cancelled"
+
+
+def test_revocation_mid_stream_ends_it_with_unauthorized(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> list[tuple[str, Any]]:
+        cid = await new_conversation(env)
+        stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+        events: list[tuple[str, Any]] = []
+        async for event in stream.events():
+            events.append(event)
+            if event[0] == "delta" and names(events).count("delta") == 1:
+                env.store.revoke(env.client.device_id, env.app.state.device_auth)
+        return events
+
+    events = run(tmp_path, scenario, script="slow", heartbeat=0.2)
+    assert events[-1][0] == "turn.failed" and events[-1][1]["error"]["code"] == "unauthorized"
+    assert names(events).count("delta") <= 2  # nothing more once the revocation was seen
+
+
+def test_heartbeats_flow_while_the_upstream_is_quiet(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> list[tuple[str, Any]]:
+        env.app.state.leases.lease = 1.0
+        cid = await new_conversation(env)
+        return await collect(
+            await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+        )
+
+    events = run(tmp_path, scenario, script="stall", heartbeat=0.2)
+    assert names(events).count(":") >= 2  # comment heartbeats (": hb") while nothing else flows
+    assert events[-1][1]["error"]["code"] == "lease_expired"
+
+
+# --- A-14: limits ---------------------------------------------------------------------------------
+
+
+def test_one_turn_in_flight_and_deletes_refused_while_streaming(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> list[tuple[int, str]]:
+        cid = await new_conversation(env)
+        stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+        events = stream.events()
+        _, started = await anext(events)
+        results = []
+        for method, path, payload in (
+            ("POST", f"/api/conversations/{cid}/turns", {"text": "y"}),
+            ("DELETE", f"/api/conversations/{cid}", None),
+        ):
+            r = await env.client.request(method, path, payload)
+            results.append((r.status, (await r.json())["error"]["code"]))
+        challenge = (await (await env.client.request("GET", "/api/auth/challenge?op=delete_all")).json())[
+            "challenge"
+        ]
+        r = await env.client.request("DELETE", "/api/conversations", presence=True, challenge=challenge)
+        results.append((r.status, (await r.json())["error"]["code"]))
+        await env.client.request("POST", f"/api/conversations/{cid}/turns/{started['turn_id']}/cancel", {})
+        _ = [e async for e in events]
+        return results
+
+    assert run(tmp_path, scenario, script="slow") == [(409, "turn_in_progress")] * 3
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [{"text": ""}, {"text": "x" * 8001}, {"text": "x", "extra": 1}, {"txt": "x"}, ["x"]],
+)
+def test_invalid_turn_requests_are_422_without_echo(tmp_path: Path, payload: Any) -> None:
+    async def scenario(env: Env) -> tuple[int, str]:
+        cid = await new_conversation(env)
+        r = await env.client.request("POST", f"/api/conversations/{cid}/turns", payload)
+        return r.status, (await r.body()).decode()
+
+    status, body = run(tmp_path, scenario)
+    assert status == 422
+    assert json.loads(body) == {"error": {"code": "invalid_request", "message": "The request is not valid.",
+                                          "retryable": False}}  # fmt: skip
+
+
+def test_turn_rate_limit_answers_429_with_retry_after(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[int, str | None]:
+        cid = await new_conversation(env)
+        for _ in range(2):
+            await collect(await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"}))
+        r = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+        return r.status, r.headers.get("retry-after")
+
+    status, retry_after = run(tmp_path, scenario, limits=Limits(turns_per_minute=2))
+    assert status == 429 and retry_after is not None and int(retry_after) >= 1
+
+
+def test_unknown_conversation_and_turn_are_404(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> list[int]:
+        statuses = []
+        for method, path in (
+            ("GET", "/api/conversations/nope"),
+            ("POST", "/api/conversations/nope/turns"),
+            ("POST", "/api/conversations/nope/turns/t/lease"),
+            ("POST", "/api/conversations/nope/turns/t/cancel"),
+            ("DELETE", "/api/conversations/nope"),
+        ):
+            payload = {"text": "x"} if path.endswith("/turns") else ({} if method == "POST" else None)
+            statuses.append((await env.client.request(method, path, payload)).status)
+        return statuses
+
+    assert run(tmp_path, scenario) == [404] * 5
+
+
+# --- A-3 (server): every failure has its code and the partial text is kept ---------------------------
+
+
+@pytest.mark.parametrize(
+    ("script", "code", "status"),
+    [
+        ("fail_server_error", "provider_unavailable", "partial"),
+        ("fail_timeout", "provider_timeout", "partial"),
+        ("fail_auth", "provider_auth", "partial"),
+        ("fail_drop_without_done", "stream_interrupted", "partial"),
+        ("fail_malformed", "provider_unavailable", "partial"),
+    ],
+)
+def test_provider_failures_reach_the_client_and_the_store(
+    tmp_path: Path, script: str, code: str, status: str
+) -> None:
+    async def scenario(env: Env) -> tuple[list[tuple[str, Any]], Any]:
+        cid = await new_conversation(env)
+        events = await collect(
+            await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+        )
+        return events, await (await env.client.request("GET", f"/api/conversations/{cid}")).json()
+
+    events, conversation = run(tmp_path, scenario, script=script)
+    assert events[-1][0] == "turn.failed" and events[-1][1]["error"]["code"] == code
+    assistant = conversation["messages"][-1]
+    assert assistant["status"] == status and assistant["error_code"] == code
+    assert assistant["content"] == "Synthetic partial text "
+
+
+# --- A-5: deletion ---------------------------------------------------------------------------------
+
+
+def test_delete_one_and_delete_all_remove_content_from_the_file(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> None:
+        cids = []
+        for _ in range(2):
+            cid = await new_conversation(env)
+            await collect(
+                await env.client.request(
+                    "POST", f"/api/conversations/{cid}/turns", {"text": f"{CANARY_TEXT} " * 30}
+                )
+            )
+            cids.append(cid)
+        assert CANARY_TEXT.encode() in env.db_path.read_bytes()
+        r = await env.client.request("DELETE", f"/api/conversations/{cids[0]}")
+        assert r.status == 204
+        assert (await env.client.request("GET", f"/api/conversations/{cids[0]}")).status == 404
+        no_presence = await env.client.request("DELETE", "/api/conversations")
+        assert (
+            no_presence.status == 403 and (await no_presence.json())["error"]["code"] == "presence_required"
+        )
+        challenge = (await (await env.client.request("GET", "/api/auth/challenge?op=delete_all")).json())[
+            "challenge"
+        ]
+        r = await env.client.request("DELETE", "/api/conversations", presence=True, challenge=challenge)
+        assert r.status == 200 and await r.json() == {"deleted": 1}
+        assert (await (await env.client.request("GET", "/api/conversations")).json()) == {"conversations": []}
+        assert CANARY_TEXT.encode() not in env.db_path.read_bytes()
+
+    run(tmp_path, scenario)
+
+
+# --- A-4 (server): the provider key never leaves the server ----------------------------------------
+
+
+def test_provider_key_is_absent_from_responses_events_and_logs(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def scenario(env: Env) -> str:
+        seen = []
+        cid = await new_conversation(env)
+        for method, path, payload in (
+            ("GET", "/api/health", None),
+            ("GET", "/api/providers", None),
+            ("GET", "/api/session", None),
+            ("GET", "/api/conversations", None),
+            ("POST", f"/api/conversations/{cid}/turns", {"text": "x"}),
+            ("GET", f"/api/conversations/{cid}", None),
+        ):
+            r = await env.client.request(method, path, payload)
+            seen.append(json.dumps(r.headers) + (await r.body()).decode())
+        return "".join(seen)
+
+    with caplog.at_level(logging.DEBUG):
+        everything = run(tmp_path, scenario, script="fail_auth")
+    assert CANARY_KEY not in everything
+    assert CANARY_KEY not in caplog.text
+
+
+# --- A-11 (server, over HTTP): native tool round trip and confirmations ----------------------------
+
+
+def _tool_profile_adapter(monkeypatch: pytest.MonkeyPatch, *calls: ToolCallRequested) -> None:
+    def build(profile: ProviderProfile) -> FakeAdapter:
+        return FakeAdapter(scripts=(FakeScript(deltas=(), tool_calls=calls), FakeScript()))
+
+    monkeypatch.setattr(conversation_api, "build_adapter", build)
+
+
+def test_native_tool_and_confirmation_over_http(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    support.state_changes.clear()
+    _tool_profile_adapter(
+        monkeypatch,
+        ToolCallRequested("n1", "fake_native_echo", '{"text":"native"}'),
+        ToolCallRequested("s1", "fake_state_change", '{"text":"change"}'),
+    )
+
+    async def scenario(env: Env) -> list[tuple[str, Any]]:
+        cid = await new_conversation(env)
+        stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+        events: list[tuple[str, Any]] = []
+        turn_id = ""
+        async for name, data in stream.events():
+            events.append((name, data))
+            if name == "turn.started":
+                turn_id = data["turn_id"]
+            base = f"/api/conversations/{cid}/turns/{turn_id}/tool-results/"
+            if name == "tool.request":
+                r = await env.client.request(
+                    "POST", base + data["call_id"], {"kind": "result", "content": "ok"}
+                )
+                assert r.status == 200
+            if name == "confirmation.required":
+                wrong = {"kind": "confirmation", "approved": True, "arguments_sha256": "0" * 64}
+                assert (await env.client.request("POST", base + data["call_id"], wrong)).status == 409
+                right = {
+                    "kind": "confirmation",
+                    "approved": True,
+                    "arguments_sha256": data["arguments_sha256"],
+                }
+                assert (await env.client.request("POST", base + data["call_id"], right)).status == 200
+        return events
+
+    events = run(tmp_path, scenario, tools=support.synthetic_tool_registry())
+    assert (
+        "tool.request",
+        {"call_id": "n1", "name": "fake_native_echo", "arguments": {"text": "native"}},
+    ) in events
+    results = {data["call_id"]: data["status"] for name, data in events if name == "tool.result"}
+    assert results == {"n1": "ok", "s1": "ok"}
+    assert support.state_changes == [{"text": "change"}]
+    assert events[-1][0] == "turn.completed"
+
+
+def test_production_app_offers_no_tools(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> int:
+        return len(env.app.state.turns.tools)
+
+    assert run(tmp_path, scenario) == 0
+
+
+# --- A-13: features without configuration --------------------------------------------------------
+
+
+def test_features_stay_hidden_without_storage_provider_or_origins(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    for settings in (
+        Settings(),
+        Settings(database_file=tmp_path / "x.db", public_origins=(support.ORIGIN,)),  # no provider
+        Settings(providers_file=write_providers(tmp_path, "default"), public_origins=(support.ORIGIN,)),
+        Settings(database_file=tmp_path / "y.db", providers_file=tmp_path / "providers.toml"),  # no origin
+    ):
+        app = create_app(settings)
+        assert TestClient(app).get("/api/health").json()["features"]["text_conversation"] is False
+        if app.state.database is not None:
+            app.state.database.close()

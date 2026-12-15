@@ -7,18 +7,26 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__, security_api
+from . import __version__, conversation_api, security_api
 from .access import ACCESS_CONTEXT_HEADER, AccessClass, api_route, check_routes
 from .auth import BearerAuthMiddleware, Device, TokenStore
 from .config import Settings
 from .device_auth import DeviceAuthStore
+from .errors import ErrorCode, error_response
+from .harness.leases import LeaseManager
+from .harness.turns import Limits, TurnManager
 from .inference import providers
+from .memory import MemoryProvider, NullMemoryProvider
 from .proofs import ProofVerifier, normalize_origins
 from .storage import AsyncDatabase
+from .storage.tiers import HotStore
+from .tools.registry import PRODUCTION_TOOLS, ToolRegistry
 
 API_VERSION = 1
 
@@ -53,10 +61,18 @@ class Health(BaseModel):
     features: Features
 
 
-def create_app(settings: Settings | None = None, *, proof_verifier: ProofVerifier | None = None) -> FastAPI:
-    """``proof_verifier`` exists for tests (dependency injection, ADR-0014 §8). Production passes
-    nothing: the verifier is built from ``AURA_PUBLIC_ORIGINS``, and there is no switch that accepts
-    unproven requests."""
+def create_app(
+    settings: Settings | None = None,
+    *,
+    proof_verifier: ProofVerifier | None = None,
+    tools: ToolRegistry = PRODUCTION_TOOLS,
+    memory: MemoryProvider | None = None,
+    heartbeat_seconds: float = conversation_api.HEARTBEAT_SECONDS,
+    limits: Limits | None = None,
+) -> FastAPI:
+    """Keyword arguments exist for tests (dependency injection, ADR-0014 §8, ADR-0016 §8). Production
+    passes none of them: the verifier is built from ``AURA_PUBLIC_ORIGINS`` (there is no switch that
+    accepts unproven requests), the tool registry is empty and memory is the null provider."""
     settings = settings or Settings.from_env()
     verifier = proof_verifier
     if verifier is None and settings.public_origins:
@@ -80,11 +96,27 @@ def create_app(settings: Settings | None = None, *, proof_verifier: ProofVerifie
             database.close()
             raise
 
+    turns: TurnManager | None = None
+    leases: LeaseManager | None = None
+    if database is not None:
+        turns = TurnManager(
+            database,
+            memory=memory or NullMemoryProvider(),
+            tools=tools,
+            hot=HotStore(),
+            limits=limits or Limits(),
+        )
+        leases = LeaseManager(turns, tokens.exists)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         try:
             yield
         finally:
+            if turns is not None:
+                await turns.cancel_all_and_wait()  # persists `cancelled` for anything still streaming
+            if leases is not None:
+                await leases.close()
             if database is not None:
                 database.close()
 
@@ -101,6 +133,21 @@ def create_app(settings: Settings | None = None, *, proof_verifier: ProofVerifie
     app.state.tokens = tokens
     app.state.device_auth = device_auth
     app.state.proof_verifier = verifier
+    app.state.turns = turns
+    app.state.leases = leases
+    default_profile = provider_registry.default
+    features = Features(
+        # Text conversation needs storage, an available provider and verifiable proofs (ADR-0014).
+        text_conversation=database is not None
+        and default_profile is not None
+        and default_profile.available
+        and verifier is not None,
+    )
+
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+        return error_response(ErrorCode.INVALID_REQUEST)  # never echo the rejected input
+
     # Starlette: the last-added middleware is the outermost. Auth is added first so CORS wraps it and
     # 401 responses still carry CORS headers for allowed origins (the client can read the status).
     app.add_middleware(
@@ -122,7 +169,7 @@ def create_app(settings: Settings | None = None, *, proof_verifier: ProofVerifie
     # /api/health returns only service name, version, API version and feature flags.
     @api_route(app, "/api/health", AccessClass.PUBLIC, response_model=Health)
     def health() -> Health:
-        return Health(version=__version__, api_version=API_VERSION, features=Features())
+        return Health(version=__version__, api_version=API_VERSION, features=features)
 
     @api_route(app, "/api/session", AccessClass.GENERAL, response_model=SessionInfo)
     def session(request: Request) -> SessionInfo:
@@ -137,6 +184,16 @@ def create_app(settings: Settings | None = None, *, proof_verifier: ProofVerifie
         )
 
     security_api.register(app, device_auth, verifier)
+    conversation_api.install_unavailable_handler(app)
+    conversation_api.register(
+        app,
+        database=database,
+        providers=provider_registry,
+        turns=turns,
+        leases=leases,
+        device_valid=tokens.exists,
+        heartbeat=lambda: heartbeat_seconds,
+    )
 
     check_routes(app.router.routes)  # fail at start-up if any /api route is unclassified
 

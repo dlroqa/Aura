@@ -91,10 +91,16 @@ def error_body(code: ErrorCode) -> dict[str, Any]:
     return {"error": {"code": code.value, "message": spec.message, "retryable": spec.retryable}}
 
 
-def error_response(code: ErrorCode, headers: dict[str, str] | None = None, **extra: Any) -> JSONResponse:
+def error_response(
+    code: ErrorCode,
+    headers: dict[str, str] | None = None,
+    *,
+    status_override: int | None = None,
+    **extra: Any,
+) -> JSONResponse:
     body = error_body(code)
     body["error"].update(extra)
-    return JSONResponse(body, status_code=SPECS[code].status, headers=headers)
+    return JSONResponse(body, status_code=status_override or SPECS[code].status, headers=headers)
 
 
 class AuraError(Exception):

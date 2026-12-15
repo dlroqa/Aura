@@ -175,6 +175,9 @@ class TurnManager:
     def get(self, turn_id: str) -> ActiveTurn | None:
         return self._by_id.get(turn_id)
 
+    def get_by_conversation(self, conversation_id: str) -> ActiveTurn | None:
+        return self._by_conversation.get(conversation_id)
+
     def busy(self, conversation_id: str | None = None) -> bool:
         if conversation_id is None:
             return bool(self._by_conversation)

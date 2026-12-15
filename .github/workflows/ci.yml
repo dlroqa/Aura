@@ -195,8 +195,11 @@ jobs:
       - name: Smoke test
         run: |
           set -euo pipefail
+          # Synthetic fake-provider profile on the CI volume (M1A: no real provider anywhere in CI).
+          docker run --rm -v aura-ci-data:/data aura-server:ci sh -c \
+            'printf "default = \"synthetic\"\n[[profiles]]\nid = \"synthetic\"\nkind = \"fake\"\n" > /data/providers.toml'
           docker run -d --name aura --read-only --tmpfs /tmp -v aura-ci-data:/data -p 127.0.0.1:8000:8000 \
-            -e AURA_PUBLIC_ORIGINS=https://aura.test aura-server:ci
+            -e AURA_PUBLIC_ORIGINS=https://aura.test -e AURA_PROVIDERS_FILE=/data/providers.toml aura-server:ci
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/api/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:8000/api/health | tee health.json
           python3 -c "import json; d=json.load(open('health.json')); assert d['status']=='ok' and d['version']=='$(node -p "require('./package.json').version")', d"
@@ -234,6 +237,18 @@ jobs:
           fi
           if docker exec aura test -e /app/tests; then echo "::error::tests copied into the image"; exit 1; fi
           echo "proof checks passed"
+      - name: Conversation streaming, restart and deletion in the real image (M1 A-2, A-5)
+        run: |
+          set -euo pipefail
+          docker exec -i aura python -I - phase1 < tests/container/conversation_check.py
+          docker restart aura
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/api/health >/dev/null && break; sleep 1; done
+          docker exec -i aura python -I - phase2 < tests/container/conversation_check.py
+          curl -fsS http://127.0.0.1:8000/api/health | python3 -c "import json,sys; f=json.load(sys.stdin)['features']; assert f['text_conversation'] is True, f; print(f)"
+          if docker logs aura 2>&1 | grep -F 'AURA-CONTAINER-CONVERSATION-CANARY'; then
+            echo "::error::message content in container logs"; exit 1
+          fi
+          echo "conversation checks passed"
       - name: Storage checks in the real image (ADR-0013; M1 A-5, A-9)
         run: |
           set -euo pipefail
