@@ -9,6 +9,16 @@
 - Verification spike: official references and installed sources recorded in
   `REFERENCE-VERIFICATION.md`; report-only CI steps for iOS SDK declarations, container SQLite/TLS
   and the candidate `cryptography` audit. No application code.
+- M1A–M1B reconciliation (2026-12-15) of the unified harness specification, audit directive and
+  master roadmap: `proposals/m1-harness-architecture.md` (audited baseline, M0–M8 status, conflicts
+  C-1…C-9, per-component placement in the modular monolith, M1A/M1B scope and acceptance, owner
+  decisions); ADR-0015 (placement, M1A/M1B), ADR-0016 (tool registry, router, permissions), ADR-0017
+  (remote internet gateway) **PROPOSED**; revision notes on ADR-0011…0014. Report-only iOS CI step
+  for the simulator SQLite runtime, file protection, CloudKit and LocalAuthentication declarations.
+  No application code.
+- Owner decision 2026-12-15: tool calling approved as an M1B feature requirement (scope only).
+  Three-tier storage design for owner acceptance: server-authoritative SQLite, read-only iPhone cache,
+  optional phone-bridged CloudKit archive (proposal §9).
 
 ## M1 entry security gate (owner-accepted 2026-12-14; merged to `main` as `d32a6dd`, PR #2)
 ### Security (branch `milestone/m01-security-gate`; merge to `main` authorised by the owner)

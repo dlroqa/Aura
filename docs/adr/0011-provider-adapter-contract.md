@@ -4,6 +4,11 @@ Status: **PROPOSED (2026-12-14) — awaiting owner approval.** No code governed 
 Covers owner decisions D-1 (provider architecture), D-2 (server-side profiles) and D-3 (runtime HTTP
 dependency). Evidence: `REFERENCE-VERIFICATION.md` → *M1 verification spike*.
 
+> **Pending revision (2026-12-15, with ADR-0015).** Placement unchanged (server). Additions: event
+> `ToolCallRequested(id, name, arguments_json)`, capability `structured_tools`; the adapter receives
+> the context assembled by the server harness. M1A uses only the fake adapter; `openai_compatible.py`
+> moves to M1B (master roadmap). `httpx2` is also used by the internet gateway (ADR-0017).
+
 ## Context
 - M1 adds text conversation (`milestones/M1.md`). `ARCHITECTURE.md` requires provider-specific logic
   to stay in adapters and the frontend never to depend on provider internals (ADR-0001).

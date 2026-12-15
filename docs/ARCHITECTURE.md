@@ -35,6 +35,12 @@ Modular monolith with interchangeable inference and memory adapters (ADR-0001).
 | iOS lock-screen experiment (M0.1, ADR-0008) | `Aura/Intents/LockScreenCheckIntent.swift`, `Aura/LiveActivity/`, `AuraLiveActivity/` (widget extension) | AudioRecordingIntent + Live Activity; `LiveActivitySessionCoordinator` couples one Live Activity to the single `AuraSessionController` session (no second audio path). |
 | Container | `Dockerfile`, `docker-compose.yml` | Node build stage → Python 3.14 slim runtime, non-root uid 10001, read-only FS OK. |
 
+## M1A–M1B harness (PROPOSED, not approved, nothing implemented)
+Per-component placement inside this modular monolith (conversation and context, inference adapters,
+`MemoryProvider`, personalization, SQLite warm tier, tool router and internet gateway on the backend;
+native tool executor, native confirmation, streaming client and security layer on the iPhone):
+`proposals/m1-harness-architecture.md`, ADR-0015…0017. This section changes when the owner decides.
+
 ## Conversation state machine (PROPOSED DESIGN, M1+)
 Standby → Connecting → Listening ⇄ Responding (cascaded) or Duplex (native) → Standby;
 any → Reconnecting → previous; any → Error; Standby ⇄ Sleeping. To be specified and validated in M1.

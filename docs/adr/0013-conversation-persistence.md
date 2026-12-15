@@ -3,6 +3,13 @@
 Status: **PROPOSED (2026-12-14) — awaiting owner approval.** Covers owner decision D-4. History is
 **not** memory (M4). Access to history is governed by ADR-0014, which must be approved first.
 
+> **Pending revision (2026-12-15, with ADR-0015; storage Option C, `proposals/m1-harness-architecture.md`
+> §9).** Server SQLite stays the single authoritative warm tier. Additions: preferences, basic memories,
+> archive index, tombstones and change log; a bounded read-only iPhone cache (class A, excluded from
+> backup; O-6); an optional phone-bridged CloudKit cold tier (records in a custom zone, never a database
+> file; O-5); deletion propagation across tiers; online-backup snapshots, forward-only migrations with
+> pre-migration snapshots and start-up refusal of newer schemas.
+
 ## Context
 - M1 stores conversations on the server (source of truth). No new service; no new dependency.
 - Owner decision D-4 (2026-12-14): history is kept **until explicitly deleted**, with delete-one and

@@ -1,7 +1,32 @@
 # Handoff
 
-_Last updated: 2026-12-14, owner acceptance of the M1 entry security gate (docs only; local VS Code
+_Last updated: 2026-12-15, M1A–M1B reconciliation (docs + report-only CI step; local VS Code
 session; GitHub Actions remains the validation environment)._
+
+## M1A–M1B reconciliation (2026-12-15, docs + report-only CI; stopped at the approval gate)
+- Three owner directives received: unified M1A–M1B harness specification, mandatory audit, master
+  M0–M8 roadmap. The later two forbid relocating server-side components to the iPhone without an
+  evidence-based decision, so the reconciliation keeps the modular monolith and places components
+  individually: `proposals/m1-harness-architecture.md` (audited baseline, M0–M8 status, conflicts
+  C-1…C-9, placement, M1A/M1B scope and acceptance, owner decisions O-1…O-11). ADR-0015…0017
+  drafted (PROPOSED); revision notes on ADR-0011…0014; `M1.md`, `ROADMAP.md`, `ARCHITECTURE.md`,
+  README, traceability (AURA-HARN-001…005) updated as PROPOSED only. A first draft placed the harness
+  natively on the iPhone; it was withdrawn before commit after the audit directive and is recorded only
+  as a non-proposed alternative (§8).
+- iOS run 49476327108 on `79977da` waited for (all workflows use `cancel-in-progress`; nothing was
+  pushed while it ran): ✗ only `testInvalidCertificateIsRejected` (`-1001` timeout, KI-030; code
+  identical to green `388ab06`); spike declarations `bytes(for:delegate:)` and Secure Enclave
+  `accessControl:` initialisers now VERIFIED (`REFERENCE-VERIFICATION.md`).
+- Owner re-ran it (attempt 2, 06:31Z; the agent held its push so the re-run was not cancelled): ✓
+  66/66 XCTest incl. `testInvalidCertificateIsRejected` (`code=-1202`), 4/4 XCUITest, archive build
+  39.2. KI-030 stays OPEN (a passing re-run is not a resolution).
+- Added a report-only iOS step for the simulator SQLite runtime and storage declarations.
+- Owner response 2026-12-15: modular monolith agreed in principle; **tool calling approved as an M1B
+  feature requirement** (scope only); complete storage design requested → proposal §9 (Option C:
+  server-authoritative warm tier, read-only class-A iPhone cache, phone-bridged CloudKit cold tier,
+  deletion propagation, backup/migration/rollback). CloudKit zone-deletion and error declarations added
+  to the report-only spike.
+- Next: owner decisions; until then no code governed by ADR-0011…0017.
 
 ## Gate merge and M1 planning start (2026-12-15)
 - Acceptance recorded in `6e0ca71`. PR [#2](https://github.com/dlroqa/Aura/pull/2) checks on the

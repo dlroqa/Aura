@@ -4,6 +4,11 @@ Status: **PROPOSED (2026-12-14) — awaiting owner approval.** Revises `ARCHITEC
 ("WebSocket … initial candidate") **for M1 only**. Depends on ADR-0014 for authentication of
 streams.
 
+> **Pending revision (2026-12-15, with ADR-0015/0016).** Transport unchanged. Events gain
+> `tool.request {call_id, name, arguments}` (native tools, answered by
+> `POST /api/conversations/{id}/turns/{turn_id}/tool-results/{call_id}`), `tool.started`/`tool.result`
+> summaries for display, and `confirmation.required` for consequential remote tools.
+
 ## Context
 - M1 needs one-directional streaming of reply text. Voice (M2+) needs bidirectional audio and may
   still need WebSockets; that decision stays with M2.

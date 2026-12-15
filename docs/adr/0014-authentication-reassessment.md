@@ -5,6 +5,10 @@ Status: **PROPOSED (2026-12-14) — awaiting owner approval.** Required by ADR-0
 code is written until this ADR is approved.** Decisions marked **OWNER** below need an explicit
 choice.
 
+> **Note (2026-12-15).** Unchanged by ADR-0015 (history stays on the server, so the proofs remain
+> needed). Additions: native tool results and confirmations are posted with a K_unlock proof;
+> consequential native confirmations use K_presence or `LocalAuthentication`.
+
 ## Context: what the gate gives today (VERIFIED FACT, `auth.py`, `access.py`, ADR-0007, ADR-0010)
 - One 256-bit bearer token per device, issued once from the server CLI; the server stores only its
   SHA-256. On iOS it sits in the Keychain (`AfterFirstUnlockThisDeviceOnly`, readable while locked).
