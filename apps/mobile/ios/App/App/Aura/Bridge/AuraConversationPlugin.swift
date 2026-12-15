@@ -336,8 +336,9 @@ final class ConversationService {
             }
             try proofs.observe(SignedResponse(status: 200, data: Data(), http: http))
             let keeper = LeaseKeeper(center: leaseCenter)
-            let task = Task { @MainActor [weak self] in
-                await self?.read(bytes, conversationId: conversationId)
+            let task = Task { @MainActor [weak self] () -> Void in
+                guard let self else { return }
+                await self.read(bytes, conversationId: conversationId)
             }
             active[conversationId] = Active(task: task, turnId: nil, keeper: keeper)
             return
