@@ -4,6 +4,17 @@ _Last updated: 2026-12-15, M1A step 10 (single authoritative local session; GitH
 validation environment). Step 11 (development deployment, iPhone installation) NOT started: needs the
 owner's approval of `DEPLOYMENT-M1A-DEV.md`._
 
+## M3 HaruKit directive committed (2026-12-15)
+Owner message *KI-035 correction and M3 directive verification* §2: the owner had the original
+`Aura-M3-HaruKit-Directive.md` checksummed independently (4255 bytes, SHA-256
+`0ba2e86a4e82ada730af54fbaacd08a15830cb17b4b463d5896c3bf16ed2d3fa`). The local
+`docs/proposals/m3-harukit-architecture.md` matched in full (`sha256sum`, `stat -c %s`; MEASURED RESULT)
+and is committed **verbatim**. Status: approved planning direction; implementation deferred; technical
+acceptance pending. All requirements stand (native MLX Swift/Metal evaluation, 8/6/5/4-bit benchmarks,
+Adaptive Vocabulary Optimization, English-first + optional multilingual profiles, 3–4 GB installed
+target, protected model installation, physical iPhone acceptance). Not authorised: M3 implementation,
+HaruKit dependencies, entitlement changes. References: `ROADMAP.md` (M3 row), `PROJECT-STATE.md`.
+
 ## M1A implementation log (owner authorisation 2026-12-15)
 **Owner decisions recorded** (owner message *Owner authorization — Begin M1A Implementation*, which
 also states that an independent review verified `d423774` as docs-only with all required CI, Security

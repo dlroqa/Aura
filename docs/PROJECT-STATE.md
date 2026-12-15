@@ -4,6 +4,7 @@
 | --- | --- |
 | Current milestone | **M1A — Lightweight conversational harness foundation: AUTOMATED VALIDATION complete (steps 1–10), DEVICE ACCEPTANCE PENDING — step 11 awaits owner approval** (`milestone/m01-conversation`, target `v0.1.0` together with M1B). **Owner authorisation 2026-12-15** (*Begin M1A Implementation*): ADR-0011…0017 rev. 2 **ACCEPTED**, `milestones/M1.md` **APPROVED**, O-10, D-3b (with conditions), KI-031-F and the O-11 requirement **APPROVED**; safeguards in `milestones/M1.md` §12.1. Sequence: M1A steps 1–10 → **stop before development deployment and iPhone installation** (step 11 procedure needs approval) → M1A acceptance → M1B. M1 entry security gate **ACCEPTED** 2026-12-14 and **merged** to `main` (`d32a6dd`) |
 | Platforms | **iOS primary**, Android secondary, PWA |
+| M3 directive | **Approved planning direction (owner, 2026-12-15); implementation deferred; technical acceptance pending.** Verbatim at `docs/proposals/m3-harukit-architecture.md` (4255 bytes, SHA-256 `0ba2e86a4e82ada730af54fbaacd08a15830cb17b4b463d5896c3bf16ed2d3fa`, matched the owner-verified original). No M3 implementation, HaruKit dependency or entitlement change is authorised; reconciliation into ROADMAP/ADR/M3 spec happens at a later authorised checkpoint |
 | Version | 0.0.1 (accepted diagnostic foundation; annotated tag `v0.0.1` = tag object `e596a72` → merge commit `827677b` on `main`) |
 | Branch | `milestone/m01-conversation` from `main` @ `d32a6dd` (merge commit of PR [#2](https://github.com/dlroqa/Aura/pull/2), 2026-12-15T05:14:15Z UTC; tree identical to tested head `6e0ca71`). `milestone/m01-security-gate` kept (not deleted) |
 | Acceptance state | **DEVICE ACCEPTED — M0 + M0.1 accepted by the owner 2026-12-10** as the completed diagnostic foundation (not production readiness, not conversation, not completed security). Accepted release candidate `87b39c1`; verified docs head `eb40948`. All deferrals and open known issues preserved (KI-019, KI-020, KI-022 incl. D-4a FAILED, KI-023, KI-024, KI-025; TestFlight; Android device testing; R9 → M1 gate). Full record: `milestones/M0.1.md` → *Owner acceptance*. Earlier evidence: U-1…U-4 PASSED on `87b39c1`; retest 7 PASS / 2 FAIL / 1 AMBIGUOUS (`DEVICE-TESTING-IOS.md`) |
@@ -150,7 +151,7 @@ KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 h
 ## Immediate next action
 Agent (2026-12-15, M1A step 10 complete): **stopped before step 11.** Owner: (1) review ADR-0014
 rev. 2.1 (§12); (2) decide the step 11 procedure (`DEPLOYMENT-M1A-DEV.md` §4.2: S11-1…S11-4, O-13);
-(3) confirm whether `docs/proposals/m3-harukit-architecture.md` (untracked) is the verbatim M3
+(3) ~~confirm the M3 directive~~ done 2026-12-15 (checksum matched, committed verbatim). Original item: confirm whether `docs/proposals/m3-harukit-architecture.md` (untracked) is the verbatim M3
 directive. Not started: deployment, iPhone installation, re-pairing, new credentials, M1B.
 
 Previous next action (superseded 2026-12-15 by step 10):
