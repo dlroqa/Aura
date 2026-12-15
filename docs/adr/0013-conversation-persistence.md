@@ -1,7 +1,9 @@
 # ADR-0013: Conversation persistence, storage tiers, retention and deletion
 
-Status: **PROPOSED — revision 2 (2026-12-15). Architectural direction approved by the owner for
-reconciliation (2026-12-15); final approval pending.** Covers owner decision D-4 and the three-tier
+Status: **ACCEPTED — revision 2 (owner approval 2026-12-15, *Owner authorization — Begin M1A
+Implementation*), as the architectural baseline for M1A and M1B, subject to the implementation
+safeguards recorded in `milestones/M1.md` §12.1.** (Before approval: PROPOSED; direction approved for
+reconciliation 2026-12-15.) Covers owner decision D-4 and the three-tier
 storage direction (storage Option C, O-6 scope, O-12). History is **not** memory (M4). Access to
 history is governed by ADR-0014, which must be approved first. M1A implements §1–§7 (server warm tier
 foundation) and the tier **interfaces**; M1B implements §8–§13. Authoritative M1 specification:

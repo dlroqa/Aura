@@ -1,7 +1,9 @@
 # ADR-0016: Tool registry, router and permission model
 
-Status: **PROPOSED — revision 2 (2026-12-15). Architectural direction approved by the owner for
-reconciliation (2026-12-15); final approval pending.** Feature scope (simple, permission-controlled
+Status: **ACCEPTED — revision 2 (owner approval 2026-12-15, *Owner authorization — Begin M1A
+Implementation*), as the architectural baseline for M1A and M1B, subject to the implementation
+safeguards recorded in `milestones/M1.md` §12.1.** (Before approval: PROPOSED; direction approved for
+reconciliation 2026-12-15.) Feature scope (simple, permission-controlled
 tool calling as an M1B requirement) **approved by the owner 2026-12-15**. M1A implements the
 interfaces with deterministic test tools only; M1B enables the approved tool set (O-7). Depends on
 ADR-0014 (confirmation proofs) and ADR-0015. Authoritative M1 specification: `milestones/M1.md`.

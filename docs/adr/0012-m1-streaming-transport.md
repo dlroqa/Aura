@@ -1,7 +1,9 @@
 # ADR-0012: M1 streaming transport (Server-Sent Events over the existing HTTPS origin)
 
-Status: **PROPOSED — revision 2 (2026-12-15). Architectural direction approved by the owner for
-reconciliation (2026-12-15); final approval pending.** Revises `ARCHITECTURE.md` *Transport*
+Status: **ACCEPTED — revision 2 (owner approval 2026-12-15, *Owner authorization — Begin M1A
+Implementation*), as the architectural baseline for M1A and M1B, subject to the implementation
+safeguards recorded in `milestones/M1.md` §12.1.** (Before approval: PROPOSED; direction approved for
+reconciliation 2026-12-15.) Revises `ARCHITECTURE.md` *Transport*
 ("WebSocket … initial candidate") **for M1 only**. Depends on ADR-0014 for authentication of streams.
 M1A implements the whole transport, including the tool events with a fake native tool; M1B enables
 real tools. Authoritative M1 specification: `milestones/M1.md`.

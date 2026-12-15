@@ -1,7 +1,24 @@
 # Handoff
 
-_Last updated: 2026-12-15, unified M1A/M1B reconciliation and GitHub Actions recovery (docs only;
-single authoritative local session; GitHub Actions remains the validation environment)._
+_Last updated: 2026-12-15, M1A implementation (single authoritative local session; GitHub Actions
+remains the validation environment)._
+
+## M1A implementation log (owner authorisation 2026-12-15)
+**Owner decisions recorded** (owner message *Owner authorization — Begin M1A Implementation*, which
+also states that an independent review verified `d423774` as docs-only with all required CI, Security
+and iOS jobs green): ADR-0011…0017 rev. 2 accepted; `milestones/M1.md` approved; O-10, D-3b (with
+conditions), KI-031-F, O-11 requirement approved; full safeguard list `milestones/M1.md` §12.1. Starting
+point: `d423774`, clean tree, local = remote; CI [49520909148](https://github.com/dlroqa/Aura/actions/runs/49520909148) ✓,
+Security [49520909201](https://github.com/dlroqa/Aura/actions/runs/49520909201) ✓, iOS
+[49520909239](https://github.com/dlroqa/Aura/actions/runs/49520909239) ✓ (`gh run list`).
+Local toolchain (preflight only, not evidence): uv 0.11.28 (CI pins 0.13.13), Python 3.14.6 with SQLite
+3.53.1, Node 22 (CI: 24), no Docker and no Xcode on the Linux agent host — container and Swift results
+come from GitHub Actions only.
+
+| Step | Commit | Workflows | Result |
+| --- | --- | --- | --- |
+| Decisions recorded (docs) | this commit | — | — |
+
 
 ## Unified M1A/M1B reconciliation and GitHub Actions recovery (2026-12-15, docs only)
 **Repository state before this work (VERIFIED FACT, `git fetch` + `gh`):** local `HEAD` = remote

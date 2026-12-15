@@ -1,10 +1,14 @@
 # ADR-0014: Authentication reassessment before private history (M1A)
 
-Status: **PROPOSED — revision 2 (2026-12-15). Architectural direction approved by the owner for
-reconciliation (2026-12-15); final approval pending.** Required by ADR-0010 future requirements 1 and
-2 before any private-history route is implemented. **No history route, turn route or proof code is
-written until this ADR is approved.** Remaining owner choice: D-3b (§9). Authoritative M1
-specification: `milestones/M1.md`.
+Status: **ACCEPTED — revision 2 (owner approval 2026-12-15, *Owner authorization — Begin M1A
+Implementation*), as the architectural baseline for M1A and M1B, subject to the implementation
+safeguards recorded in `milestones/M1.md` §12.1.** (Before approval: PROPOSED; direction approved for
+reconciliation 2026-12-15.) Required by ADR-0010 future requirements 1 and
+2 before any private-history route is implemented. D-3b (§9) **approved 2026-12-15 with
+conditions**. Owner safeguards for implementation (enrollment atomicity, concurrent replay, Swift/Python
+cross-validation, operation-bound presence, exact-action confirmations, independent lease expiry,
+revocation, renewal-proof freshness vs. lease bound, no production bypass, gate-token upgrade, no browser
+history): `milestones/M1.md` §12.1. Authoritative M1 specification: `milestones/M1.md`.
 
 Revision history: rev. 1 (2026-12-14, `388ab06`; spike updates `79977da`, `a7e386e`; note `b062215`).
 Rev. 2 (this text) closes the review items of the owner's 2026-12-15 directive: enrollment race and
@@ -161,7 +165,7 @@ M1.** Revisit only with an ADR that provides equivalent controls (for example We
   403; (b) a source check fails if the server package references a test verifier or an
   `ALLOW_UNPROVEN`-style variable; (c) `/api/health` reports no test mode.
 
-### 9. Server dependency for signature verification (OWNER decision D-3b)
+### 9. Server dependency for signature verification (OWNER decision D-3b: **APPROVED 2026-12-15**, conditions in `milestones/M1.md` §12.1)
 The Python standard library cannot verify ECDSA. **Recommended: `cryptography==51.0.1`**
 (Apache-2.0 OR BSD-3-Clause; adds `cryptography`, `cffi`, `pycparser`), used only through
 `ec.EllipticCurvePublicKey.verify` and public-key loading. pip-audit 2.10.1 (Security run

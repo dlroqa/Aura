@@ -1,7 +1,9 @@
 # ADR-0011: Inference provider adapter contract and runtime HTTP client
 
-Status: **PROPOSED — revision 2 (2026-12-15). Architectural direction approved by the owner for
-reconciliation (2026-12-15); final approval pending.** Covers D-1 (provider architecture, decided:
+Status: **ACCEPTED — revision 2 (owner approval 2026-12-15, *Owner authorization — Begin M1A
+Implementation*), as the architectural baseline for M1A and M1B, subject to the implementation
+safeguards recorded in `milestones/M1.md` §12.1.** (Before approval: PROPOSED; direction approved for
+reconciliation 2026-12-15.) Covers D-1 (provider architecture, decided:
 OpenAI-compatible, fake first), D-2 (server-side profiles, decided) and D-3 (runtime HTTP dependency,
 open). Evidence: `REFERENCE-VERIFICATION.md` → *M1 verification spike*. Authoritative M1
 specification: `milestones/M1.md`.

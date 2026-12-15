@@ -1,7 +1,9 @@
 # ADR-0015: Harness component placement and the M1A/M1B subdivision
 
-Status: **PROPOSED — revision 2 (2026-12-15). Architectural direction approved by the owner for
-reconciliation (2026-12-15); final approval pending.** The milestone sequence (M1A accepted before
+Status: **ACCEPTED — revision 2 (owner approval 2026-12-15, *Owner authorization — Begin M1A
+Implementation*), as the architectural baseline for M1A and M1B, subject to the implementation
+safeguards recorded in `milestones/M1.md` §12.1.** (Before approval: PROPOSED; direction approved for
+reconciliation 2026-12-15.) The milestone sequence (M1A accepted before
 M1B, both `v0.1.0`) and the placement direction are **owner directives of 2026-12-15** (O-1, O-2);
 this ADR records them as architecture. It does **not** change the modular-monolith decision
 (ADR-0001). Authoritative M1 specification: `milestones/M1.md`; design record:

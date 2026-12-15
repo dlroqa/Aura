@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased] — M1 text conversation harness (planning; target 0.1.0)
+### Owner decisions (2026-12-15)
+- **M1A implementation authorised.** ADR-0011…0017 revision 2 accepted as the M1A/M1B baseline;
+  `milestones/M1.md` approved; O-10 (M1A acceptance list incl. M1-9, M1-10), D-3b
+  (`cryptography==51.0.1`, with conditions), KI-031-F and the O-11 deployment-separation requirement
+  approved. Safeguards recorded in `milestones/M1.md` §12.1.
+
 ### Planning (branch `milestone/m01-conversation`, from `main` @ `d32a6dd`)
 - **Unified M1A/M1B reconciliation (2026-12-15, docs only).** `milestones/M1.md` rewritten as the
   single authoritative M1 specification (status vocabulary, M1A/M1B scope, placement, security and
