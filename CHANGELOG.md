@@ -2,6 +2,12 @@
 
 ## [Unreleased] — M1 entry security gate (implemented; owner acceptance pending)
 ### Security (branch `milestone/m01-security-gate`, not merged)
+- Docs (2026-12-14): evidence gaps closed by owner-reported evidence: **E-1 PASSED** (same-build
+  install-over credential persistence; not a different-version upgrade), **E-2 RESOLVED** (certificate
+  issuer Let's Encrypt YE1, expiry 2027-03-03), **E-3 PASSED** (tailnet admin console; KI-027 kept).
+  Final status G-1…G-9 met, P-1…P-7 PASS; recommendation for owner acceptance in `HANDOFF.md`. Gate
+  **not** accepted. PROPOSED (not started): M1 implementation specification (`docs/milestones/M1.md`)
+  and backend hosting transition (`docs/proposals/backend-hosting.md`).
 - Docs (2026-12-14): owner device checks **P-1…P-7 PASS** (owner-reported) on a signed Xcode build of
   `cb7bef5` (iPhone 15 Pro Max, iOS 26.6.2); CI 49448392388, Security 49448392359 and iOS 49448392259 ✓
   on the same commit. Final gate acceptance report with evidence gaps E-1…E-3 in `HANDOFF.md`. KI-029

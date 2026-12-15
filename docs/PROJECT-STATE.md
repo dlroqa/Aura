@@ -2,14 +2,14 @@
 
 | Field | Value |
 | --- | --- |
-| Current milestone | **M1 entry security gate G-1…G-9** (`milestone/m01-security-gate`) — **AUTOMATED VALIDATION complete** (CI, Security, iOS all ✓ on `359f55b` and again on head `cb7bef5`, same code); **owner device checks P-1…P-7 PASS** (owner-reported 2026-12-14, iPhone 15 Pro Max, iOS 26.6.2, signed Xcode build of `cb7bef5`); ADR-0010 approved. **Awaiting owner acceptance — not accepted.** Final report: `HANDOFF.md` → *Final security gate acceptance report*. M0 + M0.1 accepted 2026-12-10 and released as `v0.0.1` |
+| Current milestone | **M1 entry security gate G-1…G-9** (`milestone/m01-security-gate`) — **AUTOMATED VALIDATION complete** (CI, Security, iOS all ✓ on `359f55b` and again on head `cb7bef5`, same code); **owner device checks P-1…P-7 PASS** (owner-reported 2026-12-14, iPhone 15 Pro Max, iOS 26.6.2, signed Xcode build of `cb7bef5`); ADR-0010 approved; **evidence gaps E-1…E-3 closed** (owner-reported 2026-12-14). **Awaiting owner acceptance — not accepted.** Final status and recommendation: `HANDOFF.md` → *Evidence reconciliation E-1…E-3*. M0 + M0.1 accepted 2026-12-10 and released as `v0.0.1` |
 | Platforms | **iOS primary**, Android secondary, PWA |
 | Version | 0.0.1 (accepted diagnostic foundation; annotated tag `v0.0.1` = tag object `e596a72` → merge commit `827677b` on `main`) |
 | Branch | `milestone/m01-security-gate` (from `main` @ `827677b`). **Not merged; merging needs owner acceptance of the gate** |
 | Acceptance state | **DEVICE ACCEPTED — M0 + M0.1 accepted by the owner 2026-12-10** as the completed diagnostic foundation (not production readiness, not conversation, not completed security). Accepted release candidate `87b39c1`; verified docs head `eb40948`. All deferrals and open known issues preserved (KI-019, KI-020, KI-022 incl. D-4a FAILED, KI-023, KI-024, KI-025; TestFlight; Android device testing; R9 → M1 gate). Full record: `milestones/M0.1.md` → *Owner acceptance*. Earlier evidence: U-1…U-4 PASSED on `87b39c1`; retest 7 PASS / 2 FAIL / 1 AMBIGUOUS (`DEVICE-TESTING-IOS.md`) |
 | Last accepted release | **v0.0.1** diagnostic foundation: PR [#1](https://github.com/dlroqa/Aura/pull/1) merged 2026-12-10 as merge commit `827677ba2ef85517bc969c432c73a94773497063` (application code identical to `87b39c1`); annotated tag `v0.0.1` (object `e596a7278eafe95660c527039bd1f089606dcc24`). No App Store, TestFlight or public distribution |
 | Release candidate | **`87b39c1`** (KI-022 diagnostic build; docs-only commits after it). Automated validation: CI ✓ (48398465449), Security ✓, iOS ✓ 44/44 on code-identical `0b287f0` (48441090018); earlier iOS attempts hit KI-023. Previous: `705d875` (installed on the owner's iPhone) |
-| M1 | Entry security gate **implemented, automatically validated and device-checked (P-1…P-7 PASS); awaiting owner acceptance** (`HANDOFF.md` → *Final security gate acceptance report*). M1 conversation work, merging the gate branch and real conversational data remain **not authorised** |
+| M1 | Entry security gate **implemented, automatically validated and device-checked (P-1…P-7 PASS; E-1…E-3 closed); awaiting owner acceptance** (`HANDOFF.md` → *Evidence reconciliation E-1…E-3*). M1 implementation specification **PROPOSED** (`milestones/M1.md`); hosting transition **PROPOSED** (`proposals/backend-hosting.md`). M1 conversation work, merging the gate branch and real conversational data remain **not authorised** |
 
 ## M1 entry security gate — verified status (GitHub Actions; latest head `cb7bef5`)
 | Run | Commit | Result |
@@ -26,7 +26,7 @@
 | **CI [49448392388](https://github.com/dlroqa/Aura/actions/runs/49448392388)** · **Security [49448392359](https://github.com/dlroqa/Aura/actions/runs/49448392359)** · **iOS [49448392259](https://github.com/dlroqa/Aura/actions/runs/49448392259)** | **`cb7bef5`** (docs only; code = `359f55b`) — **device-tested build** | **All ✓**: CI 5/5 (Vitest 31; Playwright 113 passed / 2 skipped; pytest 73; Android G-6 both APKs; container); Security 3/3; iOS 66 XCTest + 4 XCUITest, 0 failures, `AURA_TLS_REJECTION code=-1202`, archive ✓ (build 32.1) with archive ATS check ✓; TestFlight skipped (not authorised). Logs inspected |
 
 
-Final per-item reconciliation and gaps E-1…E-3: `HANDOFF.md` → *Final security gate acceptance report*.
+Final per-item status (G-1…G-9 met; P-1…P-7 PASS; E-1 PASSED, E-2 RESOLVED, E-3 PASSED): `HANDOFF.md` → *Evidence reconciliation E-1…E-3*.
 Earlier readiness per item: `HANDOFF.md` → *G-1…G-9 acceptance readiness
 report*. Traceability: `REQUIREMENTS-TRACEABILITY.md` rows AURA-GATE-G1…G9.
 
@@ -88,8 +88,9 @@ an iPhone, Bluetooth, TestFlight upload, signed build, HTTPS deployment, Android
 
 ## Device acceptance
 M1 entry security gate: **P-1…P-7 PASS** (owner-reported 2026-12-14 on `cb7bef5`; `DEVICE-TESTING-IOS.md`).
-**Owner acceptance pending**; evidence gaps E-1 (token persistence across an update), E-2 (certificate
-details for G-9), E-3 (KI-027 admin-console check) for the owner to close or accept. M0 + M0.1:
+**Owner acceptance pending.** Evidence gaps closed 2026-12-14 (owner-reported): E-1 PASSED (same-build
+install-over credential persistence; not a different-version upgrade), E-2 RESOLVED (Let's Encrypt
+YE1, expires 2027-03-03), E-3 PASSED (admin console; KI-027 stands). M0 + M0.1:
 **ACCEPTED (owner, 2026-12-10)** for the diagnostic foundation on `87b39c1`. Row-level evidence and
 statuses stay as recorded in `DEVICE-TESTING-IOS.md` (FAILED / AMBIGUOUS / NOT RUN rows are not
 changed by acceptance). Android device testing remains deferred.
@@ -99,8 +100,8 @@ changed by acceptance). Android device testing remains deferred.
   record, API key (Admin role per forum reports, UNVERIFIED), `testflight` environment (does not exist
   yet) — and per-run upload authorisation.
 - M1 entry security gate (KI-021): implemented, automatically validated, deployed on the temporary
-  host and device-checked (P-1…P-7 PASS); **owner acceptance outstanding**. Temporary deployment
-  teardown proposed to the owner, not performed. ADR-0010 **approved by the owner 2026-12-14** (as written, plus recorded future requirements; not gate acceptance).
+  host and device-checked (P-1…P-7 PASS; E-1…E-3 closed); **owner acceptance outstanding**. The
+  temporary backend stays deployed (owner instruction 2026-12-14: do not tear down yet). ADR-0010 **approved by the owner 2026-12-14** (as written, plus recorded future requirements; not gate acceptance).
 - Repository description/topics: the agent token gets HTTP 403 ("Resource not accessible by
   integration"); owner sets them manually (`HANDOFF.md`).
 - Android persistent development signing not done (KI-020) — **explicitly deferred** with Android device testing; required before Android distribution.
@@ -125,11 +126,19 @@ distribution; KI-025 diagnostics → removed or restricted before external distr
 KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 hardening).
 
 ## Immediate next action
+Agent (2026-12-14): E-1…E-3 reconciled (docs only); final recommendation in `HANDOFF.md` →
+*Evidence reconciliation E-1…E-3*: accept G-1…G-9, with G-5 limited to the temporary diagnostic host
+(KI-027). Workflow runs on this documentation commit are reported to the owner with stable links and
+are not recorded by a follow-up documentation-only commit (`AGENTS.md`).
+Owner: (1) accept or reject the M1 entry security gate; (2) review the PROPOSED M1 specification
+(`milestones/M1.md`, open decisions D-1…D-7); (3) choose a permanent hosting option
+(`proposals/backend-hosting.md`); (4) separately authorise merging, M1 start, real conversational
+data, TestFlight and teardown of the temporary backend. Agent: wait. Nothing of (4) is started.
+
+Previous next action (completed 2026-12-14: E-1…E-3 closed by the owner):
 Agent (2026-12-14): final gate acceptance report written (`HANDOFF.md`). Owner: (1) decide on gaps
 E-1…E-3 (close or accept); (2) accept or reject the M1 entry security gate; (3) approve or change the
 proposed teardown of the temporary MacBook Air deployment (presented separately, not performed).
-Agent: wait. No merge of the gate branch, no M1 work, no real conversational data, no TestFlight
-without explicit owner authorisation.
 
 Previous next action (completed 2026-12-14: P-1…P-7 PASS):
 Agent (2026-12-14): iOS workflow recovery done. Automated validation is complete on `359f55b` (all

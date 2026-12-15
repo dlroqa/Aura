@@ -1,7 +1,62 @@
 # Handoff
 
-_Last updated: 2026-12-14, final security gate acceptance report (docs only; local VS Code session;
-GitHub Actions remains the validation environment)._
+_Last updated: 2026-12-14, evidence reconciliation E-1…E-3 and final gate recommendation (docs only;
+local VS Code session; GitHub Actions remains the validation environment)._
+
+## Evidence reconciliation E-1…E-3 and final gate status (2026-12-14, docs only)
+The three evidence gaps of the final report below are **closed by owner-reported evidence**. No
+physical test was repeated by the agent, and no application code, dependency, signing configuration,
+Hermes infrastructure or Tailscale service was changed. The temporary backend stays deployed. Full
+record: `DEVICE-TESTING-IOS.md` → *2026-12-14 — supplementary evidence E-1…E-3*.
+
+| Gap | Owner result | Recorded as |
+| --- | --- | --- |
+| **E-1** (G-1 "survives relaunch/update") | **PASSED.** Preflight: Mac on local commit `cb7bef5`, only `project.pbxproj` locally modified (signing), original `stash@{0}` preserved, Aura container running and healthy, backend bound to `127.0.0.1:8000`; iPhone with Tailscale connected, pairing form showing, voice activation while locked OFF. A fresh diagnostic token was issued, Aura was paired, and the **same validated build** was re-installed from Xcode without deleting the app. Aura **remained paired** afterwards | **Owner-confirmed same-build install-over credential persistence.** It is **not** a different-version upgrade test. No *Check connection* result or other connection check was reported after the re-install, so none is claimed |
+| **E-2** (G-9 certificate evidence) | **RESOLVED** with previously established evidence: issuer **Let's Encrypt YE1**; expiry **2027-03-03 04:17:37 GMT**; normal HTTPS certificate validation succeeded; HTTPS `/api/health` 200; native authenticated pairing succeeded (P-1) | Owner-reported. The hostname is deliberately not recorded, so the agent did not re-check the certificate. Renewal before the expiry date was not observed (relevant only if the temporary host is kept until then) |
+| **E-3** (G-5, KI-027 admin console) | **PASSED.** No outstanding user invitations; no users other than the owner, including users without devices; one human owner; device approval required; no pending device approvals; the Mac is not shared with external users | Owner-reported admin-console check. **KI-027 is preserved:** the temporary tailnet configuration still has **no device-specific network isolation**. E-3 removes only the "admin-console confirmation pending" part |
+
+**Final status (agent reconciliation of all recorded evidence; owner acceptance outstanding).**
+
+| Gate | Evidence | Status |
+| --- | --- | --- |
+| G-1 Keychain token storage | `KeychainCredentialStoreTests` 3/3 (CI); P-1, P-2 relaunch, P-3 lock; E-1 same-build install-over | **Met.** Limitation: persistence across a different-version upgrade with a stored credential not yet observed |
+| G-2 No WebView credential storage | Playwright ×5 browsers, Vitest, XCTest (CI) | **Met** |
+| G-3 Pairing + revocation | XCTest, Playwright (CI); P-1, P-4 | **Met** |
+| G-4 HTTPS-only, certificate validation, no ATS exception | XCTest incl. self-signed rejection (ran, `code=-1202`), source + archive ATS checks (CI); P-5 | **Met** |
+| G-5 No unauthorised public exposure | `check-deployment.sh` exit 0 + manual LAN isolation (KI-028) + P-7; E-3 | **Met for the temporary diagnostic host**, with KI-027 (no device-specific isolation) and KI-028 |
+| G-6 Android cleartext restriction | APK check on debug + release (CI) | **Met** |
+| G-7 Lock-screen policy | ADR-0010 approved 2026-12-14; pytest + XCTest (CI); P-6 | **Met** |
+| G-8 Missing/invalid/revoked tokens rejected | pytest, routes enumerated, WebSocket refusal (CI); P-4 | **Met** |
+| G-9 Deployed secure connection verified | P-1 (backend 0.0.1, 567 ms); script HTTPS with normal verification; E-2 certificate issuer + expiry | **Met** |
+
+P-1 PASS · P-2 PASS · P-3 PASS · P-4 PASS · P-5 PASS · P-6 PASS · P-7 PASS (owner-reported,
+`cb7bef5`, iPhone 15 Pro Max, iOS 26.6.2). Automated evidence on the device-tested code: CI
+[49448392388](https://github.com/dlroqa/Aura/actions/runs/49448392388), Security
+[49448392359](https://github.com/dlroqa/Aura/actions/runs/49448392359), iOS
+[49448392259](https://github.com/dlroqa/Aura/actions/runs/49448392259), all ✓. Runs on this
+documentation-only commit are reported to the owner with stable links; no follow-up documentation
+commit is made just to record them (`AGENTS.md`).
+
+Carried forward unchanged: KI-027, KI-028, KI-026, KI-023, KI-025, KI-029, KI-003, KI-020 and Android
+device testing (deferred), KI-022 / KI-024 (M2), TestFlight (deferred, not authorised), Android
+Keystore (not in scope). Owner observations still recorded without exact on-screen texts (P-4, P-5,
+P-6 OFF). The local signing diff and `stash@{0}` on the Mac stay uncommitted and untouched.
+
+**Final recommendation (agent).** The evidence supports **formal owner acceptance of the M1 entry
+security gate G-1…G-9**, on code `359f55b` (= `cb7bef5`), with these recorded conditions:
+1. G-5 is accepted **for the temporary MacBook Air host only, as a diagnostic host**. Because of
+   KI-027, real conversational data should not be sent to it; real data needs either a permanent
+   host with device-specific access control (`proposals/backend-hosting.md`, PROPOSED) or an
+   explicit owner decision that accepts KI-027 for that data.
+2. G-1's different-version upgrade persistence is observed at the next build installed while paired
+   (for example the first M1 build). It is a carried limitation, not a gate failure.
+3. KI-028 is fixed before `check-deployment.sh` is used for a permanent host.
+
+Gate acceptance would **not** authorise merging the gate branch, starting M1, sending real
+conversational data, TestFlight, or tearing down the temporary backend. Each needs its own explicit
+owner decision. Proposals prepared for that decision (not started): `milestones/M1.md` (PROPOSED M1
+implementation specification) and `proposals/backend-hosting.md` (PROPOSED hosting and transition
+away from the MacBook Air).
 
 ## Final security gate acceptance report (2026-12-14, docs only)
 Gate: **M1 entry security gate G-1…G-9** (defined in `milestones/M0.1.md`). Status: **automated
@@ -41,7 +96,8 @@ the automated evidence, the deployed server and the device build are the same co
 | G-8 | Missing/invalid/revoked tokens rejected in CI | pytest, all routes enumerated, WebSocket refusal ✓ | P-4 (revoked on device) PASS | **Met** |
 | G-9 | iPhone → deployed HTTPS, with certificate and endpoint evidence (no secrets) | n/a | P-1 PASS (backend 0.0.1, 567 ms); script: HTTPS with normal verification | **Met**, with gap E-2 (certificate details) |
 
-Evidence gaps (none is a failed check; the owner decides whether each is acceptable):
+Evidence gaps (none is a failed check; the owner decides whether each is acceptable). **Closed
+2026-12-14 by owner-reported evidence: see *Evidence reconciliation E-1…E-3* above.** Kept as written:
 - **E-1 (G-1).** The criterion says "survives relaunch/update". Relaunch (P-2) and lock (P-3) were
   observed; an app **update while paired** was not (the gate build was installed over `87b39c1`,
   which stored no credential). Option: re-install the same build from Xcode while paired and check

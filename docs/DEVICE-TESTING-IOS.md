@@ -108,6 +108,7 @@ native client (a 200 from `/api/session` is impossible without it).
 | 2026-12-10 | `87b39c1` (Xcode physical-device build) | iPhone 15 Pro Max / iOS 26.6.2 | Owner | **U-1, U-2, U-3a, U-3b, U-4 PASSED.** U-1…U-3 owner-confirmed; U-4 instrumented (two probe reports). See *2026-12-10 — U-series on `87b39c1`* below |
 | 2026-12-14 | Deployment of `80b5c2c` on the MacBook Air (temporary host); no app build involved | MacBook Air + iPhone 15 Pro Max (Safari) | Owner | **Deployment network verification (G-5): PASS (owner-reported).** P-7 observation matches the expected result. **No native app row (P-1…P-6) run yet.** See *2026-12-14 — deployment network verification* below |
 | 2026-12-14 | `cb7bef5` (signed Xcode physical-device build; app and server code = `359f55b` = deployed `80b5c2c`) | iPhone 15 Pro Max / iOS 26.6.2 | Owner | **P-1…P-7 PASS (owner-reported observations).** See *2026-12-14 — M1 entry security gate P-1…P-7* below |
+| 2026-12-14 | `cb7bef5` (same signed Xcode build, re-installed over itself) | iPhone 15 Pro Max / iOS 26.6.2 + MacBook Air | Owner | **E-1 PASSED, E-2 RESOLVED, E-3 PASSED (owner-reported).** See *2026-12-14 — supplementary evidence E-1…E-3* below |
 
 ### 2026-12-14 — deployment network verification (owner, G-5)
 Owner-reported on the MacBook Air (temporary test host, KI-027) and the iPhone 15 Pro Max. Screenshots
@@ -190,6 +191,35 @@ Notes on the 2026-12-09 report (agent, no interpretation added to the owner's st
 - "Hands-free termination: FAIL" is recorded as **FAILED**; the path(s) that failed (Siri "stop talking
   to Aura", swiping the Live Activity away, End button, time limit) and the session report
   `endReason`/`events` are needed to reproduce and find the root cause (KI-022).
+
+### 2026-12-14 — supplementary evidence E-1…E-3 (owner)
+Owner-reported, recorded as supplied. Closes the evidence gaps of the final gate report
+(`HANDOFF.md`). No screenshots, tokens, signing identifiers or the ts.net address are recorded.
+Diagnostic data only.
+
+**E-1 — token persistence across an install-over (G-1): PASSED.**
+- Mac preflight: local commit `cb7bef5`; only `project.pbxproj` locally modified (signing; not
+  committed); original `stash@{0}` preserved; Aura Docker container running and healthy; backend
+  bound to `127.0.0.1:8000`.
+- iPhone preflight: Tailscale connected; the pairing form was showing before the test; voice
+  activation while locked OFF.
+- Procedure: a fresh diagnostic token was issued; Aura was paired; the same validated build was
+  re-installed through Xcode **without deleting the existing app**.
+- Result: the owner confirms Aura **remained paired** afterwards.
+- Classification: **owner-confirmed same-build install-over credential persistence.** This is **not**
+  a different-version upgrade test. No *Check connection* or other connection-check result after the
+  re-install was reported, so none is recorded.
+
+**E-2 — certificate evidence (G-9): RESOLVED** (previously established, owner-reported).
+Issuer Let's Encrypt YE1; expires 2027-03-03 04:17:37 GMT; normal HTTPS certificate validation
+succeeded; HTTPS `/api/health` returned 200; native authenticated pairing succeeded (P-1). No
+additional certificate test was required or run.
+
+**E-3 — tailnet administration (G-5, KI-027): PASSED** (owner, admin console). No outstanding user
+invitations; no users besides the owner, including users without devices; one human owner; device
+approval required; no pending device approvals visible; the Mac is not shared with external users.
+KI-027 stands: the temporary tailnet configuration does **not** enforce device-specific network
+isolation.
 
 ### 2026-12-09 — KI-022 diagnostic report (owner)
 Device iPhone 15 Pro Max, commit `705d875`, installed via **Xcode**; iOS version and build number not
