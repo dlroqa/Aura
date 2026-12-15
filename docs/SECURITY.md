@@ -45,7 +45,7 @@
 | G-2 | Token never persisted by the WebView: native pairing returns only state/origin/device; browser keeps it in memory only; `redirect: 'error'`, `credentials: 'omit'`, `cache: 'no-store'`; input cleared after submit; native client has no cookie store or URL cache | Playwright `pairing.spec.ts` (localStorage, sessionStorage, IndexedDB, Cache Storage, cookies, console, DOM — real server); Vitest `pairing.test.ts`; XCTest `testBridgeResultsNeverContainTheToken`, `testClientNeitherStoresNorSendsCookies` |
 | G-3 | Pairing verifies `GET /api/session` before storing; credential bound to one `https://host[:port]` origin; requests only to the bound origin and fixed `/api/` paths; re-pairing replaces the binding; 401 deletes the credential (revoked); local unpair ≠ server revocation (`tokens revoke`) | XCTest pairing/origin/revocation/unpair tests; Playwright revocation + unpair tests; pytest revocation |
 | G-4 | iOS: HTTPS-only origins, no ATS exception, no trust override (system certificate validation), redirects refused so `Authorization` is never forwarded | XCTest origin + redirect tests; `testInvalidCertificateIsRejected` against a self-signed TLS server in CI (must run, not skip); `scripts/check-transport-security.sh`; archive Info.plist check |
-| G-5 | Server bound to loopback; Tailscale Serve (not Funnel); owner-only grant | `docs/DEPLOYMENT.md`; `scripts/check-deployment.sh` on the Mac (owner) |
+| G-5 | No unauthorised public exposure (approved gate text, `milestones/M0.1.md`): server bound to loopback; Tailscale Serve (not Funnel); not reachable on the LAN or outside the tailnet. **Temporary test deployment:** the existing tailnet policy is kept, so there is **no device-specific access restriction** (KI-027) | `docs/DEPLOYMENT.md`; `scripts/check-deployment.sh` on the Mac (owner); P-7 |
 | G-6 | Android: no cleartext, no mixed content in any build type (ADR-0003 allowance removed; Android API 28+ default) | `scripts/check-apk-cleartext.sh` on debug **and** release APKs in CI; source check |
 | G-7 | Lock-screen policy (ADR-0010): locked activation off by default; stop always allowed; sensitive/admin/settings need unlocked; unknown → locked | pytest `test_access_policy.py`; XCTest policy tests |
 | G-8 | Every non-public route rejects missing, malformed, invalid and revoked tokens (routes enumerated from the app) | pytest `test_access_policy.py` |
@@ -56,6 +56,22 @@ code and cleared from UI state); `Authorization` is an Apple "reserved" header t
 "may ignore" — the device check P-1 (a 200 from `/api/session`) is the evidence that it is sent;
 the access-context header is client-asserted (ADR-0010 §3). The browser/PWA path keeps no pairing
 across reloads by design.
+
+## Temporary test deployment vs permanent production host (owner decision 2026-12-14)
+- The owner's MacBook Air is a **temporary development and device-acceptance host**, not Aura's
+  permanent production server. For gate testing the owner chose to keep the existing tailnet
+  policy unchanged (no new grants, no tags, machine name kept).
+- **This deployment is not device-isolated.** Under the existing policy, every device that can
+  reach the Mac in the tailnet can reach Aura's HTTPS endpoint, not only the owner's iPhone. That
+  includes every device signed in to the owner's account and any tagged device the policy allows.
+  What still protects Aura there: every `/api/*` route except `/api/health` needs a paired device
+  token (G-3, G-8); without one the answer is 401. Recorded as KI-027.
+- Data rule for the temporary deployment: **diagnostic data only.** No real conversations, personal
+  information or AI memory reach this host.
+- **Permanent production host (requirement, not designed yet):** it must have a dedicated
+  access-control architecture, for example a dedicated host whose tailnet access rules admit only
+  the owner's approved client devices, verified by policy tests. Designing it needs owner approval
+  and, if it changes the deployment decision in ADR-0007, an ADR.
 
 ## Future transports and inference traffic (requirements, not implemented)
 - **Streaming HTTP (M1) / WebSocket (M2+):** made by the native client on the bound origin only,
@@ -102,6 +118,8 @@ Runs on every push/PR to milestone branches and `main`, weekly, and on demand; `
 
 ## Planned / gates
 - **M1 entry gate:** implemented above; owner device checks and acceptance pending.
+- **Permanent production host** with dedicated access control (see *Temporary test deployment vs
+  permanent production host*).
 - Android Keystore credential storage when Android is back in scope (pairing is iOS-native today;
   the Android shell uses the in-memory browser path).
 - SSRF protection for user-supplied provider endpoints (M1); Android release signing with an

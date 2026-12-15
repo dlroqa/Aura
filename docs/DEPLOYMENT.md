@@ -4,6 +4,22 @@ Owner decision 2026-12-10: Tailscale **Serve** (not Funnel) is the initial deplo
 deployment choice, not an application dependency: Aura only needs an HTTPS origin with a publicly
 trusted certificate. Nothing here was done by an agent; these are owner steps.
 
+> **Temporary test deployment (owner decision 2026-12-14).** The owner's MacBook Air is a temporary
+> development and physical-device acceptance host, **not Aura's permanent production server**. For
+> it the owner chose to **keep the existing tailnet policy and machine name unchanged** (no new
+> grants, no tags; existing Serve handlers such as port 8735 untouched). Consequences:
+> - Step 2 (rename) and step 4 (restrict access) below are **not performed** for this deployment.
+> - **There is no device-specific network restriction.** Any device that can reach the Mac in the
+>   tailnet can reach Aura's HTTPS endpoint, not only the owner's iPhone: every device signed in to
+>   the owner's account and any tagged device the policy allows. Only `/api/health` answers without
+>   a paired device token (KI-027).
+> - **Diagnostic data only:** no real conversations, personal information or AI memory.
+> - The existing machine name is published in Certificate Transparency logs once HTTPS certificates
+>   are issued for it.
+> - A **permanent production host must have a dedicated access-control architecture**
+>   (`SECURITY.md` → *Temporary test deployment vs permanent production host*). Steps 2 and 4 are
+>   the starting point for that host, not for this one.
+
 Facts used below (read 2026-12-10, `docs/REFERENCE-VERIFICATION.md`): Serve "lets you share a local
 service securely within your Tailscale network"; Funnel would expose it "to the entire internet".
 Serve requires HTTPS certificates enabled for the tailnet; certificates come from Let's Encrypt and
@@ -49,8 +65,9 @@ all devices in the tailnet to reach each other. A `--bg` Serve configuration per
    tailscale serve status                 # shows https://aura-host.<tailnet>.ts.net → 127.0.0.1:8000
    tailscale funnel status                # must not show Funnel enabled
    ```
-   To remove Aura later, turn off only its port: `tailscale serve --bg --https=443 off`. Do not
-   use `tailscale serve reset`: it removes every Serve configuration on the Mac, not only Aura's.
+   To remove Aura later, turn off only its port: `tailscale serve --bg --https=443 off` (full
+   procedure: §4 *Teardown*). Do not use `tailscale serve reset`: it removes every Serve
+   configuration on the Mac, not only Aura's.
 7. **Check the deployment** and keep the output for the gate record (it contains no secrets):
    ```bash
    ./scripts/check-deployment.sh https://aura-host.<tailnet>.ts.net
@@ -79,6 +96,27 @@ all devices in the tailnet to reach each other. A `--bg` Serve configuration per
 | Protected routes need a token | `/api/session` 401 without a token | `check-deployment.sh` |
 | Funnel off | no Funnel in `tailscale funnel status` | `check-deployment.sh` prints it for review |
 | Unreachable outside the tailnet | iPhone with Tailscale **off**, on cellular: Safari to the address fails | owner (P-7) |
+
+Not checked by G-5 in the temporary deployment: which tailnet devices can reach the endpoint. The
+existing policy is kept, so access inside the tailnet is not limited to the iPhone (KI-027).
+
+## 4. Teardown after testing (temporary deployment; reversible)
+Run on the Mac, from the repository checkout. Nothing here deletes data.
+1. Revoke the test iPhone's token: `docker compose exec aura python -m aura_server.tokens list`,
+   then `… revoke <id>`. Unpair in the app (*Settings → Security & pairing*).
+2. Remove **only Aura's** Serve handler and confirm the others remain:
+   ```bash
+   tailscale serve --bg --https=443 off
+   tailscale serve status                 # port 8735 (and any other existing handler) still listed
+   tailscale funnel status                # still no Funnel
+   ```
+   Never `tailscale serve reset`. Do not change the tailnet policy, tags or machine name.
+3. Stop the containers **without** removing volumes: `docker compose down` (no `-v`).
+4. Data is kept. The `aura-data` volume (named `<project>_aura-data`; check with
+   `docker volume ls`) holds only hashed device tokens. Before deleting it or any other Docker data,
+   check that it belongs to Aura (`docker volume inspect <name>`, label
+   `com.docker.compose.project`) and get the owner's explicit approval.
+5. To redeploy later: `docker compose up --build -d` and §1 step 6 again.
 
 ## Notes for future inference traffic (not implemented; requirements for M1+)
 - Inference providers are called **by the server**; no provider endpoint or key is ever exposed to
