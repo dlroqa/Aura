@@ -35,17 +35,27 @@ Modular monolith with interchangeable inference and memory adapters (ADR-0001).
 | iOS lock-screen experiment (M0.1, ADR-0008) | `Aura/Intents/LockScreenCheckIntent.swift`, `Aura/LiveActivity/`, `AuraLiveActivity/` (widget extension) | AudioRecordingIntent + Live Activity; `LiveActivitySessionCoordinator` couples one Live Activity to the single `AuraSessionController` session (no second audio path). |
 | Container | `Dockerfile`, `docker-compose.yml` | Node build stage → Python 3.14 slim runtime, non-root uid 10001, read-only FS OK. |
 
-## M1A–M1B harness (PROPOSED, not approved, nothing implemented)
-Per-component placement inside this modular monolith (conversation and context, inference adapters,
-`MemoryProvider`, personalization, SQLite warm tier, tool router and internet gateway on the backend;
-native tool executor, native confirmation, streaming client and security layer on the iPhone):
-`proposals/m1-harness-architecture.md`, ADR-0015…0017. This section changes when the owner decides.
+## M1A–M1B harness (PROPOSED, ADR-0011…0017 revision 2; direction approved, final approval pending; nothing implemented)
+Per-component placement inside this modular monolith (ADR-0015):
+- **Backend packages** (no new service, no agent framework): `harness/` (conversation, context
+  assembly, orchestration), `inference/` (adapters; fake in M1A, first real provider last in M1B),
+  `memory/` (`MemoryProvider`), personalization (M1B), `storage/` (authoritative SQLite warm tier,
+  hot caps, `ArchiveStore`), `tools/` (registry, validation, authorisation, routing), `internet/`
+  (M1B gateway), access control (ADR-0010 + ADR-0014 proofs).
+- **iPhone (native):** Secure Enclave proof keys and signing, streaming client and bridge, native
+  confirmations, native tool executor, protected read-only cache (M1B), optional CloudKit bridge (M1B).
+  The WebView is display-only.
+- **Browser/PWA:** `general` routes only in M1 (no sensitive history).
+- **Storage tiers:** hot (bounded memory) / warm (server SQLite authority + read-only iPhone cache) /
+  cold (optional phone-bridged CloudKit records; never a synced database file).
+Specification: `milestones/M1.md`; design record: `proposals/m1-harness-architecture.md`.
 
 ## Conversation state machine (PROPOSED DESIGN, M1+)
 Standby → Connecting → Listening ⇄ Responding (cascaded) or Duplex (native) → Standby;
 any → Reconnecting → previous; any → Error; Standby ⇄ Sleeping. To be specified and validated in M1.
 
 ## Transport
-Client ↔ server: WebSocket over TLS is the initial candidate (ADR in M1; TLS + auth per ADR-0007).
+Client ↔ server, M1: Server-Sent Events over the existing HTTPS origin (ADR-0012, PROPOSED); the
+`/api` WebSocket refusal stays. WebSocket remains a candidate for M2 voice (decided in M2).
 Haru also offers WebRTC; adopt only if measurements justify it. On iOS the device-side audio
 transport is the native `AVAudioSession`/`AVAudioEngine` session, not WebView audio.

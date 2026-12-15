@@ -1,4 +1,12 @@
-# M1A–M1B lightweight harness: roadmap reconciliation and component placement (PROPOSED)
+# M1A–M1B lightweight harness: roadmap reconciliation and component placement (design record)
+
+> **Superseded as the specification (2026-12-15, unified reconciliation).** The authoritative M1
+> specification, scope lists, acceptance criteria, consolidated owner decisions and implementation
+> plan are now in **`milestones/M1.md`**; the decisions are in ADR-0011…0017 **revision 2**. This file
+> stays as the supporting design record (audit baseline §1, conflict resolutions §3, placement
+> rationale §4, storage alternatives and detail §9) and as the decision trail of the first
+> reconciliation. Where it differs from `M1.md` or an ADR revision 2, those win; in particular §5
+> (scope and acceptance) and §7 (owner decisions) are replaced by `M1.md` §4–§5, §9 and §12.
 
 > **Status: PROPOSED DESIGN, awaiting owner approval (2026-12-15).** Nothing here is implemented and
 > nothing here approves ADR-0011…0017. It reconciles three owner directives of 2026-12-15 — the

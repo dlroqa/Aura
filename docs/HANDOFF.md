@@ -1,7 +1,65 @@
 # Handoff
 
-_Last updated: 2026-12-15, M1A–M1B reconciliation (docs + report-only CI step; local VS Code
-session; GitHub Actions remains the validation environment)._
+_Last updated: 2026-12-15, unified M1A/M1B reconciliation and GitHub Actions recovery (docs only;
+single authoritative local session; GitHub Actions remains the validation environment)._
+
+## Unified M1A/M1B reconciliation and GitHub Actions recovery (2026-12-15, docs only)
+**Repository state before this work (VERIFIED FACT, `git fetch` + `gh`):** local `HEAD` = remote
+`milestone/m01-conversation` = `68616dd` (0 ahead / 0 behind), clean tree, no local-only commits, no
+stash in this (Linux) working copy; the owner's signing diff and `stash@{0}` live in the macOS working
+copy and were not touched. Six commits since `d32a6dd` (`388ab06`, `79977da`, `b062215`, `a7e386e`,
+`9aa31af`, `68616dd`), all docs + report-only workflow steps (`git diff --name-only d32a6dd..68616dd`
+outside `docs/`, `.github/`, README, CHANGELOG: empty) — matches the owner's independent check. The
+parallel session's work (`b062215`, `a7e386e`, `9aa31af`) is kept; nothing reverted, reset or
+force-pushed. No other Claude session was running on this machine at the start (`ListAgents`).
+
+**GitHub Actions on those commits:** `388ab06` CI/Security/iOS ✓; `79977da` CI ✓, Security ✓, iOS ✗
+attempt 1 (KI-030) → ✓ attempt 2; `b062215` all three cancelled by the `a7e386e` push
+(cancel-in-progress); `a7e386e` CI ✓, Security ✓, iOS [49484208759](https://github.com/dlroqa/Aura/actions/runs/49484208759)
+✗ attempt 1 (KI-031); `68616dd` CI [49488873308](https://github.com/dlroqa/Aura/actions/runs/49488873308) ✓,
+Security [49488872598](https://github.com/dlroqa/Aura/actions/runs/49488872598) ✓, iOS
+[49488873180](https://github.com/dlroqa/Aura/actions/runs/49488873180) ✓.
+
+**KI-031 investigation (`testSessionsAreTimeBounded`, run 49484208759 attempt 1, preserved):**
+- Failure: `XCTAssertEqual failed: ("nil") is not equal to ("Optional(App.EndReason.timeLimit)")`,
+  test case 6.424 s (normally ≈ 0.11 s) against a 2 s `waitUntil` budget; 69/70 passed.
+- Mechanism (source): the limit is an unstructured `Task` that sleeps 100 ms and then calls
+  `stopIfCurrent` on the main actor; the test's wait loop also runs on the main actor and measures
+  wall-clock time. If the main thread is blocked for longer than the budget, the loop exits before
+  the limit task gets to run — without the product bound being wrong.
+- Evidence of main-thread stalls in the **hosted test app** (unit tests run inside `App` with its
+  WebView): during the failing test ≈ 5 s of continuous `[UIKBRenderingLog]` keyboard-rendering lines
+  from the app's main thread (07:19:16.18 → 07:19:21.13). The **same signature in passing runs**:
+  `68616dd` (iOS 49488873180, same workflow) — `testConcurrentStartsCreateOneSession` 8.436 s (normally
+  ≈ 0.18 s) with ≈ 6.5 s of the same lines; `cb7bef5` (iOS 49448392259, **before any M1 workflow
+  change**) — `testRepeatedStartWhileActiveReusesTheActivity` 5.644 s and
+  `testProbeUsesTheSameLifecycleAndRefusesDuplicates` 4.716 s. Those tests have no wall-clock assertion,
+  so they pass slowly.
+- **Classification:** pre-existing timing-sensitive test design exposed by host-app main-thread stalls
+  (ENGINEERING HYPOTHESIS strongly supported by three runs; the cause of the keyboard-rendering bursts in
+  the test host is UNVERIFIED). **Not workflow-induced:** the new report-only spike step ran its
+  simulator probe at 07:04:26, ≈ 14 min before the tests, and exited; the same workflow passed on
+  `68616dd`; the stalls predate the M1 workflow changes (`cb7bef5`). **No evidence of an application
+  defect:** session code and tests are unchanged since `87b39c1`; the limit fired in every other run.
+- Test, assertion and timeout **unchanged**. Proposed (owner decision KI-031-F, not implemented):
+  inject the sleep/clock into `AuraSessionController` so the test advances time deterministically;
+  same `.timeLimit` assertion, no wider timeout.
+- Controlled re-run (owner-authorised, one): attempt 2 (10:12–10:38Z) ✓ — 70/70 (66 XCTest + 4 XCUITest), `testSessionsAreTimeBounded` 0.122 s, `AURA_TLS_REJECTION code=-1202`, archive ✓, TestFlight skipped. The same stall signature appeared again on **other** tests without a wall-clock budget (`testProbeUsesTheSameLifecycleAndRefusesDuplicates` 7.051 s, `testPendingRecordIsPersistedBeforeTheStop` 5.056 s, both ✓). A passing re-run is **not** a resolution: KI-031 stays OPEN; attempt 1 stays the recorded failure.
+
+**Documentation consolidated:** `milestones/M1.md` is the single authoritative specification (status
+vocabulary; M1A/M1B scope tables; placement; security and storage summaries; acceptance A-1…A-15,
+D-A1/D-A2, M1-1…M1-10, B-A1…B-A8, D-B1…D-B7; consolidated owner decisions §12; implementation plan
+§13; decision trail §15). ADR-0011…0017 revision 2 (revision history in each; earlier text in git).
+ADR-0014 rev. 2 closes the reviewed gaps: enrollment race (CLI code, no auto-enrollment of gate
+tokens), canonical signing and replay (versioned string incl. origin and body hash; pre-restart
+refusal), locked-key protection stays UNVERIFIED until M1-9, fresh presence (server challenge + new
+`LAContext`), lease timer independent of events and revocation deleting keys, native confirmations
+bound to the server's argument hash, no production bypass (dependency injection + container check).
+`proposals/m1-harness-architecture.md` is now the supporting design record.
+
+**Not done (by instruction):** no application code, no dependency change, no live inference or
+internet provider, no TestFlight, no infrastructure, tailnet, Hermes or deployment change; the
+temporary MacBook Air backend is untouched and keeps running.
 
 ## M1A–M1B reconciliation (2026-12-15, docs + report-only CI; stopped at the approval gate)
 - Three owner directives received: unified M1A–M1B harness specification, mandatory audit, master

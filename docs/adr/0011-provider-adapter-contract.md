@@ -1,13 +1,18 @@
 # ADR-0011: Inference provider adapter contract and runtime HTTP client
 
-Status: **PROPOSED (2026-12-14) — awaiting owner approval.** No code governed by this ADR exists.
-Covers owner decisions D-1 (provider architecture), D-2 (server-side profiles) and D-3 (runtime HTTP
-dependency). Evidence: `REFERENCE-VERIFICATION.md` → *M1 verification spike*.
+Status: **PROPOSED — revision 2 (2026-12-15). Architectural direction approved by the owner for
+reconciliation (2026-12-15); final approval pending.** Covers D-1 (provider architecture, decided:
+OpenAI-compatible, fake first), D-2 (server-side profiles, decided) and D-3 (runtime HTTP dependency,
+open). Evidence: `REFERENCE-VERIFICATION.md` → *M1 verification spike*. Authoritative M1
+specification: `milestones/M1.md`.
 
-> **Pending revision (2026-12-15, with ADR-0015).** Placement unchanged (server). Additions: event
-> `ToolCallRequested(id, name, arguments_json)`, capability `structured_tools`; the adapter receives
-> the context assembled by the server harness. M1A uses only the fake adapter; `openai_compatible.py`
-> moves to M1B (master roadmap). `httpx2` is also used by the internet gateway (ADR-0017).
+**Milestone split (rev. 2):** M1A implements the protocol, the fake adapter and secure provider
+configuration (§1 except `openai_compatible.py`, §2). **No HTTP client dependency is added in M1A.**
+M1B adds `openai_compatible.py` and promotes `httpx2` (§3, D-3) as the last M1B step, after the
+harness foundations; the internet gateway (ADR-0017) uses the same client rules.
+
+Revision history: rev. 1 (2026-12-14, `388ab06`; spike updates `79977da`). Rev. 2 folds the
+2026-12-15 note (`b062215`): tool-call event and capability, server-assembled context, M1A/M1B split.
 
 ## Context
 - M1 adds text conversation (`milestones/M1.md`). `ARCHITECTURE.md` requires provider-specific logic
@@ -32,14 +37,17 @@ dependency). Evidence: `REFERENCE-VERIFICATION.md` → *M1 verification spike*.
 
 ### 1. Adapter contract (server, `server/aura_server/inference/`)
 - `InferenceAdapter` protocol: `capabilities() -> Capabilities` (streaming text, system prompt,
-  context-size hint) and `stream_chat(request) -> AsyncIterator[Event]`, with
-  `Event = TextDelta(text) | Completed(finish_reason, usage | None) | Failed(code, retryable)`.
+  context-size hint, `structured_tools`) and `stream_chat(request) -> AsyncIterator[Event]`, with
+  `Event = TextDelta(text) | ToolCallRequested(id, name, arguments_json) | Completed(finish_reason,
+  usage | None) | Failed(code, retryable)`. The request carries the context **already assembled by
+  the server harness** (ADR-0015); adapters never read history, preferences or memories themselves.
+  `ToolCallRequested` is only a request: validation and authorisation are ADR-0016's.
   Cancellation is task cancellation: when the consumer stops iterating, the adapter closes its
   upstream response (`async with` scope). No provider type, status text or body leaves the package.
 - `fake.py`: scripted, deterministic adapter (fixed deltas, configurable delay, scripted failures:
   timeout, 401, 429, 5xx, malformed chunk, connection drop with and without `[DONE]`). Used by every
   CI test; all CI evidence from it is labelled **synthetic**.
-- `openai_compatible.py`: Chat Completions streaming per the verified facts above. Parsing is strict:
+- `openai_compatible.py` (**M1B**): Chat Completions streaming per the verified facts above. Parsing is strict:
   only `data:` lines are interpreted, `data: [DONE]` ends the stream normally, and an end of stream
   **without** `[DONE]` is `stream_interrupted` (reply stored as `partial`). Because no in-stream error
   format is documented, an unexpected JSON shape is a `provider_unavailable` failure, never shown
@@ -65,7 +73,7 @@ dependency). Evidence: `REFERENCE-VERIFICATION.md` → *M1 verification spike*.
   ranges refused. KNOWN LIMITATION: the address check and the connection resolve DNS separately (a
   rebinding window). Accepted because only the owner writes profiles (D-2).
 
-### 3. Runtime HTTP client: promote `httpx2==2.18.1` from the dev group (D-3, owner approval needed)
+### 3. Runtime HTTP client (M1B): promote `httpx2==2.18.1` from the dev group (D-3, owner approval needed)
 | | |
 | --- | --- |
 | Package | `httpx2` 2.18.1, BSD-3-Clause, maintained by Pydantic Services Inc., "Production/Stable" (package metadata) |

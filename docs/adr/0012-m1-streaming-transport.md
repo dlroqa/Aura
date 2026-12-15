@@ -1,13 +1,13 @@
 # ADR-0012: M1 streaming transport (Server-Sent Events over the existing HTTPS origin)
 
-Status: **PROPOSED (2026-12-14) — awaiting owner approval.** Revises `ARCHITECTURE.md` *Transport*
-("WebSocket … initial candidate") **for M1 only**. Depends on ADR-0014 for authentication of
-streams.
+Status: **PROPOSED — revision 2 (2026-12-15). Architectural direction approved by the owner for
+reconciliation (2026-12-15); final approval pending.** Revises `ARCHITECTURE.md` *Transport*
+("WebSocket … initial candidate") **for M1 only**. Depends on ADR-0014 for authentication of streams.
+M1A implements the whole transport, including the tool events with a fake native tool; M1B enables
+real tools. Authoritative M1 specification: `milestones/M1.md`.
 
-> **Pending revision (2026-12-15, with ADR-0015/0016).** Transport unchanged. Events gain
-> `tool.request {call_id, name, arguments}` (native tools, answered by
-> `POST /api/conversations/{id}/turns/{turn_id}/tool-results/{call_id}`), `tool.started`/`tool.result`
-> summaries for display, and `confirmation.required` for consequential remote tools.
+Revision history: rev. 1 (2026-12-14, `388ab06`; SDK facts `79977da`, `a7e386e`). Rev. 2 folds the
+2026-12-15 note (`b062215`): tool and confirmation events, the tool-result route, lease expiry.
 
 ## Context
 - M1 needs one-directional streaming of reply text. Voice (M2+) needs bidirectional audio and may
@@ -36,8 +36,12 @@ streams.
 1. **Transport:** `POST /api/conversations/{id}/turns` answers `text/event-stream` on the existing
    HTTPS origin. Headers: `Cache-Control: no-store`. No WebSocket in M1; the 1008 refusal stays.
 2. **Events** (`event:` + one-line JSON `data:`): `turn.started {conversation_id, turn_id}`,
-   `delta {text}`, `turn.completed {finish_reason, latency_ms, usage?}`,
-   `turn.failed {error: {code, message, retryable}}`, and comment heartbeats (`: hb`) every 15 s.
+   `delta {text}`, `tool.request {call_id, name, arguments}` (native tools; answered by
+   `POST /api/conversations/{id}/turns/{turn_id}/tool-results/{call_id}` with a proof, ADR-0014 §6),
+   `tool.started` / `tool.result` (display summaries), `confirmation.required {call_id, description,
+   arguments}` (consequential tools; answered by a native confirmation proof),
+   `turn.completed {finish_reason, latency_ms, usage?}`, `turn.failed {error: {code, message,
+   retryable}}` (incl. `lease_expired`), and comment heartbeats (`: hb`) every 15 s.
    The stream ends after exactly one terminal event. No `id:` and no `Last-Event-ID` replay: after an
    interruption the client reloads the conversation from the server (source of truth, ADR-0013).
 3. **Server cancellation:** client disconnect, the cancel route, the ADR-0014 lease expiry and token

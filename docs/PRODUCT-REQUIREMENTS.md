@@ -14,9 +14,15 @@ lightweight: a small conversational harness, not an agent framework.
 - Mobile-first shared UI in thin native shells: **iOS primary**, Android secondary, PWA for browsers.
   Milestones are distributed to the owner's iPhone through TestFlight (Xcode install as fallback).
 - Minimal configuration: provider, endpoint, API key, model, voice, personality, wake word, memory on/off.
+- Simple, permission-controlled tool calling and remote internet retrieval (M1B; owner scope decision
+  2026-12-15): a bounded single-loop router with native confirmation for consequential actions, no
+  autonomous execution and no arbitrary commands. All external content is untrusted.
+- Personalization from explicit preferences and instructions the user can view, correct and delete
+  (M1B); advanced memory stays M4.
 
 ## Non-goals
-Multi-agent orchestration, workflow builders, dashboards, agent trees, microservices, message brokers.
+Multi-agent orchestration, workflow builders, dashboards, agent trees, microservices, message brokers,
+heavyweight agent frameworks, unrestricted autonomous tool execution.
 
 ## Screens
 Conversation · History · Memory · Settings. Light and dark modes. Accessible controls.

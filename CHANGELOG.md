@@ -2,6 +2,21 @@
 
 ## [Unreleased] — M1 text conversation harness (planning; target 0.1.0)
 ### Planning (branch `milestone/m01-conversation`, from `main` @ `d32a6dd`)
+- **Unified M1A/M1B reconciliation (2026-12-15, docs only).** `milestones/M1.md` rewritten as the
+  single authoritative M1 specification (status vocabulary, M1A/M1B scope, placement, security and
+  storage summaries, acceptance criteria incl. M1-9 and M1-10, one consolidated owner-decision table,
+  sequential implementation plan, decision trail of superseded statements). ADR-0011…0017 **revision 2**
+  (pending-revision notes folded in; direction approved by the owner, final approval pending). ADR-0014
+  rev. 2: CLI-issued single-use enrollment codes (closes the stolen-token enrollment race; gate tokens
+  are not auto-enrolled), versioned canonical signing string, pre-restart replay refusal, server
+  challenges with a fresh `LAContext` for privileged ops, lease timer independent of events, native
+  confirmations bound to server authorisation, test-only bypass replaced by dependency injection.
+  ADR-0013 rev. 2: record authority, deletion propagation, offline staleness, revocation purge, storage
+  caps and archive failure recovery. ADR-0017 rev. 2: full destination list incl. IPv4-mapped/NAT64,
+  connect-to-validated-address DNS-rebinding rule, decompression and port bounds. `ROADMAP.md`,
+  `ARCHITECTURE.md`, `PRODUCT-REQUIREMENTS.md`, traceability (new AURA-SEC-007) aligned; the harness
+  proposal is now the supporting design record. KI-031 investigated (pre-existing host-app main-thread
+  stalls; not workflow-induced). No application code.
 - ADR-0011 provider adapter contract + runtime HTTP client, ADR-0012 SSE streaming transport,
   ADR-0013 conversation persistence and deletion, ADR-0014 authentication reassessment
   (device-bound Secure Enclave proofs, stream leases, revocation during streams, user presence for
