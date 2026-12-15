@@ -358,6 +358,9 @@ final class ConversationService {
         } catch {
             if Task.isCancelled { return }
         }
+        #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
+        if !terminal { DiagnosticLeaseLog.shared.record("stream closed without a terminal event") }
+        #endif
         if !terminal, !Task.isCancelled {
             // client-detected `stream_interrupted` (M1.md §11): reload the conversation, offer a retry.
             emit(conversationId, ["type": "stream.interrupted"])
@@ -377,11 +380,26 @@ final class ConversationService {
             let turnId = object["turn_id"] as? String ?? ""
             active[conversationId]?.turnId = turnId
             let interval = (object["renew_interval"] as? Double).map { Duration.milliseconds(Int($0 * 1000)) } ?? .seconds(5)
+            #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
+            // DIAGNOSTIC BUILD ONLY (M1-9): renew as a non-cooperating client (AuraDiagnosticBuild.swift).
+            let prepared = try? proofs.diagnosticPrepareRenewal()
+            let renew: @MainActor () async -> Bool = { [weak self] in
+                guard let self, let prepared else { return false }
+                return await self.diagnosticRenew(prepared, conversationId: conversationId, turnId: turnId)
+            }
+            #else
+            let renew: @MainActor () async -> Bool = { [weak self] in
+                await self?.renew(conversationId: conversationId, turnId: turnId) ?? false
+            }
+            #endif
             active[conversationId]?.keeper.start(
                 interval: interval,
-                renew: { [weak self] in await self?.renew(conversationId: conversationId, turnId: turnId) ?? false },
+                renew: renew,
                 onStop: { [weak self] in self?.stopStream(conversationId, notice: "locked") }
             )
+            #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
+            DiagnosticLeaseLog.shared.record(prepared == nil ? "renewal key NOT loaded" : "renewal key loaded (unlocked)")
+            #endif
             emit(conversationId, ["type": "turn.started", "turnId": turnId])
         case "delta":
             emit(conversationId, ["type": "delta", "text": object["text"] as? String ?? ""])
@@ -401,11 +419,17 @@ final class ConversationService {
             emit(conversationId, ["type": "confirmation.required", "name": object["name"] as? String ?? ""])
             Task { @MainActor [weak self] in await self?.confirm(conversationId: conversationId, object: object) }
         case "turn.completed":
+            #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
+            DiagnosticLeaseLog.shared.record("turn.completed received")
+            #endif
             emit(conversationId, ["type": "turn.completed", "finishReason": object["finish_reason"] as? String ?? ""])
             active[conversationId]?.keeper.stop(reason: nil)
             return true
         case "turn.failed":
             let error = object["error"] as? [String: Any] ?? [:]
+            #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
+            DiagnosticLeaseLog.shared.record("turn.failed received: \(error["code"] as? String ?? "unknown")")
+            #endif
             emit(conversationId, [
                 "type": "turn.failed",
                 "error": [
@@ -429,6 +453,18 @@ final class ConversationService {
         )
         return response?.status == 200
     }
+
+    #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
+    private func diagnosticRenew(_ prepared: DiagnosticRenewal, conversationId: String, turnId: String) async -> Bool {
+        guard Self.validId(conversationId), Self.validId(turnId) else { return false }
+        let device = AccessContext.current().rawValue
+        let outcome = await proofs.diagnosticRenew(
+            prepared, path: "/api/conversations/\(conversationId)/turns/\(turnId)/lease"
+        )
+        DiagnosticLeaseLog.shared.record("renewal [device \(device)]: \(outcome.summary)")
+        return outcome.accepted
+    }
+    #endif
 
     /// Lock, resign-active or refused renewal: stop reading at once (the connection closes, so the
     /// server cancels the turn) and tell the WebView to hide pending text.

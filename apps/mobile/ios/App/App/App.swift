@@ -9,6 +9,9 @@ struct CapacitorApp: App {
         WindowGroup {
             CapacitorView()
                 .ignoresSafeArea()
+                #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
+                .overlay(alignment: .top) { DiagnosticBuildBanner() }  // M1-9 diagnostic build only
+                #endif
                 .onOpenURL { url in
                     SceneDelegateProxy.shared.handle(openURL: url)
                 }

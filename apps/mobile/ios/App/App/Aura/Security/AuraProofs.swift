@@ -628,6 +628,11 @@ final class LeaseKeeper {
         stop(reason: nil)
         stoppedReason = nil
         self.onStop = onStop
+        #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
+        // DIAGNOSTIC BUILD ONLY (M1-9, AuraDiagnosticBuild.swift): lock and resign-active are recorded,
+        // never acted on, so only the server's lease (or revocation) can end the turn.
+        DiagnosticLeaseLog.shared.turnStarted()
+        #else
         let names: [Notification.Name] = [
             UIApplication.protectedDataWillBecomeUnavailableNotification,
             UIApplication.willResignActiveNotification,
@@ -637,13 +642,19 @@ final class LeaseKeeper {
                 MainActor.assumeIsolated { self?.stop(reason: note.name.rawValue) }
             }
         }
+        #endif
         task = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: interval)
                 guard !Task.isCancelled, let self else { return }
                 if !(await renew()) {
+                    #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
+                    _ = self  // DIAGNOSTIC BUILD ONLY: a refused renewal does not close the stream
+                    continue
+                    #else
                     self.stop(reason: "renewal refused")
                     return
+                    #endif
                 }
             }
         }
@@ -651,6 +662,9 @@ final class LeaseKeeper {
 
     /// Stops renewing; with a reason, also stops the turn (`onStop`). Idempotent.
     func stop(reason: String?) {
+        #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
+        if task != nil { DiagnosticLeaseLog.shared.turnEnded(reason ?? "renewals stopped") }
+        #endif
         task?.cancel()
         task = nil
         for observer in observers { center.removeObserver(observer) }
@@ -662,3 +676,99 @@ final class LeaseKeeper {
         }
     }
 }
+
+#if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
+// MARK: - DIAGNOSTIC BUILD ONLY (M1-9): lease renewals of a non-cooperating client
+
+/// Signer wrapper that remembers why signing failed (the Secure Enclave refusing while locked).
+final class DiagnosticSigningProbe: ProofSigning {
+    private let base: ProofSigning
+    private(set) var refusal: Error?
+
+    init(_ base: ProofSigning) { self.base = base }
+
+    var keyId: String { base.keyId }
+    var publicKeyDER: Data { base.publicKeyDER }
+
+    func sign(_ message: Data) throws -> Data {
+        do {
+            return try base.sign(message)
+        } catch {
+            refusal = error
+            throw error
+        }
+    }
+}
+
+/// Credential and K_unlock signer loaded while unlocked at turn start, kept in memory for the turn.
+struct DiagnosticRenewal {
+    fileprivate let credential: StoredCredential
+    fileprivate let signer: ProofSigning
+}
+
+enum DiagnosticRenewalOutcome {
+    case accepted
+    case refusedByServer(status: Int, code: String)
+    case signingRefused(String)
+    case failed(String)
+
+    var accepted: Bool {
+        if case .accepted = self { return true }
+        return false
+    }
+
+    /// Status words only: no ids, tokens, proofs or content.
+    var summary: String {
+        switch self {
+        case .accepted: "signed, server accepted (200)"
+        case .refusedByServer(let status, let code): "signed, server refused (\(status) \(code))"
+        case .signingRefused(let error): "SECURE ENCLAVE REFUSED TO SIGN (\(error)) — nothing sent"
+        case .failed(let error): "not sent or no answer (\(error))"
+        }
+    }
+}
+
+extension ProofSession {
+    func diagnosticPrepareRenewal() throws -> DiagnosticRenewal {
+        let (credential, stored) = try loadEnrolled()  // requires the unlocked state, as at any turn start
+        return DiagnosticRenewal(
+            credential: credential, signer: try factory.loadKey(.unlock, blob: stored.unlockBlob, context: nil)
+        )
+    }
+
+    /// A lease renewal as a NON-COOPERATING client would send it: no lock-screen policy check, no
+    /// locked-state refusal, the unlocked access context asserted. The Secure Enclave key policy and the
+    /// server's verification are the only barriers left.
+    func diagnosticRenew(_ prepared: DiagnosticRenewal, path: String) async -> DiagnosticRenewalOutcome {
+        guard let url = prepared.credential.origin.url(forAPIPath: path) else { return .failed("invalid path") }
+        for attempt in 1...2 {
+            let probe = DiagnosticSigningProbe(prepared.signer)
+            do {
+                let proof = ProofContext(
+                    origin: prepared.credential.origin, tokenId: prepared.credential.deviceId, signer: probe,
+                    epoch: try await epoch(for: prepared.credential)
+                )
+                let request = try SecureServerClient.signedRequest(
+                    url: url, method: "POST", target: path, body: Data("{}".utf8), token: prepared.credential.token,
+                    context: .unlocked, proof: proof, now: now()
+                )
+                let response = try await client.send(request)
+                epochs.update(from: response.http)
+                try handleUnauthorized(response)
+                if response.status == 200 { return .accepted }
+                if response.status == 403, response.errorCode == "proof_stale", attempt == 1 { continue }
+                return .refusedByServer(status: response.status, code: response.errorCode ?? "unknown")
+            } catch {
+                if let refusal = probe.refusal { return .signingRefused(Self.diagnosticDescribe(refusal)) }
+                return .failed(Self.diagnosticDescribe(error))
+            }
+        }
+        return .failed("proof_stale twice")
+    }
+
+    private static func diagnosticDescribe(_ error: Error) -> String {
+        let error = error as NSError
+        return "\(error.domain) \(error.code)"
+    }
+}
+#endif

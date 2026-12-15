@@ -390,6 +390,18 @@ jobs:
           if grep -q SimulatorSoftwareKeyFactory "$RUNNER_TEMP/archive-strings.txt"; then
             echo "::error::simulator-only software keys in the device archive"; exit 1
           fi
+          # S11-4 / KI-032: the M1-9 diagnostic code (compiled only with AURA_DIAGNOSTIC_NO_LOCK_CANCEL in the
+          # Diagnostic configuration) must not exist in the Release archive. Positive control: the
+          # "Diagnostic build" step below finds the same strings in a Diagnostic build.
+          for s in AURA_DIAGNOSTIC_NO_LOCK_CANCEL_BUILD DiagnosticLeaseLog DiagnosticSigningProbe DiagnosticBuildBanner; do
+            if grep -q "$s" "$RUNNER_TEMP/archive-strings.txt"; then echo "::error::diagnostic-build code ($s) in the Release archive"; exit 1; fi
+          done
+          (cd apps/mobile/ios/App && xcodebuild -showBuildSettings -project App.xcodeproj -target App -configuration Release) \
+            > "$RUNNER_TEMP/release-settings.txt" 2>&1
+          grep -E '^ *SWIFT_ACTIVE_COMPILATION_CONDITIONS = ' "$RUNNER_TEMP/release-settings.txt"
+          if grep -q AURA_DIAGNOSTIC_NO_LOCK_CANCEL "$RUNNER_TEMP/release-settings.txt"; then
+            echo "::error::the diagnostic condition is set in the Release configuration"; exit 1
+          fi
           # Gate G-4: no App Transport Security exception in the shipped app.
           if plutil -extract NSAppTransportSecurity xml1 -o - "$plist" > /dev/null 2>&1; then
             echo "::error::NSAppTransportSecurity present in the archived Info.plist"; exit 1
@@ -401,6 +413,37 @@ jobs:
           plutil -convert xml1 -o "$RUNNER_TEMP/archive-info/Info.plist" "$plist"
           plutil -convert xml1 -o "$RUNNER_TEMP/archive-info/AuraLiveActivity-Info.plist" "$appex/Info.plist"
           echo "Unsigned archive verified. It is NOT installable on a device (no signature)."
+
+      - name: Diagnostic build (simulator; M1-9 positive control, never archived or distributed)
+        id: diagnostic
+        if: ${{ !cancelled() && steps.cap-sync.outcome == 'success' }}
+        working-directory: apps/mobile/ios/App
+        run: |
+          set -euo pipefail
+          # S11-4 / KI-032. The normal Debug build (what the owner installs for M1A) must not contain the
+          # diagnostic code; the Diagnostic configuration (scheme App-Diagnostic) must, so the absence
+          # checks above and here are meaningful. strings writes to files (SIGPIPE under pipefail).
+          debug="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          if [ -d "$debug" ]; then
+            for f in "$debug/App" "$debug/App.debug.dylib"; do if [ -f "$f" ]; then strings -a "$f"; fi; done > "$RUNNER_TEMP/debug-strings.txt"
+            grep -q AuraProofs "$RUNNER_TEMP/debug-strings.txt" || grep -q SecureEnclaveKeyFactory "$RUNNER_TEMP/debug-strings.txt" || { echo "::error::cannot see Swift names in the Debug build"; exit 1; }
+            if grep -q AURA_DIAGNOSTIC_NO_LOCK_CANCEL_BUILD "$RUNNER_TEMP/debug-strings.txt"; then echo "::error::diagnostic code in the normal Debug build"; exit 1; fi
+            echo "normal Debug simulator build: no diagnostic marker"
+          else
+            echo "::warning::Debug simulator build not available (earlier step failed); Debug absence check not run"
+          fi
+          xcodebuild build -project App.xcodeproj -scheme App-Diagnostic -configuration Diagnostic \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd-diagnostic" \
+            > "$RUNNER_TEMP/logs/diagnostic-build.log" 2>&1 || { tail -150 "$RUNNER_TEMP/logs/diagnostic-build.log"; exit 1; }
+          grep -E "warning:|error:" "$RUNNER_TEMP/logs/diagnostic-build.log" | grep -i diagnostic | sort -u | head -20 || true
+          app="$RUNNER_TEMP/dd-diagnostic/Build/Products/Diagnostic-iphonesimulator/App.app"
+          for f in "$app/App" "$app/App.debug.dylib"; do if [ -f "$f" ]; then strings -a "$f"; fi; done > "$RUNNER_TEMP/diagnostic-strings.txt"
+          for s in AURA_DIAGNOSTIC_NO_LOCK_CANCEL_BUILD DiagnosticLeaseLog DiagnosticSigningProbe; do
+            grep -q "$s" "$RUNNER_TEMP/diagnostic-strings.txt" || { echo "::error::$s missing from the Diagnostic build"; exit 1; }
+          done
+          xcodebuild -showBuildSettings -project App.xcodeproj -target App -configuration Diagnostic \
+            | grep -E '^ *SWIFT_ACTIVE_COMPILATION_CONDITIONS = .*AURA_DIAGNOSTIC_NO_LOCK_CANCEL'
+          echo "Diagnostic simulator build contains the M1-9 diagnostic code (positive control). Not uploaded."
 
       - name: Package simulator app (simulator only, not installable on iPhone)
         id: package-sim
