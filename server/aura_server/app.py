@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, Request
@@ -13,6 +15,7 @@ from . import __version__
 from .access import ACCESS_CONTEXT_HEADER, AccessClass, api_route, check_routes
 from .auth import BearerAuthMiddleware, Device, TokenStore
 from .config import Settings
+from .storage import AsyncDatabase
 
 API_VERSION = 1
 
@@ -43,7 +46,35 @@ class Health(BaseModel):
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
-    app = FastAPI(title="Aura", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+
+    # ADR-0013: open, verify and migrate the database before serving anything. Any failure (wrong
+    # pragmas, damaged file, schema newer than this build) raises here and start-up stops.
+    database: AsyncDatabase | None = None
+    if settings.database_file is not None:
+        database = AsyncDatabase(settings.database_file)
+        try:
+            database.open_sync()
+        except BaseException:
+            database.close()
+            raise
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            if database is not None:
+                database.close()
+
+    app = FastAPI(
+        title="Aura",
+        version=__version__,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
+    app.state.database = database
     # Starlette: the last-added middleware is the outermost. Auth is added first so CORS wraps it and
     # 401 responses still carry CORS headers for allowed origins (the client can read the status).
     app.add_middleware(

@@ -220,6 +220,23 @@ jobs:
           if docker logs aura 2>&1 | grep -qF "$token"; then echo "::error::token in container logs"; exit 1; fi
           docker logs aura 2>&1 | grep -F '/api/session?[redacted]'
           echo "auth smoke test passed"
+      - name: Storage checks in the real image (ADR-0013; M1 A-5, A-9)
+        run: |
+          set -euo pipefail
+          # Synthetic data on the container's tmpfs, with the image's own Python and SQLite.
+          docker exec -i aura python -I - < tests/container/storage_check.py
+          latest=$(docker exec aura python -I -c 'from aura_server.storage import LATEST_VERSION; print(LATEST_VERSION)')
+          docker exec aura python -m aura_server.storage status | tee storage-status.txt
+          grep -qx "schema_version ${latest}" storage-status.txt
+          grep -qx 'journal_mode delete' storage-status.txt
+          grep -qx 'secure_delete 1' storage-status.txt
+          grep -qx 'foreign_keys 1' storage-status.txt
+          # Restart: schema kept, no migration and therefore no pre-migration snapshot.
+          docker restart aura
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/api/health >/dev/null && break; sleep 1; done
+          docker exec aura python -m aura_server.storage status | grep -qx "schema_version ${latest}"
+          if docker exec aura test -e /data/backups; then echo "::error::unexpected snapshot on restart"; exit 1; fi
+          echo "storage checks passed"
       - name: M1 verification spike — container SQLite and TLS trust (report only; ADR-0011, ADR-0013)
         run: |
           set -euo pipefail

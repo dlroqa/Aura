@@ -12,7 +12,7 @@ services:
     environment:
       AURA_ALLOWED_ORIGINS: ${AURA_ALLOWED_ORIGINS:-}
     volumes:
-      - aura-data:/data # hashed device tokens only (ADR-0007)
+      - aura-data:/data # hashed device tokens (ADR-0007) + SQLite database (ADR-0013)
     restart: unless-stopped
     read_only: true
     tmpfs: [/tmp]

@@ -408,3 +408,19 @@ Branch `milestone/m01-conversation` from `main` @ `d32a6dd`. Labels per `ENGINEE
   `CKErrorZoneNotFound = 26`; `kLAPolicyDeviceOwnerAuthentication = 2`. **Not captured:** CloudKit
   `encryptedValues` (the grep limit was filled by `privateCloudDatabase` doc examples; pattern split
   for the next run) — stays UNVERIFIED.
+
+## M1A implementation (2026-12-15) — facts measured while implementing
+
+- **`sqlite3` transaction control and pragmas** (MEASURED, local preflight, uv Python 3.14.6 / SQLite
+  3.53.1; not CI evidence): `sqlite3.connect(..., autocommit=False)` reports `in_transaction == True`
+  immediately after connecting and after every `commit()`; `PRAGMA foreign_keys=ON` issued inside that
+  transaction reads back **0** (silent no-op). Set in `autocommit=True` mode it reads back 1, and
+  switching `conn.autocommit = False` afterwards keeps it. `VACUUM` runs after switching to
+  `autocommit=True`. Hence `storage/database.py` sets and reads back the pragmas before switching
+  (ADR-0013 §1). The container (SQLite 3.40.1) repeats the pragma read-back in CI
+  (`tests/container/storage_check.py`).
+- `with sqlite3.connect(...)` commits or rolls back but does **not** close the connection (Python
+  `sqlite3` docs, context manager section; observed as `ResourceWarning` under `pytest -W error`).
+  Tests use `contextlib.closing`.
+- SQLite `STRICT` tables need SQLite ≥ 3.37.0 (sqlite.org `stricttables.html`); container 3.40.1 and
+  local 3.53.1 both accept them (CI container check, local tests).

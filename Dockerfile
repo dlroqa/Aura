@@ -26,8 +26,9 @@ RUN uv sync --frozen --no-dev && rm /usr/local/bin/uv
 COPY --from=web /src/apps/web/dist /app/web
 RUN useradd --system --uid 10001 aura && mkdir /data && chown aura /data && chmod 700 /data
 USER aura
-# /data holds only hashed device tokens (ADR-0007); mount a volume there to keep pairings.
+# /data holds hashed device tokens (ADR-0007) and the SQLite database (ADR-0013); mount a volume there.
 ENV AURA_HOST=0.0.0.0 AURA_PORT=8000 AURA_WEB_DIST=/app/web AURA_TOKENS_FILE=/data/tokens.json \
+    AURA_DATABASE_FILE=/data/aura.db \
     PATH=/app/.venv/bin:$PATH
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \

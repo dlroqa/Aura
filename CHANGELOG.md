@@ -1,6 +1,17 @@
 # Changelog
 
 ## [Unreleased] — M1 text conversation harness (planning; target 0.1.0)
+### M1A implementation (branch `milestone/m01-conversation`; synthetic data and fake providers only)
+- **Step 1 — storage foundation (ADR-0013 §1–§2):** `server/aura_server/storage/`: SQLite connection
+  manager with `journal_mode=DELETE`, `secure_delete=ON`, `foreign_keys=ON` set and read back,
+  `quick_check`, `autocommit=False`; single worker thread (`AsyncDatabase`); `schema_version` with
+  ordered forward-only migrations (v1: `conversations`, `messages`, STRICT tables), pre-migration
+  online-backup snapshot, refusal of newer schemas and damaged files at start-up; `python -m
+  aura_server.storage status|backup`. New setting `AURA_DATABASE_FILE` (image default
+  `/data/aura.db`; unset = no storage, as before). pytest (17) + container storage check in CI.
+- **KI-031-F** (owner-approved corrective test change): deterministic time limit in
+  `testSessionsAreTimeBounded` via an injected sleeper; new real-clock regression test.
+
 ### Owner decisions (2026-12-15)
 - **M1A implementation authorised.** ADR-0011…0017 revision 2 accepted as the M1A/M1B baseline;
   `milestones/M1.md` approved; O-10 (M1A acceptance list incl. M1-9, M1-10), D-3b
