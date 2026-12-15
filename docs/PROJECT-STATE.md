@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Current milestone | **M1A — Lightweight conversational harness foundation: AUTOMATED VALIDATION complete (steps 1–10), DEVICE ACCEPTANCE PENDING — step 11 awaits owner approval** (`milestone/m01-conversation`, target `v0.1.0` together with M1B). **Owner authorisation 2026-12-15** (*Begin M1A Implementation*): ADR-0011…0017 rev. 2 **ACCEPTED**, `milestones/M1.md` **APPROVED**, O-10, D-3b (with conditions), KI-031-F and the O-11 requirement **APPROVED**; safeguards in `milestones/M1.md` §12.1. Sequence: M1A steps 1–10 → **stop before development deployment and iPhone installation** (step 11 procedure needs approval) → M1A acceptance → M1B. M1 entry security gate **ACCEPTED** 2026-12-14 and **merged** to `main` (`d32a6dd`) |
+| Current milestone | **M1A — Lightweight conversational harness foundation: AUTOMATED VALIDATION complete (steps 1–10), DEVICE ACCEPTANCE PENDING — step 11 procedure APPROVED (owner, 2026-12-15); KI-035 corrected by schema migration 2 (CI pending on the pushed candidate); step 11 execution starts with the read-only Mac preflight** (`milestone/m01-conversation`, target `v0.1.0` together with M1B). **Owner authorisation 2026-12-15** (*Begin M1A Implementation*): ADR-0011…0017 rev. 2 **ACCEPTED**, `milestones/M1.md` **APPROVED**, O-10, D-3b (with conditions), KI-031-F and the O-11 requirement **APPROVED**; safeguards in `milestones/M1.md` §12.1. Sequence: M1A steps 1–10 → **stop before development deployment and iPhone installation** (step 11 procedure needs approval) → M1A acceptance → M1B. M1 entry security gate **ACCEPTED** 2026-12-14 and **merged** to `main` (`d32a6dd`) |
 | Platforms | **iOS primary**, Android secondary, PWA |
 | M3 directive | **Approved planning direction (owner, 2026-12-15); implementation deferred; technical acceptance pending.** Verbatim at `docs/proposals/m3-harukit-architecture.md` (4255 bytes, SHA-256 `0ba2e86a4e82ada730af54fbaacd08a15830cb17b4b463d5896c3bf16ed2d3fa`, matched the owner-verified original). No M3 implementation, HaruKit dependency or entitlement change is authorised; reconciliation into ROADMAP/ADR/M3 spec happens at a later authorised checkpoint |
 | Version | 0.0.1 (accepted diagnostic foundation; annotated tag `v0.0.1` = tag object `e596a72` → merge commit `827677b` on `main`) |
@@ -56,7 +56,9 @@ Acceptance matrix: `REQUIREMENTS-TRACEABILITY.md` → *M1A acceptance audit*.
 | 8 iOS streaming bridge | `224bbd9`, `a39cd72`, `05c9710`, `d14fa26` | ✓ (after 3 fixes) |
 | 9 Shared UI | `01299e4`, `9b840c9` | ✓ (after lint fix) |
 | 10 Evidence, audit corrections | `dd3fe31`, `16c761f`, `7f2a1f4` + docs | ✓ on `7f2a1f4` |
-| 11 Dev backend + device acceptance | — | **NOT AUTHORISED** (procedure proposed: `DEPLOYMENT-M1A-DEV.md`) |
+| 11 prep | `d9129d5`, `a8fab23`, `0ac6f35` | Security ✓, iOS ✓ (diagnostic isolation verified); CI ✗ KI-035 (run 49667759542) |
+| KI-035 schema migration 2 | see `HANDOFF.md` | local preflight ✓ (pytest 318); CI pending on the pushed candidate |
+| 11 Dev backend + device acceptance | — | **APPROVED procedure** (`DEPLOYMENT-M1A-DEV.md`), owner-guided one step at a time; not started |
 
 ## Verified build & test status (GitHub Actions — authoritative)
 | Run | Commit | Result |
@@ -149,6 +151,13 @@ distribution; KI-025 diagnostics → removed or restricted before external distr
 KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 hardening).
 
 ## Immediate next action
+Agent (2026-12-15, KI-035 + step 11 preparation): schema migration 2 committed separately; step 11
+documentation completed; all pushed in one fast-forward with the HaruKit directive commit `bf8b88a`. Next:
+CI, Security and iOS green on the exact head, then the owner-guided step 11 starting with the read-only Mac
+preflight (`DEPLOYMENT-M1A-DEV.md` §6.1). Not authorised: real data, live inference, TestFlight, M1B, M3,
+merge, release. M1A stays unaccepted until the owner approves the device acceptance report.
+
+Previous next action (superseded 2026-12-15 by the step 11 approval and KI-035):
 Agent (2026-12-15, M1A step 10 complete): **stopped before step 11.** Owner: (1) review ADR-0014
 rev. 2.1 (§12); (2) decide the step 11 procedure (`DEPLOYMENT-M1A-DEV.md` §4.2: S11-1…S11-4, O-13);
 (3) ~~confirm the M3 directive~~ done 2026-12-15 (checksum matched, committed verbatim). Original item: confirm whether `docs/proposals/m3-harukit-architecture.md` (untracked) is the verbatim M3

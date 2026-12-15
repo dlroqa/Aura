@@ -2,6 +2,26 @@
 
 ## [Unreleased] — M1 text conversation harness (M1A automated validation complete, device acceptance pending; target 0.1.0)
 ### M1A implementation (branch `milestone/m01-conversation`; synthetic data and fake providers only)
+- **KI-035 — schema migration 2, persisted ordering (owner-approved 2026-12-15; ADR-0013 *Schema revision
+  addendum*):** CI run 49667759542 (`0ac6f35`) showed that conversations and messages were ordered by
+  millisecond timestamps with random-UUID tie-breakers. New `messages.seq` and
+  `conversations.activity_seq` (positive, NOT NULL, unique indexes) from one allocator inside each write's
+  transaction; history, conversation and context-window reads order by them; timestamps unchanged.
+  Forward-only migration 2 rebuilds both tables (child dropped before parent, FK reference rewritten),
+  backfills deterministically from insertion order, keeps each turn's user row first; every migration now
+  runs `foreign_key_check` before commit and uses the KI-033 rollback handling; `VACUUM` after a migration
+  run that left free pages. Tests: `test_ordering.py` (15, all failing on `0ac6f35`), `test_migration_v2.py`
+  (7), container v1→v2 check. Migration 1 and the original failing assertion unchanged.
+- **Step 11 preparation (owner-approved procedure 2026-12-15; nothing deployed or installed):**
+  `d9129d5` — `synthetic-lease-probe` fake profile (≈ 120 s, within production limits) and
+  `scripts/m1_9_timeline.py` (server-side M1-9 verdict from timestamped logs; ids/timings only);
+  `a8fab23` — `scripts/check-dev-deployment.sh` (read-only preflight record and validation of the non-443
+  development origin: certificate on the real port, IPv4/IPv6 LAN isolation with explicit `SKIP` → exit 2,
+  stable-deployment comparison; `check-deployment.sh` unchanged, KI-028 open); `0ac6f35` (S11-4, KI-032) —
+  `App-Diagnostic` scheme/`Diagnostic` configuration for M1-9 only, with iOS CI proving the diagnostic code
+  absent from the Release archive and the normal Debug build (positive control in a Diagnostic build).
+  `DEPLOYMENT-M1A-DEV.md` approved and completed (§5 schema 2, §6 one-step execution protocol with a
+  read-only Mac preflight).
 - **Step 1 — storage foundation (ADR-0013 §1–§2):** `server/aura_server/storage/`: SQLite connection
   manager with `journal_mode=DELETE`, `secure_delete=ON`, `foreign_keys=ON` set and read back,
   `quick_check`, `autocommit=False`; single worker thread (`AsyncDatabase`); `schema_version` with

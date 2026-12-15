@@ -1,8 +1,55 @@
 # Handoff
 
-_Last updated: 2026-12-15, M1A step 10 (single authoritative local session; GitHub Actions remains the
-validation environment). Step 11 (development deployment, iPhone installation) NOT started: needs the
-owner's approval of `DEPLOYMENT-M1A-DEV.md`._
+_Last updated: 2026-12-15, KI-035 correction (schema migration 2) and step 11 preparation completed
+(single authoritative local session; GitHub Actions remains the validation environment). Step 11
+execution (development deployment, iPhone installation) is owner-guided and starts with the read-only Mac
+preflight (`DEPLOYMENT-M1A-DEV.md` §6.1) once the candidate is green in CI, Security and iOS._
+
+## KI-035 schema migration 2 and step 11 preparation (2026-12-15)
+**Owner authorisation:** *Owner authorization — KI-035 schema migration 2* (persisted ordering approved;
+an independent ChatGPT review of `0ac6f35` storage code is recorded by the owner in that message).
+**Starting state (VERIFIED FACT, `git status`, `git log`, `gh run list`):** local `bf8b88a` (the
+owner-approved M3 directive commit) 1 ahead of remote `0ac6f35`; uncommitted step 11 documentation
+(`DEPLOYMENT-M1A-DEV.md`, KI-028 row) from the previous cycle — kept and completed, nothing discarded. No
+workflow running. `stash@{0}` and the signing diff live in the Mac checkout and were not touched.
+
+**Runs on `0ac6f35`** (pushed together with `d9129d5`, `a8fab23`; only the head ran):
+- CI [49667759542](https://github.com/dlroqa/Aura/actions/runs/49667759542) ✗ — Backend job only:
+  pytest **1 failed, 295 passed**: `test_turns.py::test_repository_round_trip_delete_one_and_delete_all`
+  line 131, `assert [c.id for c in listed] == [b.id, a.id]` got the reverse order → **KI-035** (original
+  failure preserved; test unchanged). Web, e2e, Android, container ✓.
+- Security [49667759144](https://github.com/dlroqa/Aura/actions/runs/49667759144) ✓.
+- iOS [49667759136](https://github.com/dlroqa/Aura/actions/runs/49667759136) ✓ (log inspected): 98
+  XCTest + 4 XCUITest, 0 failures; A-6 `testSyntheticConversationStreamsEndToEnd` passed (70.7 s);
+  `AURA_TLS_REJECTION code=-1202`; `ARCHIVE SUCCEEDED`, build 62.1, `archs: arm64`; Release
+  `SWIFT_ACTIVE_COMPILATION_CONDITIONS = AURA_APP` (no diagnostic condition), diagnostic strings absent
+  from the archive; Diagnostic build positive control "contains the M1-9 diagnostic code", normal Debug
+  build "no diagnostic marker". TestFlight skipped.
+
+**KI-035 cause (VERIFIED FACT, source):** schema 1 ordered conversations by `updated_at` and messages by
+`created_at` (millisecond strings) with random-UUID/role tie-breakers. **Correction (separate commit):**
+migration 2 — `messages.seq`, `conversations.activity_seq`, one allocator in the write's transaction,
+`STRICT` + `CHECK (> 0)` + `NOT NULL` + unique indexes; reads order by them; table rebuild with child
+dropped before parent and FK reference rewritten; deterministic backfill; `foreign_key_check` before
+every migration commit; KI-033 rollback handling in the migration path; `VACUUM` after a migration run
+that left free pages (non-fatal on `SQLITE_FULL`). Design and limits: ADR-0013 *Schema revision addendum*.
+
+**Local preflight (not evidence; Python 3.14.6, SQLite 3.53.1):** `ruff check` ✓, `ruff format --check`
+✓, `mypy` ✓ (54 files), `pytest -W error` **318 passed** (296 + 15 `test_ordering.py` + 7
+`test_migration_v2.py`); `tests/container/storage_check.py` run locally with the host SQLite ✓ (the
+container's SQLite 3.40.1 run is CI's). **Defect detection (MEASURED):** `test_ordering.py` copied
+unchanged into a scratch worktree at `0ac6f35`: **15 of 15 failed**, three repetitions, every failure an
+ordering assertion (ascending test ids make the old tie-breakers deterministically wrong). The original
+test passes unchanged on the fix.
+
+**Step 11 documentation completed:** `DEPLOYMENT-M1A-DEV.md` (status APPROVED with S11-1…S11-4 and the
+O-13 deferral; §5 schema 2; §6 one-step protocol and read-only Mac preflight P-a…P-h); KI-028 row (the
+`:443` finding and the supplementary-script mitigation; **KI-028 stays open**). Preserved unchanged:
+validation script, lease-probe profile, diagnostic build isolation, M1-9 measurement method (§4.3).
+
+**HaruKit directive:** `bf8b88a` kept as is (verbatim file, SHA-256
+`0ba2e86a4e82ada730af54fbaacd08a15830cb17b4b463d5896c3bf16ed2d3fa`, 4255 bytes) and included in the
+same fast-forward push. No M3 work.
 
 ## M3 HaruKit directive committed (2026-12-15)
 Owner message *KI-035 correction and M3 directive verification* §2: the owner had the original
