@@ -78,7 +78,7 @@ renderings of the shared UI, not device photos.
 | --- | --- | --- | --- | --- |
 | M0 — Foundation | **ACCEPTED** (2026-12-10) | Installable shell, backend, CI | UI shell, health API, PWA, Android APK, mic probe, CI | [M0](docs/milestones/M0.md) |
 | M0.1 — iOS engineering readiness | **ACCEPTED** (2026-12-10, RC `87b39c1`) | iOS shell, Siri activation, native audio feasibility | iOS shell, App Intents, `.voiceChat` capture, Live Activity, locked start (warm), server auth, security workflow | [M0.1](docs/milestones/M0.1.md) |
-| M1 entry security gate | IMPLEMENTED — device acceptance pending (not accepted) | Keychain tokens, pairing/revocation, HTTPS-only, private deployment (Tailscale Serve), lock-screen privacy policy (G-1…G-9) | CI ✓, Security ✓, iOS ✓ (70/70 tests, unsigned archive ATS check ✓) on `359f55b` [iOS 49292282558](https://github.com/dlroqa/Aura/actions/runs/49292282558) | [Readiness report](docs/HANDOFF.md) |
+| M1 entry security gate | IMPLEMENTED — P-1…P-7 PASS on iPhone; owner acceptance pending (not accepted) | Keychain tokens, pairing/revocation, HTTPS-only, private deployment (Tailscale Serve), lock-screen privacy policy (G-1…G-9) | CI ✓, Security ✓, iOS ✓ (66 + 4 tests, archive ATS check ✓) on `cb7bef5` [iOS 49448392259](https://github.com/dlroqa/Aura/actions/runs/49448392259); owner device checks P-1…P-7 PASS (iPhone 15 Pro Max, iOS 26.6.2) | [Acceptance report](docs/HANDOFF.md) |
 | M1 — Text conversation harness | PLANNED | Provider config, streaming text, history | — | [Roadmap](docs/ROADMAP.md) |
 | M2 — Streaming voice & natural termination | PLANNED | Native audio → streaming STT/TTS; Aura-owned voice termination | — | [ADR-0009](docs/adr/0009-aura-owned-session-lifecycle.md) |
 | M3 — Haru native full-duplex speech | PLANNED | Haru adapter, duplex audio | Needs a GPU host | [Roadmap](docs/ROADMAP.md) |
@@ -162,7 +162,7 @@ Foundation commit `c5f2198` (application code identical to the accepted release 
 `87b39c1`), released as `v0.0.1`. Security gate branch `30c0e4c`: CI ✓ 5/5 (Vitest 31, Playwright
 113 passed / 2 skipped, pytest 73, Android incl. APK cleartext check) [48550094094](https://github.com/dlroqa/Aura/actions/runs/48550094094),
 Security ✓ [48550094166](https://github.com/dlroqa/Aura/actions/runs/48550094166), iOS tests ✓ 70/70 (run ✗: simulator shut down before the launch-screenshot/archive steps)
-[48550094100](https://github.com/dlroqa/Aura/actions/runs/48550094100). On `359f55b` all three workflows ✓: CI [49292282605](https://github.com/dlroqa/Aura/actions/runs/49292282605), Security [49292282356](https://github.com/dlroqa/Aura/actions/runs/49292282356), iOS [49292282558](https://github.com/dlroqa/Aura/actions/runs/49292282558) (70/70, archive ATS check ✓). All runs are GitHub Actions; simulator ≠ iPhone.
+[48550094100](https://github.com/dlroqa/Aura/actions/runs/48550094100). On `359f55b` all three workflows ✓: CI [49292282605](https://github.com/dlroqa/Aura/actions/runs/49292282605), Security [49292282356](https://github.com/dlroqa/Aura/actions/runs/49292282356), iOS [49292282558](https://github.com/dlroqa/Aura/actions/runs/49292282558) (70/70, archive ATS check ✓). Gate head `cb7bef5` (same code): CI [49448392388](https://github.com/dlroqa/Aura/actions/runs/49448392388), Security [49448392359](https://github.com/dlroqa/Aura/actions/runs/49448392359), iOS [49448392259](https://github.com/dlroqa/Aura/actions/runs/49448392259) all ✓; this build passed the owner's P-1…P-7 device checks. All runs are GitHub Actions; simulator ≠ iPhone.
 
 | Area | Result | Run |
 | --- | --- | --- |
@@ -174,6 +174,7 @@ Security ✓ [48550094166](https://github.com/dlroqa/Aura/actions/runs/485500941
 | iOS simulator (XCTest + XCUITest, metadata, unsigned archive) | ✓ 44 tests (41 XCTest + 3 XCUITest), 0 failures; App Intents metadata ✓; unsigned archive ✓ | [iOS 48538230442](https://github.com/dlroqa/Aura/actions/runs/48538230442) |
 | Security (gitleaks, actionlint, npm/pip audit) | ✓ 3/3 jobs | [Security 48538230430](https://github.com/dlroqa/Aura/actions/runs/48538230430) |
 | Physical iPhone (15 Pro Max, iOS 26.6.2, `87b39c1`) | U-1…U-4 PASSED; device rows in [DEVICE-TESTING-IOS](docs/DEVICE-TESTING-IOS.md) | owner + instrumented |
+| Physical iPhone, security gate (`cb7bef5`, signed Xcode build) | P-1…P-7 PASS (pairing, persistence, revocation, HTTPS-only, lock-screen policy, private reachability) | owner-reported |
 | Distribution | Unsigned archive only; no TestFlight, no signed build, no App Store | — |
 
 ## Known limitations
@@ -182,7 +183,7 @@ Security ✓ [48550094166](https://github.com/dlroqa/Aura/actions/runs/485500941
   does (one failure, D-4a, on a Bluetooth route remains open). Voice termination → M2 (KI-022).
 - **AirPods microphone routing** is inconsistent → M2 (KI-024).
 - **Cold-process locked activation** is not established; locked start is verified warm-process only (KI-012).
-- **Security gate not yet accepted**: pairing, Keychain storage and HTTPS deployment exist on the gate branch only; physical-iPhone and Mac deployment checks are pending (KI-021).
+- **Security gate not yet accepted**: pairing, Keychain storage and HTTPS deployment exist on the gate branch only. Device checks passed; owner acceptance is pending (KI-021). The current test server is a temporary host (KI-027).
 - **TestFlight** deferred; installation is via Xcode.
 - **No conversational functionality** yet (KI-001).
 - Intermittent iOS simulator UI-launch failure in CI (KI-023).

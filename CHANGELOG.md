@@ -2,6 +2,10 @@
 
 ## [Unreleased] — M1 entry security gate (implemented; owner acceptance pending)
 ### Security (branch `milestone/m01-security-gate`, not merged)
+- Docs (2026-12-14): owner device checks **P-1…P-7 PASS** (owner-reported) on a signed Xcode build of
+  `cb7bef5` (iPhone 15 Pro Max, iOS 26.6.2); CI 49448392388, Security 49448392359 and iOS 49448392259 ✓
+  on the same commit. Final gate acceptance report with evidence gaps E-1…E-3 in `HANDOFF.md`. KI-029
+  records the reviewed Xcode warnings (no code change). Gate **not** accepted.
 - ADR-0010 lock-screen privacy and authorisation policy (written before implementation); **approved by the owner as written on 2026-12-14**, with future security requirements recorded (auth reassessment before sensitive features, unlocked→locked transition tests, opt-in locked activation, stop without unlock).
 - Backend access classes (public / general / sensitive / admin) with an explicit public allow-list
   (`/api/health`); start-up fails on unclassified `/api` routes; sensitive/admin routes require an

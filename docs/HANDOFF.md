@@ -1,7 +1,84 @@
 # Handoff
 
-_Last updated: 2026-12-14, temporary test deployment decision (docs only; local VS Code session; GitHub
-Actions remains the validation environment)._
+_Last updated: 2026-12-14, final security gate acceptance report (docs only; local VS Code session;
+GitHub Actions remains the validation environment)._
+
+## Final security gate acceptance report (2026-12-14, docs only)
+Gate: **M1 entry security gate G-1…G-9** (defined in `milestones/M0.1.md`). Status: **automated
+validation complete, owner device checks P-1…P-7 PASS (owner-reported). Not accepted.** Only the
+owner can accept the gate; merging, M1 work, real conversational data and TestFlight each need
+separate explicit authorisation.
+
+**Commits (VERIFIED FACT).** Tested head `cb7bef5057eee7bd19c0678e2f1a1223153211b6` (local =
+`origin/milestone/m01-security-gate`, clean tree). No file outside `docs/` and `*.md` differs between
+`359f55b` (first fully green gate run), `80b5c2c` (deployed server) and `cb7bef5` (installed app), so
+the automated evidence, the deployed server and the device build are the same code.
+
+**GitHub Actions on `cb7bef5`** (MEASURED RESULT; `gh run view`, logs inspected by the agent):
+- CI [49448392388](https://github.com/dlroqa/Aura/actions/runs/49448392388) ✓ 5/5 jobs: Vitest 31 passed; Playwright 113 passed / 2 skipped
+  (skips are pre-existing and not counted as passes); pytest 73 passed; Android debug + release
+  "no cleartext or mixed-content allowance" (G-6); container ✓.
+- Security [49448392359](https://github.com/dlroqa/Aura/actions/runs/49448392359) ✓ 3/3 jobs (dependency audit, actionlint + shellcheck, gitleaks full
+  history).
+- iOS [49448392259](https://github.com/dlroqa/Aura/actions/runs/49448392259) ✓: 66 XCTest + 4 XCUITest, 0 failures;
+  `testInvalidCertificateIsRejected` ran (`AURA_TLS_REJECTION code=-1202`); `ARCHIVE SUCCEEDED`
+  (CFBundleVersion 32.1); *Verify archive contents* ✓ incl. the archive ATS check; TestFlight job
+  skipped (not authorised).
+
+**Owner device evidence** (owner-reported, iPhone 15 Pro Max, iOS 26.6.2, signed Xcode build of
+`cb7bef5`): P-1…P-7 PASS. Full record, including what was *not* reported:
+`DEVICE-TESTING-IOS.md` → *2026-12-14 — M1 entry security gate P-1…P-7*.
+
+| Gate | Requirement (evidence required by `M0.1.md`) | Automated (Actions) | Device / owner | Verdict |
+| --- | --- | --- | --- | --- |
+| G-1 | Keychain token storage; unit tests; device: survives relaunch/update | `KeychainCredentialStoreTests` 3/3 (this-device-only, not synchronisable) ✓ | P-1, P-2 (relaunch), P-3 (lock) PASS | **Met**, with gap E-1 (update) |
+| G-2 | No credential in WebView storage | Playwright pairing ×5 browsers, Vitest, XCTest bridge/cookie ✓ | — (not required) | **Met** |
+| G-3 | Pairing + revocation; flow on the iPhone | XCTest pairing/origin/revocation; Playwright revoke/unpair ✓ | P-1, P-4 PASS | **Met** |
+| G-4 | HTTPS-only, cert validation, no ATS exception; `Info.plist` check in CI | origin/redirect tests, self-signed rejection (ran), source + archive ATS ✓ | P-5 PASS | **Met** |
+| G-5 | No unauthorised public exposure; config review + external reachability | not runnable in CI | `check-deployment.sh` exit 0 + manual LAN checks (KI-028) + P-7 PASS | **Met for the temporary host**, with KI-027 and gap E-3 |
+| G-6 | Android cleartext restriction; config + CI check | APK check on debug + release ✓ | — | **Met** |
+| G-7 | Lock-screen policy approved; tests | pytest access policy + XCTest policy ✓ | ADR-0010 approved 2026-12-14; P-6 PASS | **Met** |
+| G-8 | Missing/invalid/revoked tokens rejected in CI | pytest, all routes enumerated, WebSocket refusal ✓ | P-4 (revoked on device) PASS | **Met** |
+| G-9 | iPhone → deployed HTTPS, with certificate and endpoint evidence (no secrets) | n/a | P-1 PASS (backend 0.0.1, 567 ms); script: HTTPS with normal verification | **Met**, with gap E-2 (certificate details) |
+
+Evidence gaps (none is a failed check; the owner decides whether each is acceptable):
+- **E-1 (G-1).** The criterion says "survives relaunch/update". Relaunch (P-2) and lock (P-3) were
+  observed; an app **update while paired** was not (the gate build was installed over `87b39c1`,
+  which stored no credential). Option: re-install the same build from Xcode while paired and check
+  *Check connection* (about 2 minutes), or accept and defer to the next build installed while paired.
+- **E-2 (G-9).** Certificate validity is shown only indirectly: the app uses system trust (an
+  invalid certificate is rejected, CI-instrumented) and pairing succeeded; the script verified HTTPS
+  normally. Issuer and validity dates were not recorded. Option: record them from the Mac without
+  the hostname (for example `openssl x509 -noout -issuer -dates`).
+- **E-3 (G-5, KI-027).** Admin-console confirmation is still pending: users without devices,
+  pending invites, and whether the Mac is shared outside the tailnet. It becomes moot once the
+  temporary deployment is torn down; it is mandatory for any permanent host.
+- Owner observations recorded without exact on-screen texts (P-4, P-5, P-6 OFF). Nothing was added.
+
+Limitations and deferred issues carried forward unchanged: KI-027 (temporary host, no
+device-specific restriction; the MacBook Air is **not** an approved production server), KI-028
+(check script silent LAN skip; fix before any reuse), KI-026 (reserved `Authorization` header —
+P-1 is its device evidence; client-asserted access context; browser pairing in memory), KI-023 (CI
+UI-launch flake, open), KI-025 (diagnostics to remove/restrict before external distribution), KI-029
+(Xcode warnings, reviewed, no code change), KI-003 (dev-only advisories; reviewed exceptions kept;
+`@capacitor/cli` upgrade tracked separately), KI-020 and Android device testing (deferred), KI-022 /
+KI-024 (M2), TestFlight (deferred, not authorised). Android Keystore storage (G-1 "when Android is in
+scope") is not in scope.
+
+Xcode warnings (KI-029, reviewed against source): the two `defaultMaxDuration` warnings concern an
+immutable Sendable constant read from a default argument, so they carry no data-race risk; the plugin
+warning concerns a block already delivered on the main queue; `registrationList` is Capacitor's own
+code; "recommended settings" would rewrite `project.pbxproj`. All are Swift 6 language-mode
+migration items, not gate defects. No application code was changed, so the validated evidence stands.
+
+**Recommendation (agent).** The gate evidence supports owner acceptance of G-1…G-9 **for the
+diagnostic-only temporary deployment**, provided the owner either closes E-1/E-2 or accepts them as
+recorded gaps. E-3 does not block acceptance if the temporary deployment is torn down (or kept
+diagnostic-only) before any real conversational data; a permanent host needs its own access-control
+design and a fixed check script (KI-027, KI-028). Acceptance of the gate would **not** authorise
+merging, M1 conversation work, real conversational data or TestFlight. Teardown of the temporary
+deployment is proposed to the owner separately and has **not** been performed.
+
 
 ## Latest: deployment network verification (2026-12-14, docs only)
 Owner-reported on the MacBook Air (temporary host) + iPhone 15 Pro Max, deployment of `80b5c2c`:
@@ -120,7 +197,7 @@ Result on `359f55b` (MEASURED RESULT, logs and artifacts inspected):
   Note: `full-duplex` describes the goal (Haru, M3+); the current pipeline is not full-duplex.
 
 ### G-1…G-9 acceptance readiness report (gate branch `milestone/m01-security-gate`)
-Status (corrected 2026-12-14): automated validation was **not** complete on `30c0e4c`. It **is complete on `359f55b`** (*iOS workflow recovery* above). **DEVICE ACCEPTANCE PENDING. Not accepted.**
+Status (corrected 2026-12-14): automated validation was **not** complete on `30c0e4c`. It **is complete on `359f55b`** (*iOS workflow recovery* above). **Superseded 2026-12-14 by *Final security gate acceptance report* (P-1…P-7 PASS on `cb7bef5`). Not accepted.** The table below is kept as written before the device checks.
 Evidence types: **A** = automated in GitHub Actions (simulator/browser/server, mocked network where
 stated); **I** = instrumented (CI test against a real local TLS server, APK binary inspection);
 **O** = owner-confirmed on the Mac/iPhone (not yet run).
