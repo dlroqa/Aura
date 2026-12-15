@@ -29,6 +29,7 @@ class Settings:
     port: int = 8000
     tokens_file: Path | None = None  # hashed device tokens (ADR-0007); None = no device can authenticate
     database_file: Path | None = None  # authoritative SQLite store (ADR-0013); None = no history storage
+    providers_file: Path | None = None  # provider profiles TOML (ADR-0011 §2); None = no provider
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Settings:
@@ -37,6 +38,7 @@ class Settings:
         dist = env.get("AURA_WEB_DIST", "").strip()
         tokens = env.get("AURA_TOKENS_FILE", "").strip()
         database = env.get("AURA_DATABASE_FILE", "").strip()
+        providers = env.get("AURA_PROVIDERS_FILE", "").strip()
         return cls(
             allowed_origins=origins,
             web_dist=Path(dist) if dist else None,
@@ -44,4 +46,5 @@ class Settings:
             port=int(env.get("AURA_PORT", "8000")),
             tokens_file=Path(tokens) if tokens else None,
             database_file=Path(database) if database else None,
+            providers_file=Path(providers) if providers else None,
         )

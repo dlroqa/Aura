@@ -15,6 +15,7 @@ from . import __version__
 from .access import ACCESS_CONTEXT_HEADER, AccessClass, api_route, check_routes
 from .auth import BearerAuthMiddleware, Device, TokenStore
 from .config import Settings
+from .inference import providers
 from .storage import AsyncDatabase
 
 API_VERSION = 1
@@ -47,6 +48,11 @@ class Health(BaseModel):
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
 
+    # ADR-0011 §2: provider profiles are validated at start-up (key-file mode, URL rules); any
+    # violation raises here. Loaded keys are registered with the log redaction filter.
+    provider_registry = providers.load(settings.providers_file)
+    providers.install_secret_redaction()
+
     # ADR-0013: open, verify and migrate the database before serving anything. Any failure (wrong
     # pragmas, damaged file, schema newer than this build) raises here and start-up stops.
     database: AsyncDatabase | None = None
@@ -75,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.database = database
+    app.state.providers = provider_registry
     # Starlette: the last-added middleware is the outermost. Auth is added first so CORS wraps it and
     # 401 responses still carry CORS headers for allowed origins (the client can read the status).
     app.add_middleware(

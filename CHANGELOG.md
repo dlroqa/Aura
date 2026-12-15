@@ -9,6 +9,14 @@
   online-backup snapshot, refusal of newer schemas and damaged files at start-up; `python -m
   aura_server.storage status|backup`. New setting `AURA_DATABASE_FILE` (image default
   `/data/aura.db`; unset = no storage, as before). pytest (17) + container storage check in CI.
+- **Step 2 — inference contract, fake provider, secure configuration (ADR-0011 §1–§2):**
+  `server/aura_server/inference/` (`InferenceAdapter` protocol and events, deterministic scripted
+  `FakeAdapter` with timeout/401/429/5xx/malformed/drop/stall failures, adapter-independent stream
+  guard with first-event/idle/total timeouts and one retry only before output), provider profiles from
+  `AURA_PROVIDERS_FILE` (TOML; key file mode 0600 enforced, https-only URLs except allow-listed hosts,
+  link-local/metadata literals refused, unknown fields refused, keys redacted from logs and never
+  served). `openai_compatible` profiles are validated but unavailable in M1A (no HTTP client
+  dependency). Shared M1 error model `errors.py`. pytest: `test_inference.py`, `test_providers.py`.
 - **KI-031-F** (owner-approved corrective test change): deterministic time limit in
   `testSessionsAreTimeBounded` via an injected sleeper; new real-clock regression test.
 
