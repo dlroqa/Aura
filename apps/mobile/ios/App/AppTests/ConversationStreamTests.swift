@@ -85,6 +85,10 @@ private func sse(_ name: String, _ object: [String: Any]) -> Data {
     return Data("event: \(name)\ndata: \(json)\n\n".utf8)
 }
 
+/// What the real server sends with a turn stream (`conversation_api.py`). Without a Content-Type,
+/// URLSession may hold back the first bytes for MIME sniffing (iOS run 49588569606).
+private let sseHeaders = ["Content-Type": "text/event-stream", "Cache-Control": "no-store"]
+
 private func body(_ object: Any) -> Data { try! JSONSerialization.data(withJSONObject: object) }
 
 @MainActor
@@ -238,7 +242,7 @@ final class ConversationStreamTests: XCTestCase {
         StreamStub.on("POST /api/conversations/c1/turns", .init(chunks: [
             sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 5.0]),
             sse("delta", ["text": "partial"]),
-        ]))
+        ], headers: sseHeaders))
         try await service().send(conversationId: "c1", text: "x")
         await waitFor("interruption") { self.types().last == "stream.interrupted" }
         XCTAssertEqual(types(), ["turn.started", "delta", "stream.interrupted"])
@@ -247,7 +251,7 @@ final class ConversationStreamTests: XCTestCase {
     func testLeaseIsRenewedWhileStreamingAndLockStopsTheTurn() async throws {
         StreamStub.on("POST /api/conversations/c1/turns", .init(chunks: [
             sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 0.02]),
-        ], holdOpen: true))
+        ], headers: sseHeaders, holdOpen: true))
         StreamStub.on("POST /api/conversations/c1/turns/t1/lease", .init(chunks: [body(["lease_expires_in": 19.0])]))
         let s = service()
         try await s.send(conversationId: "c1", text: "x")
@@ -267,7 +271,7 @@ final class ConversationStreamTests: XCTestCase {
     func testCancelPostsToTheServer() async throws {
         StreamStub.on("POST /api/conversations/c1/turns", .init(chunks: [
             sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 5.0]),
-        ], holdOpen: true))
+        ], headers: sseHeaders, holdOpen: true))
         StreamStub.on("POST /api/conversations/c1/turns/t1/cancel", .init(status: 202, chunks: [body(["cancelled": true])]))
         let s = service()
         try await s.send(conversationId: "c1", text: "x")
@@ -292,7 +296,7 @@ final class ConversationStreamTests: XCTestCase {
             sse("tool.request", ["call_id": "n1", "name": "fake_native_echo", "arguments": ["text": "synthetic"]]),
             sse("tool.request", ["call_id": "n2", "name": "not_on_this_device", "arguments": [String: String]()]),
             sse("tool.request", ["call_id": "n3", "name": "fake_native_echo", "arguments": ["text": ""]]),
-        ], holdOpen: true))
+        ], headers: sseHeaders, holdOpen: true))
         for call in ["n1", "n2", "n3"] {
             StreamStub.on("POST /api/conversations/c1/turns/t1/tool-results/\(call)", .init(chunks: [body(["accepted": true])]))
         }
@@ -323,7 +327,7 @@ final class ConversationStreamTests: XCTestCase {
             sse("confirmation.required", ["call_id": "bad1", "name": "fake_state_change", "description": "Synthetic change",
                                           "arguments": arguments, "arguments_sha256": String(repeating: "0", count: 64),
                                           "presence_required": false]),
-        ], holdOpen: true))
+        ], headers: sseHeaders, holdOpen: true))
         for call in ["ok1", "bad1"] {
             StreamStub.on("POST /api/conversations/c1/turns/t1/tool-results/\(call)", .init(chunks: [body(["accepted": true])]))
         }
