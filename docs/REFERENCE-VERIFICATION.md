@@ -380,8 +380,12 @@ Branch `milestone/m01-conversation` from `main` @ `d32a6dd`. Labels per `ENGINEE
   `UIApplicationProtectedDataWillBecomeUnavailable`, `isProtectedDataAvailable` (iOS 4.0+);
   `DCAppAttestService.isSupported`. **Not captured** (agent's pattern did not match the interface's
   module-qualified spelling, e.g. `Foundation::URLRequest`, `Swift::Bool`): `bytes(for:delegate:)`
-  and `SecureEnclave.P256.Signing.PrivateKey(…accessControl:)`. Pattern fixed in the follow-up
-  commit; both stay UNVERIFIED until that run is inspected.
+  and `SecureEnclave.P256.Signing.PrivateKey(…accessControl:)`. Captured on `79977da` (iOS [49476327108](https://github.com/dlroqa/Aura/actions/runs/49476327108)):
+  `func bytes(for request: URLRequest, delegate: (any URLSessionTaskDelegate)? = nil) async throws ->
+  (URLSession.AsyncBytes, URLResponse)` (also `bytes(from:delegate:)`); Secure Enclave P-256
+  `init(compactRepresentable:accessControl:authenticationContext:)` (iOS 13.0+) whose **default
+  `accessControl` is `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`** (Aura must override it,
+  ADR-0014). VERIFIED.
 - **Spike CI results (`79977da`; iOS [49476327108](https://github.com/dlroqa/Aura/actions/runs/49476327108),
   log inspected; attempt 1 ✗ only because of KI-030, owner re-run attempt 2 ✓).** VERIFIED, iOS 27.2 SDK `Foundation` interface:
   `public func bytes(for request: Foundation::URLRequest, delegate: (any Foundation::URLSessionTaskDelegate)? = nil) async throws -> (Foundation::URLSession.Foundation::AsyncBytes, Foundation::URLResponse)`

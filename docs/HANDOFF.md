@@ -53,6 +53,11 @@ session; GitHub Actions remains the validation environment)._
   `bytes(for:delegate:)` and the Secure Enclave `accessControl:` initialiser were missed by the
   report's pattern (fixed); they stay UNVERIFIED until the next iOS run is inspected. Details:
   `REFERENCE-VERIFICATION.md` → *M1 verification spike*.
+- `79977da`: both missing declarations captured (iOS 49476327108). Secure Enclave keys default to
+  `AfterFirstUnlock` accessibility, so ADR-0014 now requires an explicit `WhenUnlockedThisDeviceOnly`.
+  Attempt 1 of that iOS run failed only `testInvalidCertificateIsRejected` with a `-1001` timeout
+  (no trust bypass); the agent re-ran the failed job and attempt 2 passed 70/70 with `code=-1202`.
+  Recorded as KI-030.
 
 ## Owner acceptance of the M1 entry security gate (2026-12-14)
 The owner **formally accepted G-1…G-9** on the basis of the automated validation, P-1…P-7 and

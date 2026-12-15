@@ -46,9 +46,14 @@ server will ever hold. M1 is the first milestone that puts private data behind i
   (iOS 9.0+); header: `BiometryCurrentSet` items are "invalidated" when "Face ID is re-enrolled";
   `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`; `UIApplicationProtectedDataWillBecomeUnavailable`
   and `isProtectedDataAvailable` (iOS 4.0+); `DCAppAttestService.isSupported` exists.
-- UNVERIFIED: the `SecureEnclave.P256.Signing.PrivateKey(…accessControl:)` initialiser (pattern
-  missed the interface's `Swift::Bool` spelling; fixed for the next iOS run), and that a Secure
-  Enclave key created with `WhenUnlockedThisDeviceOnly` **cannot sign while the device is locked**.
+- VERIFIED FACT (iOS 27.2 SDK, CI run 49476327108): `SecureEnclave.P256.Signing.PrivateKey.init(
+  compactRepresentable: Bool = true, accessControl: SecAccessControl = SecAccessControlCreateWithFlags(
+  nil, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, [], nil)!, authenticationContext: LAContext? =
+  nil) throws` (iOS 13.0+). **The default accessibility is `AfterFirstUnlock`**, which would sign
+  while locked, so Aura must always pass an explicit `WhenUnlockedThisDeviceOnly` access control
+  (unit test asserts the attributes used).
+- UNVERIFIED: that a Secure Enclave key created with `WhenUnlockedThisDeviceOnly` **cannot sign
+  while the device is locked**.
   That last point is the foundation of this design; device check M1-9 tests it before acceptance.
 
 ## Decision (PROPOSED)
