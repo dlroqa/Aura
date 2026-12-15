@@ -337,7 +337,9 @@ jobs:
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ios-e2e.xcresult" --output-path "$RUNNER_TEMP/shots/e2e" || true
           # The simulator build contains the simulator-only software key factory (checked below to be absent from the device archive).
           app="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
-          cat "$app/App" "$app/App.debug.dylib" 2>/dev/null | strings -a | grep -q SimulatorSoftwareKeyFactory
+          # strings writes to a file: `strings | grep -q` fails under pipefail (SIGPIPE when grep stops early).
+          for f in "$app/App" "$app/App.debug.dylib"; do if [ -f "$f" ]; then strings -a "$f"; fi; done > "$RUNNER_TEMP/sim-strings.txt"
+          grep -q SimulatorSoftwareKeyFactory "$RUNNER_TEMP/sim-strings.txt"
           rm -f "$d/token" "$d/code" "$d/ca.key" "$d/server.key"
 
       - name: Unsigned device archive (generic iOS, Release)
@@ -382,8 +384,10 @@ jobs:
           plutil -extract NSMicrophoneUsageDescription raw -o - "$plist"
           # ADR-0014 §1: device builds use the Secure Enclave only; the simulator-only software key factory
           # must not exist in the archived binary (the type name is visible: SecureEnclaveKeyFactory is).
-          strings -a "$app/App" | grep -q SecureEnclaveKeyFactory || { echo "::error::cannot see Swift type names in the archive"; exit 1; }
-          if strings -a "$app/App" | grep -q SimulatorSoftwareKeyFactory; then
+          # strings writes to a file: `strings | grep -q` fails under pipefail (SIGPIPE when grep stops early).
+          strings -a "$app/App" > "$RUNNER_TEMP/archive-strings.txt"
+          grep -q SecureEnclaveKeyFactory "$RUNNER_TEMP/archive-strings.txt" || { echo "::error::cannot see Swift type names in the archive"; exit 1; }
+          if grep -q SimulatorSoftwareKeyFactory "$RUNNER_TEMP/archive-strings.txt"; then
             echo "::error::simulator-only software keys in the device archive"; exit 1
           fi
           # Gate G-4: no App Transport Security exception in the shipped app.
