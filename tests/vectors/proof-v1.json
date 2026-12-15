@@ -32,7 +32,8 @@
         {
           "signer": "python cryptography 51.0.1 (software key)",
           "public_key_spki_der_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKHASvsPOcguOStgGUMYEgYgYrqgncSEEt8HM/ZuaXEJ9U9Fg6/ayNb0Xv6+2Khuj5Ptp5sl98Ay1LC3wD9rhXw==",
-          "signature_b64url": "MEUCIHcBNby2gvuCO4wkerDZSymr6yzM8ac7knXTc3hwpdiPAiEAlgqu-8xo2DCgMJM0qMdIQIhWSfOrwfhDti3zfKpg4PU"
+          "signature_b64url": "MEUCIHcBNby2gvuCO4wkerDZSymr6yzM8ac7knXTc3hwpdiPAiEAlgqu-8xo2DCgMJM0qMdIQIhWSfOrwfhDti3zfKpg4PU",
+          "key_id": "c1fe5c08a37f94961a369ee222aa6d03"
         }
       ]
     },
@@ -66,7 +67,8 @@
         {
           "signer": "python cryptography 51.0.1 (software key)",
           "public_key_spki_der_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKHASvsPOcguOStgGUMYEgYgYrqgncSEEt8HM/ZuaXEJ9U9Fg6/ayNb0Xv6+2Khuj5Ptp5sl98Ay1LC3wD9rhXw==",
-          "signature_b64url": "MEUCIQC6pGk2Lvzlq6eNTx4Auhz2EX7P4iHDn6vgTHeEytSrBQIgeNpax6qqljKR_1hV-8EkxK_pRImVjN2-9WuqLV-gwRc"
+          "signature_b64url": "MEUCIQC6pGk2Lvzlq6eNTx4Auhz2EX7P4iHDn6vgTHeEytSrBQIgeNpax6qqljKR_1hV-8EkxK_pRImVjN2-9WuqLV-gwRc",
+          "key_id": "c1fe5c08a37f94961a369ee222aa6d03"
         }
       ]
     },
@@ -100,7 +102,8 @@
         {
           "signer": "python cryptography 51.0.1 (software key)",
           "public_key_spki_der_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKHASvsPOcguOStgGUMYEgYgYrqgncSEEt8HM/ZuaXEJ9U9Fg6/ayNb0Xv6+2Khuj5Ptp5sl98Ay1LC3wD9rhXw==",
-          "signature_b64url": "MEYCIQDhkYJ9-pxyPfGTI4rXfHHSmAoulnaKU-aHPhuy2rYR-AIhAMIGcvNbSwix24vKCV9shyNDx9i1UjT5Q8pgYSB9WvrJ"
+          "signature_b64url": "MEYCIQDhkYJ9-pxyPfGTI4rXfHHSmAoulnaKU-aHPhuy2rYR-AIhAMIGcvNbSwix24vKCV9shyNDx9i1UjT5Q8pgYSB9WvrJ",
+          "key_id": "c1fe5c08a37f94961a369ee222aa6d03"
         }
       ]
     },
@@ -134,7 +137,8 @@
         {
           "signer": "python cryptography 51.0.1 (software key)",
           "public_key_spki_der_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKHASvsPOcguOStgGUMYEgYgYrqgncSEEt8HM/ZuaXEJ9U9Fg6/ayNb0Xv6+2Khuj5Ptp5sl98Ay1LC3wD9rhXw==",
-          "signature_b64url": "MEQCIFq_lkfrN3_BtOW2jJFXNZHS6-S3qdH6RlaDgfRiJjp6AiBwAUnnjnlPRCm_xUjiv6XHmS0Wz2OwkdvblkOklNh2jg"
+          "signature_b64url": "MEQCIFq_lkfrN3_BtOW2jJFXNZHS6-S3qdH6RlaDgfRiJjp6AiBwAUnnjnlPRCm_xUjiv6XHmS0Wz2OwkdvblkOklNh2jg",
+          "key_id": "c1fe5c08a37f94961a369ee222aa6d03"
         }
       ]
     }

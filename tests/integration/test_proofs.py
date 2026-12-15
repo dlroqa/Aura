@@ -29,6 +29,7 @@ from aura_server.device_auth import (
     DeviceAuthStore,
     EnrolledKeys,
     EnrollmentResult,
+    key_id,
     load_p256,
 )
 from aura_server.errors import ErrorCode
@@ -279,7 +280,9 @@ def test_canonical_string_matches_the_shared_vector() -> None:
         assert fields["body_hash"] == body_sha256(case["body_utf8"].encode("utf-8"))
         assert canonical_string(**fields) == "\n".join(case["canonical_lines"])
         for signed in case["signatures"]:
-            key = load_p256(base64.b64decode(signed["public_key_spki_der_b64"]))
+            der = base64.b64decode(signed["public_key_spki_der_b64"])
+            assert signed["key_id"] == key_id(der)
+            key = load_p256(der)
             assert verify_signature(
                 key, b64url_decode(signed["signature_b64url"]), canonical_string(**fields)
             )

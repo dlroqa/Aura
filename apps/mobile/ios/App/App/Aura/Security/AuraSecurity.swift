@@ -258,7 +258,7 @@ final class RedirectRefusingDelegate: NSObject, URLSessionTaskDelegate {
 final class SecureServerClient {
     static let accessContextHeader = "Aura-Access-Context"
 
-    private let session: URLSession
+    let session: URLSession  // internal: the M1A signed-request extension (AuraProofs.swift) reuses it
 
     /// `protocolClasses` lets tests intercept requests; production uses the system stack.
     init(protocolClasses: [AnyClass]? = nil, timeout: TimeInterval = 15) {

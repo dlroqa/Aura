@@ -58,6 +58,17 @@
   available provider and configured proof origins. pytest `test_conversations.py` (raw ASGI client for
   true streaming); container check `tests/container/conversation_check.py` (stream, restart, delete all
   with presence proof, canary absent from the database file).
+- **Step 7 — native iOS security bridge (ADR-0014; A10/A11 native):** `Aura/Security/AuraProofs.swift`:
+  canonical proof format identical to the server (shared vectors), Secure Enclave key factory with
+  explicit `WhenUnlockedThisDeviceOnly` access control (K_unlock `.privateKeyUsage`, K_presence
+  `+ .userPresence`), Keychain storage of the Enclave key blobs (this device only), `ProofSession`
+  (enrollment with proof of possession; K_unlock-signed `sensitive` requests; privileged requests with a
+  fetched single-use challenge and a new `LAContext` with no reuse window; one retry on `proof_stale`
+  with the server's new epoch; 401 deletes credential and keys), `LeaseKeeper` (renewal; stop on
+  lock/resign-active). Pairing bridge: native enrollment prompt, `enrolled`/`keyId` in results, keys
+  forgotten on unpair, revocation and re-pairing. XCTest `ProofKeyTests` with **software P-256
+  stand-ins** (not Secure Enclave evidence). Gate test `testBridgeResultsNeverContainTheToken` extended
+  for the new public `enrolled`/`keyId` fields.
 - **KI-031-F** (owner-approved corrective test change): deterministic time limit in
   `testSessionsAreTimeBounded` via an injected sleeper; new real-clock regression test.
 

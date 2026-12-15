@@ -214,7 +214,10 @@ final class SecurityGateTests: XCTestCase {
             XCTAssertFalse(String(decoding: json, as: UTF8.self).contains(token))
         }
         let keys = Set(PairingJSON.state(s.state).keys)
-        XCTAssertEqual(keys, ["state", "origin", "deviceId", "deviceName"])
+        // M1A (ADR-0014) adds the public enrollment flag, and the K_unlock fingerprint once enrolled.
+        XCTAssertEqual(keys, ["state", "origin", "deviceId", "deviceName", "enrolled"])
+        let enrolled = PairingJSON.state(s.state, enrollment: .enrolled(keyId: String(repeating: "a", count: 32)))
+        XCTAssertEqual(Set(enrolled.keys), ["state", "origin", "deviceId", "deviceName", "enrolled", "keyId"])
     }
 
     // MARK: G-3 — origin binding, revocation, unpairing
