@@ -536,8 +536,9 @@ configuration at start-up and still uses `synthetic` until the restart (INFERRED
 
 **2c command 1 Part A — no active turn (owner-run, 2026-12-16): PASS.** Full dev log since container start saved
 privately (0600, not displayed): `logs exit 0 | lines 1418 | turns started 1 | turns ended 1` — only the D-A2 turn;
-no unfinished or additional turn. Part B (iPhone: no reply in progress, visual only) awaiting owner confirmation; no
-restart until command 2 is reviewed.
+no unfinished or additional turn. **Part B (owner, 2026-12-16): confirmed** — Aura not in use, no reply in progress, app not reopened; *Voice
+activation while locked* unchanged from the verified OFF. **2c command 1: PASS.** No restart until command 2 is
+reviewed.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
