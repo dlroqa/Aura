@@ -162,7 +162,16 @@ server-side token entry preserved. Stable recovery limitation stands (original t
 `AURA_DEV_ORIGIN` for every compose command (`${AURA_DEV_ORIGIN:?…}`), so `exec` needs it set; tokens live in
 `/data/tokens.json` on the dev volume (`AURA_TOKENS_FILE`, Dockerfile); `TokenStore` reloads on file mtime change
 (no restart needed); `tokens issue <name>` prints the device id and the token once; `tokens list` never prints
-tokens. **Next:** D-A1(b)-2 dev token issuance, awaiting separate owner authorisation.
+tokens.
+
+**Owner authorisation (2026-12-16): D-A1(b)-2 only** — issue exactly one development device token named
+"iPhone M1A dev" from `~/aura-m1a-dev` at `54cb67e`, project `aura-m1a-dev`, origin on HTTPS 8444, after
+verifying the dev token store is empty (stop otherwise). Token kept private (no screenshot, chat, clipboard or
+documentation). No pairing, enrollment, revocation or service restart; stable backend/credentials, Tailscale,
+Hermes, stable checkout, signing, `stash@{0}` preserved; KI-040, storage advisory, recovery limitation and open
+G-1 retained. **D-A1(b)-2a (owner-reported, read-only): PASS** — HEAD `54cb67e`; `AURA_DEV_ORIGIN` set to the
+existing tailnet hostname on 8444; `aura-m1a-dev-aura-1` "Up About an hour (healthy)"; `tokens list`: no device
+lines, exit 0; no token issued. **Next:** D-A1(b)-2b issuance, then stop.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
