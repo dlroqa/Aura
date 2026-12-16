@@ -529,6 +529,11 @@ exactly the approved line-7 change; inode `84083939`); `cat preview > providers.
 size 1004`, `file = preview: MATCH`, numstat `1 1`. Inode preserved; R1 not required. Dev clone only, not committed;
 no restart yet.
 
+**2b command 3 — mounted view before restart (owner-run, 2026-12-16): PASS.** `exec exit 0`; container
+`/config/providers.toml` = host file byte for byte (`MATCH`), `7:default = "synthetic-slow"`, 1004 bytes — Docker
+Desktop's bind mount reflected the in-place write without recreation (MEASURED). The running server read its
+configuration at start-up and still uses `synthetic` until the restart (INFERRED). **Step 2b: PASS.**
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
