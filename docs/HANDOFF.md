@@ -231,6 +231,12 @@ stable isolation in the fresh window. No code change, revocation, restart, stabl
 attempt or D-A2. 4a check logic tested on synthetic `tokens list` output in bash (valid, two devices, already
 enrolled, CLI failure, wrong name); zsh not available on the Linux host, so the owner runs it in bash.
 
+**D-A1(b)-4a (owner-reported, read-only): PASS** — checkout `54cb67e`; `origin: OK (https, .ts.net, :8444)`;
+`container origin: matches` (container `AURA_PUBLIC_ORIGINS` = exported origin, not printed);
+`aura-m1a-dev-aura-1 Up 8 hours (healthy)` (no restart since before 04:00Z); `exit 0 | lines 1 | name-match 1 |
+unenrolled 1`; `id captured (8 chars)` — consistent with `secrets.token_hex(4)` (`auth.py`); `OUT` unset; id held
+only in that bash session; no code issued.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
