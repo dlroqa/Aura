@@ -414,7 +414,7 @@ it shows the stable server received no API request in the window; it does not in
 | Turn | 1 started, 1 `complete stop`, no lease event, no duplicate | MEASURED (Diag-2 step 2) |
 | Persistence / History | 1 conversation "Synthetic check one", 2 messages, both shown when opened; 1 × `201` create | MEASURED (owner + log) |
 | HTTP errors | 13 API requests = 7 × 2xx + 6 × 403; 0 × 3xx/5xx; 54 health 200; 6 warnings = refusals; 0 errors | MEASURED (Diag-2 step 3) |
-| Stable isolation | 0 API requests, 0 other log lines since T0 | MEASURED (Diag-2 step 4) |
+| Stable isolation | 0 non-health API requests, 59 successful health checks (0 non-200), 0 non-API requests, 0 other log lines since T0 (not "zero API requests" altogether) | MEASURED (Diag-2 step 4) |
 | Prompts | no Face ID/passcode or other system prompt during D-A2 | OWNER-REPORTED |
 | Cost | +65–183 ms round trip per first request after ≳5–10 s idle → **KI-041** known limitation; no optimisation authorised | MEASURED + RECORDED |
 
@@ -425,6 +425,15 @@ stable recovery limitation (original stable token potentially unavailable); stor
 (M1-5/M1-10, M1-9); incremental streaming untested (M1-1). Remaining device checks M1-1, M1-2, M1-3, M1-6, M1-4,
 M1-5/M1-10, M1-9, M1-7 each need separate owner authorisation. M1A **not accepted**; M1B, merge, release, push not
 authorised.
+
+**Owner review of D-A2 (2026-12-16): ACCEPTED as PASS** under the approved corrected authentication acceptance
+rule (§4.4 of `DEPLOYMENT-M1A-DEV.md`), with every evidence limitation above preserved. Owner finding: the original
+stop, source investigation and measured diagnostics show appropriate security enforcement and bounded
+authentication recovery; no authentication or application code change is required. G-1 stays **OPEN** with its
+existing resolution requirements before M1A acceptance; KI-041 stays a documented performance limitation with the
+epoch design unchanged. **Authorised next: M1-1 only** (incremental streaming on the physical iPhone, deployed
+candidate `54cb67e`, isolated development backend, synthetic data). M1-2 onward, push, workflows, merge, release,
+TestFlight and M1B are not authorised.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
