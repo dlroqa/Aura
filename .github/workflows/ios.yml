@@ -320,6 +320,11 @@ jobs:
           id=$(printf '%s\n' "$out" | sed -n 's/^Device id: \([0-9a-f]*\).*/\1/p')
           code=$(uv run --frozen --no-dev python -m aura_server.tokens enroll "$id" | tail -1)
           echo "::add-mask::$code"
+          # XCTest prints typed text truncated to a prefix (KI-023b credential hygiene): mask every prefix
+          # of 12+ characters too, so a failing step's `tail` of e2e.log cannot show one in the job log.
+          for value in "$token" "$code"; do
+            for n in $(seq 12 "${#value}"); do echo "::add-mask::${value:0:n}"; done
+          done
           umask 077
           printf '%s' "$token" > "$d/token"
           printf '%s' "$code" > "$d/code"
@@ -352,13 +357,13 @@ jobs:
           completed=$(grep -cE "turn [0-9a-f]+ ended: complete stop" "$RUNNER_TEMP/logs/e2e-server.log" || true)
           others=$(grep -E "turn [0-9a-f]+ ended: " "$RUNNER_TEMP/logs/e2e-server.log" | grep -cvE "ended: complete stop" || true)
           echo "server turn outcomes: complete=$completed other=$others"
-          [ "$completed" = "2" ] && [ "$others" = "0" ] || { echo "::error::expected exactly 2 completed turns and no other outcome"; exit 1; }
+          if [ "$completed" != "2" ] || [ "$others" != "0" ]; then echo "::error::expected exactly 2 completed turns and no other outcome"; exit 1; fi
           # Stored rows (role/status only): 2 user + 2 assistant messages, all complete, in order.
           rows=$(uv run --frozen --no-dev python -c 'import sqlite3, sys
           db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
           print(",".join(f"{r}:{s}" for r, s in db.execute("SELECT role, status FROM messages ORDER BY seq")))' "$d/data/aura.db")
           echo "stored messages: $rows"
-          [ "$rows" = "user:complete,assistant:complete,user:complete,assistant:complete" ] || { echo "::error::stored messages do not show two completed turns"; exit 1; }
+          if [ "$rows" != "user:complete,assistant:complete,user:complete,assistant:complete" ]; then echo "::error::stored messages do not show two completed turns"; exit 1; fi
           mkdir -p "$RUNNER_TEMP/shots/e2e"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ios-e2e.xcresult" --output-path "$RUNNER_TEMP/shots/e2e" || true
           # The simulator build contains the simulator-only software key factory (checked below to be absent from the device archive).
@@ -403,58 +408,56 @@ jobs:
           ls -la "$out" "$out/crash"
           exit 0
 
-      # A-6 evidence that is safe to upload: the result bundle's test results, activities and
-      # diagnostics as text (the raw bundle records the typed pairing token and enrollment code, so it
-      # is not uploaded), then the throwaway CI token and code are redacted from every uploaded text
-      # file — including e2e.log, where XCTest prints the first characters of typed text.
+      # Everything uploaded from the simulator test steps passes through scripts/ci_redact_credentials.py
+      # first: a synthetic-canary self-test, then the throwaway A-6 token and code (full values and every
+      # prefix of 12+ characters, as XCTest prints truncated typed text) are redacted from text files, and
+      # anything that cannot be checked (screenshots, compressed or binary exports) is not uploaded from
+      # logs/, e2e-result/ or sim-diagnostics/. The raw A-6 result bundle is never uploaded; its
+      # summary, tests, activities, diagnostics and attachments are exported first and sanitized.
       - name: A-6 result export and credential redaction
-        if: ${{ always() && steps.e2e_backend.outcome == 'success' }}
+        id: redaction
+        if: always()
         run: |
           set -euo pipefail
+          rm -f "$RUNNER_TEMP/sanitized.ok"
           d="$RUNNER_TEMP/e2e"
           res="$RUNNER_TEMP/ios-e2e.xcresult"
           out="$RUNNER_TEMP/e2e-result"
-          mkdir -p "$out"
+          python3 -I scripts/ci_redact_credentials.py --self-test
           if [ -d "$res" ]; then
+            mkdir -p "$out"
             xcrun xcresulttool get test-results summary --path "$res" > "$out/summary.json" 2>&1 || true
             xcrun xcresulttool get test-results tests --path "$res" > "$out/tests.json" 2>&1 || true
             xcrun xcresulttool get test-results activities --path "$res" \
               --test-id "ConversationEndToEndUITests/testSyntheticConversationStreamsEndToEnd()" > "$out/activities.json" 2>&1 || true
             xcrun xcresulttool export diagnostics --path "$res" --output-path "$out/diagnostics" > "$out/export-diagnostics.log" 2>&1 || true
             xcrun xcresulttool export attachments --path "$res" --output-path "$out/attachments" > "$out/export-attachments.log" 2>&1 || true
-          else
-            echo "no A-6 result bundle" > "$out/summary.json"
           fi
-          if [ -f "$d/token" ] && [ -f "$d/code" ]; then
-            python3 -I - "$d/token" "$d/code" "$RUNNER_TEMP/logs" "$out" "$RUNNER_TEMP/sim-diagnostics" "$RUNNER_TEMP/shots" <<'PY'
-          import pathlib, sys
-          secrets = [pathlib.Path(p).read_text().strip() for p in sys.argv[1:3]]
-          # Full values first, then every prefix of 12 or more characters (XCTest truncates typed text).
-          needles = sorted({s[:n] for s in secrets if len(s) >= 12 for n in range(12, len(s) + 1)}, key=len, reverse=True)
-          binary = {".png", ".jpg", ".jpeg", ".heic", ".mov", ".mp4"}
-          residue = []
-          for root in map(pathlib.Path, sys.argv[3:]):
-              if not root.is_dir():
-                  continue
-              for f in (p for p in root.rglob("*") if p.is_file() and p.suffix.lower() not in binary):
-                  data = f.read_bytes()
-                  cleaned = data
-                  for n in needles:
-                      cleaned = cleaned.replace(n.encode(), b"<redacted>")
-                  if cleaned != data:
-                      f.write_bytes(cleaned)
-                      print(f"redacted: {f}")
-                  if any(s[:12].encode() in f.read_bytes() for s in secrets):
-                      residue.append(f)
-          for f in residue:
-              f.unlink()  # never upload a file that still holds credential material
-              print(f"::error::credential material could not be removed; file deleted: {f}")
-          sys.exit(1 if residue else 0)
-          PY
-          else
-            echo "::warning::A-6 token/code files missing; redaction not run"
-          fi
+          require=""
+          if [ "${{ steps.e2e_backend.outcome }}" = "success" ]; then require=1; fi
+          python3 -I scripts/ci_redact_credentials.py ${require:+--require-secrets} \
+            --secret-file "$d/token" --secret-file "$d/code" \
+            --strict "$RUNNER_TEMP/logs" "$out" "$RUNNER_TEMP/sim-diagnostics" \
+            --images-ok "$RUNNER_TEMP/shots"
+          touch "$RUNNER_TEMP/sanitized.ok"
           rm -f "$d/token" "$d/code" "$d/ca.key" "$d/server.key"
+
+      # Fail closed: if sanitization did not complete (script error, failed self-test, missing
+      # credential files, remaining material), the A-6 and diagnostic outputs are not uploaded. This
+      # adds a failure; it never replaces or hides the result of a test step.
+      - name: Withhold unsanitized test outputs
+        if: always()
+        run: |
+          set -uo pipefail
+          rm -f "$RUNNER_TEMP/e2e/token" "$RUNNER_TEMP/e2e/code" "$RUNNER_TEMP/e2e/ca.key" "$RUNNER_TEMP/e2e/server.key"
+          if [ -f "$RUNNER_TEMP/sanitized.ok" ]; then echo "test outputs sanitized"; exit 0; fi
+          withheld=0
+          for p in "$RUNNER_TEMP/logs/e2e.log" "$RUNNER_TEMP/logs/e2e-server.log" "$RUNNER_TEMP/e2e-result" \
+                   "$RUNNER_TEMP/sim-diagnostics" "$RUNNER_TEMP/shots/e2e"; do
+            if [ -e "$p" ]; then rm -rf "$p"; echo "withheld: $p"; withheld=1; fi
+          done
+          if [ "$withheld" = 1 ]; then echo "::error::test outputs were not sanitized; A-6 and diagnostic outputs withheld from upload"; exit 1; fi
+          echo "nothing to withhold"
 
       - name: Unsigned device archive (generic iOS, Release)
         id: archive
