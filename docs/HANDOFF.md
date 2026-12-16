@@ -583,6 +583,10 @@ against the 2a-4 baseline: only lines 1 (loader) and 3 (file size/mtime) changed
 matching counts and statuses do not prove byte-for-byte preservation of the conversation; the loader result supports
 but does not directly prove the running process's active profile (M1-1 Step 3 behaviour will).
 
+**2d command 7 — credential integrity (owner-run, 2026-12-16): PASS.** `credential hash exit 0 | valid hash lines 2
+| stderr bytes 0`; full SHA-256 of `tokens.json`: MATCH; `device-auth.json`: MATCH (compared privately against the
+2a-4 baseline; no hash displayed). Credential files unchanged across the dev-only restart.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
