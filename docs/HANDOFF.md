@@ -378,6 +378,13 @@ ordinary (non-challenge) request, each followed by exactly one successful K_unlo
 was not refused. The filter also ran on macOS awk (closing the platform gap above). The D-A2-c stop and its
 evidence stand; D-A2 remains pending Diag-2 (= D-A2-c steps 2–4).
 
+**Diag-2 step 2 (owner-run, read-only, dev log since T0): PASS.** Allow-list filter (749 chars; logger names
+`aura_server.turns`/`aura_server.leases` checked against `turns.py:58`/`leases.py:30` — an initial wrong name was
+caught before release): `STARTED 2026-12-16T12:16:54.008031042Z`; `ENDED 2026-12-16T12:16:54.015266500Z complete
+stop`; `counts: started 1 | ended 1 | other turn lines 0 | lease lines 0`. **MEASURED:** exactly one turn, completed
+normally (finish `stop`) ≈7 ms after it started, 9 ms after its K_unlock-signed request was allowed; no duplicate
+turn, no lease event.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
