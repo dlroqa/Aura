@@ -563,6 +563,11 @@ compared by 12-hex prefixes only.
 `volume:aura_aura-data->/data`, port `8000/tcp=127.0.0.1:8000`, `inspect exit 0` — identical to the baseline
 (prefix-based identity).
 
+**2d command 3 — health (owner-run, 2026-12-16): PASS.** Loopback, no token; the owner added `-sS --max-time 10`.
+Dev 8001: curl exit 0, HTTP 200, `status ok`, `aura-server` 0.0.1, api_version 1, `text_conversation` true; voice,
+duplex, memory false. Stable 8000: curl exit 0, HTTP 200, same service/version/api_version, all four flags false.
+Matches the pre-restart baseline. Health does not name the active profile (loader check and M1-1 behaviour do).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
