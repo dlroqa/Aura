@@ -72,9 +72,25 @@ which Xcode rewrote): "PASS: project structure unchanged except signing and redu
 signing change is local and **not committed** (as in the stable checkout). Stable checkout `~/Aura` re-verified:
 HEAD `cb7bef5`, only the existing `project.pbxproj` modification, `stash@{0}` "Preserve Mac Xcode signing
 configuration before security gate" — matches the P-f record. No build or installation yet. KI-040 conditional
-IPv4 continuation and the storage advisory remain in force. **Next:** D-A1(a) — pre-install baseline on the
-iPhone (read-only), then the normal scheme **App** build installed over the paired gate build without
-uninstalling or unpairing.
+IPv4 continuation and the storage advisory remain in force.
+
+**D-A1(a)-0 pre-install baseline (owner-reported, 2026-12-16; nothing changed on the iPhone):** original
+server origin and paired device name visible (values kept private by the owner); *Security & pairing* shows
+the existing pairing; server status "Connected · server 0.0.1 · 441 ms"; *Voice activation while locked* OFF;
+Talk tab visible; app version/build not observed (the gate UI does not display it). *Check connection* tapped:
+no distinct success or failure message; paired status unchanged. Revocation/token-issue hints displayed; no
+command run. **Gate behaviour at `cb7bef5` (VERIFIED FACT, source):** *Check connection* calls the native
+`AuraPairing.verify` (`AuraPairingPlugin.swift:39-52`), an authenticated `GET /api/session`. Success resolves
+the unchanged paired state and the web layer shows **no message** (`Pairing.tsx` `run()`: no `ok` callback, no
+`error` → `null`); only the button is briefly disabled. A transport/TLS failure keeps the paired state and
+shows the error text as an alert; a 401 deletes the Keychain credential and switches the status to "…no longer
+accepts this device (revoked)…" (`AuraSecurity.swift:409-420`). The observed result is therefore consistent
+with success and excludes a 401; silent success means a network error alert would have been the only other
+visible outcome. In the gate build only *Check connection* and pairing call `/api/session` (no other caller;
+the "Connected · …" line is the unauthenticated `/api/health`). The stable server runs uvicorn at `log_level
+"info"` (`__main__.py`), whose access log records method, path and status (query strings stripped; no token).
+**Next:** read-only stable access-log check for that request (status codes and timestamps only), then the
+scheme **App** build installed over the paired gate build without uninstalling or unpairing.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
