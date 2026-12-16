@@ -179,7 +179,21 @@ the open Terminal window (not recorded anywhere); no pairing, enrollment, revoca
 query, fragment); `PairingService.pair` makes one authenticated `GET /api/session` and saves the Keychain
 credential **only after** it succeeds (failure stores nothing); the web layer clears the token field on submit,
 success or not; paired status reads "Paired with <origin> as “<name>”", followed by "Not enrolled: …" and
-*Enroll this iPhone*. **Next:** D-A1(b)-3 dev pairing, awaiting separate owner authorisation.
+*Enroll this iPhone*.
+
+**Owner authorisation (2026-12-16): D-A1(b)-3 only** — pair the unlocked iPhone with the dev backend on HTTPS
+8444 using the single "iPhone M1A dev" token; the network classification must not expose raw IP addresses; a
+proxy address means the iPhone transport family is recorded as UNVERIFIED, never assumed IPv4. No enrollment,
+revocation, restart or stable change; Voice activation while locked OFF; KI-034, KI-040, storage advisory,
+recovery limitation, open G-1 retained. **Network-path interpretation, fixed before the run (VERIFIED FACT,
+source):** the uvicorn access line is `%(levelprefix)s %(client_addr)s - "…" status` (uvicorn 0.56.0
+`logging.py`); `client_addr` is the peer that connected to the **container** after Tailscale Serve
+(`127.0.0.1:8001` on the host) and Docker port publishing. uvicorn trusts `X-Forwarded-For` only from
+`FORWARDED_ALLOW_IPS` (default `127.0.0.1,::1`, `config.py`); whether Serve sends that header and which peer
+address Docker Desktop presents are UNVERIFIED. Rules: loopback or private (Docker) label → proxy hop → iPhone
+transport family **UNVERIFIED**; a tailnet label → proxy-reported client address family only (header-derived,
+not an underlay measurement). The classifier prints only fixed labels and status codes (tested on synthetic
+lines covering loopback, private, tailnet v4/v6, public and malformed addresses).
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
