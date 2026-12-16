@@ -62,7 +62,19 @@ Xcode DerivedData 574 MB; no cleanup, deletion or configuration change. **iOS bu
 and after; Node v26.15.0, npm 11.21.3; `npm ci` exit 0 (578 packages; audit 5 = 4 moderate + 1 high, matching
 the KI-003 dev/build-tool set; no fixes or script approvals); `npm run cap:sync:ios` exit 0 (Vite 8.4.2
 production build, 35 modules; Capacitor iOS sync); `git status --short` empty; lockfile unchanged. Storage
-14 GiB free (advisory retained). **Next:** Xcode signing (Team only) in the clone's own project.
+14 GiB free (advisory retained). **Xcode signing configuration and audit (owner-reported, 2026-12-16): PASS.**
+In `~/aura-m1a-dev` (candidate `54cb67e`): targets App, AppTests, AppUITests and AuraLiveActivity configured,
+automatic signing; all 12 target configurations (Debug, Release, Diagnostic) have a Team; 1 distinct Developer
+Team; bundle identifiers unchanged. Git audit: only `apps/mobile/ios/App/App.xcodeproj/project.pbxproj`
+modified, textual diff 115 insertions / 114 deletions, 12 `DEVELOPMENT_TEAM` entries added. Semantic
+comparison of the parsed project structures (ignoring `DEVELOPMENT_TEAM` and redundant `PBXGroup` names,
+which Xcode rewrote): "PASS: project structure unchanged except signing and redundant group names". The
+signing change is local and **not committed** (as in the stable checkout). Stable checkout `~/Aura` re-verified:
+HEAD `cb7bef5`, only the existing `project.pbxproj` modification, `stash@{0}` "Preserve Mac Xcode signing
+configuration before security gate" — matches the P-f record. No build or installation yet. KI-040 conditional
+IPv4 continuation and the storage advisory remain in force. **Next:** D-A1(a) — pre-install baseline on the
+iPhone (read-only), then the normal scheme **App** build installed over the paired gate build without
+uninstalling or unpairing.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
