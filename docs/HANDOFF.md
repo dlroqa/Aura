@@ -6,6 +6,34 @@ only repository writer; four read-only investigators (Agent 3 replaced by Agent 
 Step 11 stays blocked until CI, Security and iOS pass on the final candidate (`DEPLOYMENT-M1A-DEV.md` §6.1
 read-only Mac preflight next)._
 
+## Step 11 execution — read-only Mac preflight (2026-12-16, owner-reported)
+Final candidate for deployment: **`54cb67e`** — CI [49699946715](https://github.com/dlroqa/Aura/actions/runs/49699946715) ✓
+(pytest 330; Playwright 138 passed / 2 skipped; container phases 1–2 and `schema_version 2`; Android G-6),
+Security [49699946657](https://github.com/dlroqa/Aura/actions/runs/49699946657) ✓, iOS
+[49699946751](https://github.com/dlroqa/Aura/actions/runs/49699946751) ✓ **113/113** (109 XCTest incl. the 11
+KI-038 tests + 4 XCUITest), A-6 two turns passed (89.3 s) with `server turn outcomes: complete=2 other=0`
+and stored `user:complete,assistant:complete,user:complete,assistant:complete`; redaction self-test passed,
+0 files with remaining credential material, all uploaded credential "Type" lines redacted, raw A-6 bundle
+not uploaded; no visible `::add-mask::` in the iOS or CI console; archive ✓ build 67.1 with *Verify archive
+contents* ✓; Release `AURA_APP` only, Debug "no diagnostic marker", Diagnostic positive control. Logs and
+artifacts inspected by the coordinator (artifact copies deleted after the scan).
+
+`DEPLOYMENT-M1A-DEV.md` §6.1, run by the owner on the MacBook Air, evaluated by the agent (OWNER-REPORTED
+EVIDENCE; nothing changed on the Mac):
+
+| # | Result | Evidence (owner-reported) |
+| --- | --- | --- |
+| P-a | PASS | `arm64`; macOS 26.6.2 |
+| P-b | PASS | Docker server 29.10.1 `arm64`; Compose v5.8.1; Tailscale 1.106.5; Xcode 27.2 (27B52, same as CI); Git 2.54.0 |
+| P-c | PASS | `aura-aura-1`, `aura-server:0.0.1`, Up 25 h (healthy), `127.0.0.1:8000->8000/tcp`; health `status ok`, version 0.0.1, `text_conversation:false` |
+| P-d | PASS | Serve 443 → `127.0.0.1:8000` and 8735 → `127.0.0.1:8735` (tailnet only, preserved); no 8444 handler; no Funnel |
+| P-e | PASS | nothing listening on 8001; no `aura-m1a-dev` Compose project or volume |
+| P-f | PASS | stable checkout at `cb7bef5`; only ` M apps/mobile/ios/App/App.xcodeproj/project.pbxproj` (signing); `stash@{0}` present |
+| P-g | PASS — **storage advisory** | 16 GiB free of 460 GiB (97 % used); Docker images 344 MB, build cache 1.0 GB. Owner: no cleanup or deletion; free space re-checked before the arm64 build and the Xcode install (stop and report below ≈ 5 GiB) |
+| P-h | PASS | Tailscale connected; Hermes running normally (not touched) |
+
+Next: §2.1 step 1 (separate clone at `54cb67e`), one step at a time.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
