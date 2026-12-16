@@ -461,12 +461,16 @@ profile list, data-file sizes/digest prefixes, counts only) ran against syntheti
 data file byte-identical (MEASURED). `docker-compose.dev.yml` interpolates `${AURA_DEV_ORIGIN:?…}`, so `docker
 compose … restart` needs that variable in the shell or `.env` (VERIFIED FACT, source).
 
-**M1-1 Step 2 (owner-approved, staged; 2a split into 2a-1…2a-4 at the owner's request).** **2a-1 (owner-run,
-2026-12-16): INCOMPLETE.** The multi-line block suffered Terminal paste corruption and was cancelled; checks then run
-one by one: dev clone PASS; HEAD `54cb67ed360208571d20f8581e75087ecf7cf812` exact match; working tree only
-`project.pbxproj` (signing); shell `AURA_DEV_ORIGIN` **not set**; `.env` **absent** (so `docker compose` for this
-project cannot resolve its file yet). Remaining in 2a-1: read-only check of the running container's origin, then a
-session-only `export` (owner approval) and the Compose-vs-container MATCH check. No configuration change or restart.
+**M1-1 Step 2 (owner-approved, staged; 2a split into 2a-1…2a-4 at the owner's request).** **2a-1 (owner-run in
+Bash on the Mac, 2026-12-16): PASS.** Incident preserved: the first multi-line block was corrupted when pasted into
+Terminal and was cancelled; every check was then run as an individual command. Results: dev clone `~/aura-m1a-dev`;
+HEAD `54cb67ed360208571d20f8581e75087ecf7cf812` exact match; working tree only `project.pbxproj` (signing); initial
+shell `AURA_DEV_ORIGIN` not set; `.env` absent; running dev container `origin lines: 1 | shape OK: 1`; owner-approved
+session-only `export AURA_DEV_ORIGIN` copied from the running container → `set (session only)` (no `.env`, no profile
+file); `compose config: OK`; compose origin `MATCH`. **Evidence limitation:** the final comparison used the session
+variable captured from the running container, not a fresh container inspection, so it shows Compose resolves the
+copied value; the container's origin itself was checked by shape only (one `https://*.ts.net:8444` entry). All
+commands completed without reported errors. No configuration change or restart.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
