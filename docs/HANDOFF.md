@@ -487,6 +487,10 @@ SHA-256 `7d270ce385ed09138b089503948d687931c380e8fe237b744e8f8054d0e5aed8` exact
 using it (leftover from the earlier prefix-printing version; harmless); credential-file hashes are taken separately
 and privately in 2a-4 and compared in 2d. Not executed in this stage.
 
+**2a-4 command 1 (owner-run, 2026-12-16): PASS.** `credential hash exit 0 | valid hash lines 2 | stderr bytes 0` —
+full SHA-256 of the dev `tokens.json` and `device-auth.json` kept privately in the 0700 directory (files mode 0600,
+not opened or displayed); compared after the restart in 2d (MATCH/MISMATCH only).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
