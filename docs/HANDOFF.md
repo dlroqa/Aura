@@ -119,8 +119,29 @@ field, **no** Send button, **no** enrollment notice. History: "No conversations 
 only `apps/mobile/ios/App/App.xcodeproj/project.pbxproj` modified; 14 GiB free before and after the build;
 generated `index.html` present. **Outstanding before formal D-A1(a) closure:** whether Xcode showed any dialog
 during build/install (not yet reported). Retained: same-version-number limitation, KI-034, KI-040 IPv4-only
-exception, storage advisory. **Next:** owner confirms the dialog item; §3.1 presented for review; no unpairing,
-token issuance, development pairing or enrollment without explicit owner authorisation.
+exception, storage advisory.
+
+**D-A1(a) assessment (agent, 2026-12-16): PASS against its expected results** (`DEPLOYMENT-M1A-DEV.md` §4):
+same origin and device name ✓; check succeeds ✓ (MEASURED `200 OK` on `GET /api/session`, 04:08:30Z, stable
+access log); text chat hidden on the stable server ✓ (D-A1(a)-2). No criterion waived. **Evidence limitations:**
+(1) Xcode dialog history during build/install **UNKNOWN** (owner does not recall; not recorded as "none");
+(2) **same version numbers** (`0.0.1`/`1`) for gate and M1A builds — a different source revision installed
+over the paired build, not a version-number upgrade. **Not closed by the agent:** the G-1 accepted condition
+"different-version upgrade with a stored token" (`milestones/M1.md` §9.2, `REQUIREMENTS-TRACEABILITY.md`
+AURA-GATE-G1). Whether a different-revision, same-version install satisfies it is an **owner decision**;
+the G-1 row stays unchanged until then. D-A1(b) (enrollment + fingerprint match) remains a separate
+mandatory half of D-A1 / M1-8.
+
+**Stable recovery limitation (owner disposition, 2026-12-16):** whether the original stable token string is
+securely retained is **UNKNOWN** — treated as potentially unavailable. After the local-only unpair, returning
+the iPhone to the stable server may require **issuing a new stable token**, which needs a separate explicit
+owner approval (owner accepted this: YES). The existing stable server-side token entry is preserved: not
+revoked, not replaced, no stable credential issued. Reinstalling the gate build does not restore the
+credential. Per S11-3 the phone stays on the development backend until M1A acceptance.
+
+**Next:** local-only unpair prepared for explicit owner approval; then dev token issuance, dev pairing (8444,
+tailnet IPv4 only, KI-040) and native enrollment, each a separate owner-authorised step. Not authorised: M1B,
+real provider, merge, milestone acceptance, any stable credential change.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
