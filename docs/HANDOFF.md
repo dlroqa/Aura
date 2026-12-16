@@ -319,7 +319,8 @@ repo `deploy/dev/providers.toml` unchanged from `54cb67e`; mounted `/config/prov
 profiles 3`. **INFERRED (running-process configuration, not read from process memory):** live
 `text_conversation:true` ⇒ the default loaded at start-up is a fake profile (source: only `kind == "fake"` is
 `available`); unchanged file read once at start-up ⇒ that default is `synthetic` / script `default`. The D-A2-b
-reply text is the measured confirmation. **Next:** D-A2-b — T0 first, reported before the message is sent.
+reply text is the measured confirmation. **D-A2-b1 (owner-reported): T0 `2026-12-16T12:14:59Z`** — the D-A2
+observation window starts here (owner instruction); reported before any message was sent. **Next:** D-A2-b2.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
