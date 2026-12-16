@@ -282,6 +282,26 @@ with message counts (`fake.py:49-58,102-104`; counts only, never content). Route
 "turn … started (conversation …, device …)" and "turn … ended: <status> <finish>" (`turns.py:262,385`) contain
 ids, so only counts and the text after "ended:" are reported.
 
+**Owner authorisation (2026-12-16): D-A2 CONDITIONAL** on a satisfactory R-401 reconciliation with no unexplained
+unauthorised requests; one sub-step at a time. Safeguards: R-401 attribution recorded at the strength of the
+evidence (a matching pattern alone is not definitive); the **running** backend's effective inference
+configuration verified as synthetic (not only the repository TOML); fresh T0 reported immediately; exactly one
+message "Synthetic check one"; verify fake reply, K_unlock-protected operations, persistence, History, one
+completed turn, stable isolation; reply delivery is **not** incremental-streaming evidence (M1-1); stop without
+retry on any unexpected prompt, auth failure, duplicate turn or error. Not authorised: real provider, personal
+data, code change, revocation, deletion, restart, stable change, M1-1+, M1A acceptance, M1B.
+**Effective-configuration method (fixed before the run; VERIFIED FACT, source `54cb67e`):** the registry is
+loaded once at start-up (`app.py:85`), not reloaded; the in-process state is not directly readable. Evidence
+chain: (1) `features.text_conversation` is true only if the default profile is `available`, and `available` is
+true only for `kind == "fake"` (`app.py:138-145`, `providers.py:141-144`; the build has no other adapter,
+`providers.py:180`) → live dev health `text_conversation:true` ⇒ the running default is a fake profile;
+(2) which fake script: the mounted `/config/providers.toml` hashed in the container equals the committed
+`54cb67e` blob and its mtime precedes `StartedAt` (03:11:48Z) ⇒ the file read at start-up is the committed one;
+(3) the same loader run in the container on that file reports `default synthetic kind fake script default`
+(one-liner tested locally; `providers.py`/`config.py`/TOML identical between `54cb67e` and HEAD); (4) after the
+turn, the reply text (default script) is the measured confirmation. (2)–(3) are strong inference about start-up
+state, not a direct read of process memory.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
