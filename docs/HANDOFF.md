@@ -545,6 +545,12 @@ inode 84083939, 1004 bytes, = approved preview`; Compose lists only `aura-m1a-de
 `compose ps exit 0`; original pre-restart **TR = `2026-12-16T19:39:26Z`** (preserved; command 3 records a refreshed TR
 immediately before the restart).
 
+**2c command 3 — dev-only restart (owner-run, 2026-12-16): command exit 0.** `TR0=2026-12-16T19:39:26Z | TR=
+2026-12-16T19:40:46Z`; Compose output `[+] restart 0/1`, `Container aura-m1a-dev-aura-1 Restarting`; `restart exit 0 |
+finished 2026-12-16T19:40:47Z`. Only the dev container was named; no recreate, remove or build. **Evidence
+limitation:** Compose did not display "Started" (its progress display showed `0/1`); container state, health,
+provider loading, credential integrity and conversation preservation are pending Step 2d. iPhone not touched.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
