@@ -568,6 +568,10 @@ Dev 8001: curl exit 0, HTTP 200, `status ok`, `aura-server` 0.0.1, api_version 1
 duplex, memory false. Stable 8000: curl exit 0, HTTP 200, same service/version/api_version, all four flags false.
 Matches the pre-restart baseline. Health does not name the active profile (loader check and M1-1 behaviour do).
 
+**2d command 4 — mounted file after restart (owner-run, 2026-12-16): PASS.** `exec exit 0`; container
+`/config/providers.toml` byte-identical to the approved preview (`MATCH`); `7:default = "synthetic-slow"`; 1004 bytes;
+host inode `84083939`, size 1004 (preserved).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
