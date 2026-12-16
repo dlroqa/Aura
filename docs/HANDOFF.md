@@ -308,7 +308,18 @@ Exactly eight 401s, in the script's loop order (`check-dev-deployment.sh:286-294
 (03:18:39.111862761Z → 03:18:39.400308511Z): `GET /api/session`, `GET /api/providers`, `GET /api/conversations`,
 `POST /api/conversations`, `DELETE /api/conversations`, `GET /api/auth/challenge`, `POST /api/device/keys`,
 `GET /api/conversations` (the dummy-token probe); no other 401 before the pairing. No unexplained unauthorised
-request remains → the D-A2 condition is met. **Next:** D-A2-a effective-configuration checks (read-only).
+request remains → the D-A2 condition is met.
+
+**D-A2-a effective configuration (owner-reported, read-only): PASS.** `54cb67e`; origin OK. **MEASURED (live
+process):** dev health `status ok`, `service aura-server`, `version 0.0.1`, `api_version 1`, features
+`text_conversation true`, `voice false`, `duplex false`, `memory false`. **MEASURED (configuration integrity):**
+repo `deploy/dev/providers.toml` unchanged from `54cb67e`; mounted `/config/providers.toml` SHA-256 identical to the
+`54cb67e` blob; mounted mtime `2026-12-16T03:05:01Z` < container `StartedAt 2026-12-16T03:11:48.427502793Z`,
+`RestartCount 0`, healthy; loader on the mounted file: `default synthetic kind fake script default available True
+profiles 3`. **INFERRED (running-process configuration, not read from process memory):** live
+`text_conversation:true` ⇒ the default loaded at start-up is a fake profile (source: only `kind == "fake"` is
+`available`); unchanged file read once at start-up ⇒ that default is `synthetic` / script `default`. The D-A2-b
+reply text is the measured confirmation. **Next:** D-A2-b — T0 first, reported before the message is sent.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
