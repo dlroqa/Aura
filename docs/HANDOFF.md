@@ -213,8 +213,23 @@ unlocked iPhone, a stored pairing and the Secure Enclave; creates K_unlock and K
 (`AuraProofs.swift:448-476`); a failure before the POST does not reach the server. Fingerprint on both sides =
 first 32 lower-case hex of SHA-256 over the public-key DER (`AuraProofs.swift:56`, `device_auth.py:69-71`):
 app "Enrolled. Key fingerprint <keyId> — it should match …"; `tokens list` prints `key <unlock_key_id>
-<enrolled_at>`. UNVERIFIED: whether key creation shows any system prompt on the device. **Next:** D-A1(b)-4
-awaiting separate owner authorisation.
+<enrolled_at>`. UNVERIFIED: whether key creation shows any system prompt on the device. The displayed
+fingerprint is **K_unlock's** (`ProofSession.enrollment` → `stored.unlockKeyId`, `AuraProofs.swift:434-437`;
+bridge `keyId`, `AuraPairingPlugin.swift:149-151`), compared with the server's `unlock_key_id`; K_presence has
+no displayed fingerprint.
+
+**Owner authorisation (2026-12-16): D-A1(b)-4** — Secure Enclave enrollment against `54cb67e`, dev backend and
+physical iPhone only, one sub-step at a time, with safeguards: 4a verifies CLI success, exactly one device named
+"iPhone M1A dev", unenrolled, before capturing the id privately; container health and `AURA_DEV_ORIGIN` on 8444
+reconfirmed; fresh UTC timestamp immediately before code issuance; exactly one code (10 min, 5 attempts
+unchanged), no retry/replacement without separate authorisation; on failure or an unexpected system
+authentication prompt stop and verify **both** server and device state before proposing recovery (do not assume
+the server did not enroll); report only match/no match for the full 32-character K_unlock fingerprint — a match
+is **not** proof that both keys work (later physical security tests preserved); reportable outputs exclude
+device ids, fingerprints, credentials, codes and private addresses; verify 201, enrolled status, match and
+stable isolation in the fresh window. No code change, revocation, restart, stable change, extra enrollment
+attempt or D-A2. 4a check logic tested on synthetic `tokens list` output in bash (valid, two devices, already
+enrolled, CLI failure, wrong name); zsh not available on the Linux host, so the owner runs it in bash.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
