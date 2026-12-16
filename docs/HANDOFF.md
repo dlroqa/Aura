@@ -520,6 +520,10 @@ complete); conversations by profile `synthetic` 1 — matches the D-A2 record. *
 recorded limitations (paste incident; origin comparison against the session variable; inspect-template correction).
 Read-only for the application, deployment and database; temporary diagnostic files only, in the private directory.
 
+**2b command 1 — preview (owner-run, 2026-12-16): PASS.** Full-file `diff` of the original against the private
+preview: only `7c7` `default = "synthetic"` → `default = "synthetic-slow"`; `sed exit 0`, `diff exit 1`; 999 → 1004
+bytes. Provider file not written.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
