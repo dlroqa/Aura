@@ -613,7 +613,8 @@ final class ProofSession {
 final class LeaseKeeper {
     private let center: NotificationCenter
     private var observers: [NSObjectProtocol] = []
-    private var task: Task<Void, Never>?
+    /// The renewal loop. Readable for tests only (KI-038), so they can await its end deterministically.
+    private(set) var task: Task<Void, Never>?
     private var onStop: (@MainActor () -> Void)?
     private(set) var stoppedReason: String?
 

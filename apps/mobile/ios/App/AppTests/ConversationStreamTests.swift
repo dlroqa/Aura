@@ -47,6 +47,33 @@ final class StreamStub: URLProtocol {
         for stream in streams { stream.client?.urlProtocolDidFinishLoading(stream) }
     }
 
+    /// Open (held) streams for one route, oldest first (KI-038: delayed close, late renewal replies).
+    static func held(_ route: String) -> [StreamStub] {
+        lock.lock(); defer { lock.unlock() }
+        return open.filter { $0.route == route }
+    }
+
+    private var route = ""
+    private var stopped = false
+
+    /// Delivers more chunks on a held stream (no-op once URLSession stopped it).
+    func push(_ chunks: [Data]) {
+        Self.lock.lock()
+        let live = !stopped
+        Self.lock.unlock()
+        guard live else { return }
+        for chunk in chunks { client?.urlProtocol(self, didLoad: chunk) }
+    }
+
+    /// Ends one held stream now (no-op once URLSession stopped it).
+    func finish() {
+        Self.lock.lock()
+        Self.open.removeAll { $0 === self }
+        let live = !stopped
+        Self.lock.unlock()
+        if live { client?.urlProtocolDidFinishLoading(self) }
+    }
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
@@ -55,6 +82,7 @@ final class StreamStub: URLProtocol {
         var route = "\(request.httpMethod ?? "GET") \(request.url?.path ?? "")"
         if let query = request.url?.query { route += "?\(query)" }
         Self.lock.lock()
+        self.route = route
         Self.recorded.append((request, body))
         var reply = Reply(status: 404)
         if var queue = Self.replies[route], let first = queue.first {
@@ -74,7 +102,11 @@ final class StreamStub: URLProtocol {
         if !reply.holdOpen { client?.urlProtocolDidFinishLoading(self) }
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        Self.lock.lock()
+        stopped = true
+        Self.lock.unlock()
+    }
 }
 
 private let streamToken = String(repeating: "S", count: 21) + "y-_" + String(repeating: "t", count: 19)
@@ -289,6 +321,169 @@ final class ConversationStreamTests: XCTestCase {
         await waitFor("turn started") { self.types().contains("turn.started") }
         await s.cancel("c1")
         XCTAssertTrue(StreamStub.requests.contains { $0.request.url?.path == "/api/conversations/c1/turns/t1/cancel" })
+    }
+
+    // MARK: KI-038 — stream-specific lifecycle after the terminal event (synthetic StreamStub streams)
+
+    private let turnsRoute = "POST /api/conversations/c1/turns"
+
+    private func starts() -> [(request: URLRequest, body: Data)] {
+        StreamStub.requests.filter { $0.request.url?.path == "/api/conversations/c1/turns" }
+    }
+
+    /// P2 + delayed close: the WebView is ready to send as soon as `turn.completed` arrives
+    /// (`conversation.ts`), so the native layer must be too, even while the network stream stays open.
+    func testASecondMessageCanBeSentAsSoonAsTheFirstReplyCompletes() async throws {
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 5.0]),
+            sse("delta", ["text": "first"]),
+            sse("turn.completed", ["finish_reason": "stop", "latency_ms": 5]),
+        ], headers: sseHeaders, holdOpen: true))  // the server's close has not arrived yet
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t2", "renew_interval": 5.0]),
+            sse("delta", ["text": "second"]),
+            sse("turn.completed", ["finish_reason": "stop", "latency_ms": 5]),
+        ], headers: sseHeaders))
+        let s = service()
+        try await s.send(conversationId: "c1", text: "one")
+        await waitFor("first reply completed") { self.types().last == "turn.completed" }
+        XCTAssertFalse(s.isStreaming("c1"), "native layer still busy after turn.completed (KI-038 P2)")
+        try await s.send(conversationId: "c1", text: "two")
+        await waitFor("second reply completed") { self.types().filter { $0 == "turn.completed" }.count == 2 }
+        await waitFor("stream cleanup after the second reply") { !s.isStreaming("c1") }
+        XCTAssertEqual(types(), ["turn.started", "delta", "turn.completed", "turn.started", "delta", "turn.completed"])
+        XCTAssertEqual(events.compactMap { $0["text"] as? String }, ["first", "second"])
+        let requests = starts()
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(try requests.map { try JSONSerialization.jsonObject(with: $0.body) as? [String: String] },
+                       [["text": "one"], ["text": "two"]])
+        for request in requests { XCTAssertNotNil(request.request.value(forHTTPHeaderField: ProofFormat.header)) }
+    }
+
+    /// Genuine turn-in-progress protection stays, and reaches the WebView as `turn_in_progress`.
+    func testASecondMessageWhileAReplyIsStreamingIsRefused() async throws {
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 5.0]),
+        ], headers: sseHeaders, holdOpen: true))
+        let s = service()
+        try await s.send(conversationId: "c1", text: "one")
+        await waitFor("turn started") { self.types().contains("turn.started") }
+        do {
+            try await s.send(conversationId: "c1", text: "two")
+            XCTFail("expected the second message to be refused while the reply streams")
+        } catch let error as ConversationError {
+            XCTAssertEqual(error, .streamAlreadyActive)
+            XCTAssertEqual(AuraConversationPlugin.errorCode(error).1, "turn_in_progress")
+        }
+        XCTAssertTrue(s.isStreaming("c1"))
+        XCTAssertEqual(starts().count, 1)
+        XCTAssertEqual(types(), ["turn.started"])
+    }
+
+    /// P3: Stop after the reply completed sends nothing and does not mark the reply stopped.
+    func testStopAfterTheReplyCompletedChangesNothing() async throws {
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 5.0]),
+            sse("delta", ["text": "done"]),
+            sse("turn.completed", ["finish_reason": "stop", "latency_ms": 5]),
+        ], headers: sseHeaders, holdOpen: true))
+        StreamStub.on("POST /api/conversations/c1/turns/t1/cancel", .init(status: 404, chunks: [body(["error": ["code": "not_found"]])]))
+        let s = service()
+        try await s.send(conversationId: "c1", text: "x")
+        await waitFor("reply completed") { self.types().last == "turn.completed" }
+        await s.cancel("c1")
+        await s.cancel("c1")  // repeated: still nothing
+        XCTAssertFalse(StreamStub.requests.contains { $0.request.url?.path.hasSuffix("/cancel") == true })
+        XCTAssertEqual(types(), ["turn.started", "delta", "turn.completed"])
+        XCTAssertFalse(s.isStreaming("c1"))
+    }
+
+    /// P1 + P4: a lease renewal still in flight when the reply completes returns after the next turn
+    /// started. It must neither show `locked` for the completed reply nor stop the newer turn.
+    func testALateRenewalNeitherLocksTheCompletedReplyNorStopsTheNextTurn() async throws {
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 0.02]),
+        ], headers: sseHeaders, holdOpen: true))
+        // The renewal is answered only when the test says so: 404, as for a turn the server released.
+        StreamStub.on("POST /api/conversations/c1/turns/t1/lease", .init(status: 404, chunks: [body(["error": ["code": "not_found"]])],
+                                                                        holdOpen: true))
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t2", "renew_interval": 5.0]),
+        ], headers: sseHeaders, holdOpen: true))
+        let s = service()
+        try await s.send(conversationId: "c1", text: "one")
+        await waitFor("renewal in flight") {
+            StreamStub.requests.contains { $0.request.url?.path == "/api/conversations/c1/turns/t1/lease" }
+        }
+        let renewalLoop = try XCTUnwrap(s.leaseKeeper(for: "c1")?.task)
+        let first = try XCTUnwrap(StreamStub.held(turnsRoute).first)
+        first.push([sse("turn.completed", ["finish_reason": "stop", "latency_ms": 5])])
+        await waitFor("first reply completed") { self.types().last == "turn.completed" }
+        try await s.send(conversationId: "c1", text: "two")
+        await waitFor("second turn started") { self.types().filter { $0 == "turn.started" }.count == 2 }
+        for renewal in StreamStub.held("POST /api/conversations/c1/turns/t1/lease") { renewal.finish() }
+        await renewalLoop.value  // the earlier keeper has made its decision
+        XCTAssertEqual(types(), ["turn.started", "turn.completed", "turn.started"])
+        XCTAssertTrue(s.isStreaming("c1"), "a stale renewal stopped the newer turn (KI-038 P1/P4)")
+        XCTAssertFalse(StreamStub.requests.contains { $0.request.url?.path == "/api/conversations/c1/turns/t2/cancel" })
+    }
+
+    /// Lock, then a new turn; the locked stream's late close must not touch the new turn (P4 guard).
+    func testAfterALockANewTurnRunsAndTheOldStreamCannotEndIt() async throws {
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 5.0]),
+        ], headers: sseHeaders, holdOpen: true))
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t2", "renew_interval": 5.0]),
+        ], headers: sseHeaders, holdOpen: true))
+        let s = service()
+        try await s.send(conversationId: "c1", text: "one")
+        await waitFor("first turn started") { self.types().contains("turn.started") }
+        center.post(name: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil)  // genuine lock
+        await waitFor("locked notice") { self.types().last == "locked" }
+        XCTAssertFalse(s.isStreaming("c1"))
+        try await s.send(conversationId: "c1", text: "two")
+        await waitFor("second turn started") { self.types().filter { $0 == "turn.started" }.count == 2 }
+        let streams = StreamStub.held(turnsRoute)
+        XCTAssertEqual(streams.count, 2)
+        streams.first?.finish()  // the locked stream finally closes
+        let second = try XCTUnwrap(streams.last)
+        second.push([sse("delta", ["text": "still mine"]), sse("turn.completed", ["finish_reason": "stop", "latency_ms": 5])])
+        await waitFor("second reply completed") { self.types().last == "turn.completed" }
+        await waitFor("stream cleanup") { !s.isStreaming("c1") }
+        XCTAssertEqual(types(), ["turn.started", "locked", "turn.started", "delta", "turn.completed"])
+        XCTAssertEqual(events.compactMap { $0["text"] as? String }, ["still mine"])
+    }
+
+    /// Exactly one terminal outcome reaches the WebView, and cleanup happens once.
+    func testOnlyTheFirstTerminalEventIsHandled() async throws {
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 5.0]),
+            sse("delta", ["text": "once"]),
+            sse("turn.completed", ["finish_reason": "stop", "latency_ms": 5]),
+            sse("turn.completed", ["finish_reason": "stop", "latency_ms": 6]),
+            sse("turn.failed", ["error": ["code": "cancelled", "message": "late", "retryable": false]]),
+        ], headers: sseHeaders))
+        let s = service()
+        try await s.send(conversationId: "c1", text: "x")
+        await waitFor("reply completed") { self.types().contains("turn.completed") }
+        await waitFor("stream cleanup") { !s.isStreaming("c1") }
+        XCTAssertEqual(types(), ["turn.started", "delta", "turn.completed"])
+        await s.cancel("c1")  // cleanup already done: nothing more
+        XCTAssertEqual(types(), ["turn.started", "delta", "turn.completed"])
+    }
+
+    /// A genuine renewal refusal still stops the turn and tells the WebView (ADR-0014 §4).
+    func testARefusedRenewalStillStopsTheTurn() async throws {
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 0.02]),
+        ], headers: sseHeaders, holdOpen: true))
+        StreamStub.on("POST /api/conversations/c1/turns/t1/lease", .init(status: 409, chunks: [body(["error": ["code": "lease_expired"]])]))
+        let s = service()
+        try await s.send(conversationId: "c1", text: "x")
+        await waitFor("locked notice") { self.types().last == "locked" }
+        XCTAssertFalse(s.isStreaming("c1"))
+        XCTAssertEqual(types(), ["turn.started", "locked"])
     }
 
     // MARK: Native tools and confirmations (A-11 native part)

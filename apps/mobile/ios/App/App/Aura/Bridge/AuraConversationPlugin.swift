@@ -240,6 +240,9 @@ final class ConversationService {
 
     func isStreaming(_ conversationId: String) -> Bool { active[conversationId] != nil }
 
+    /// Test seam (read-only, KI-038): the lease keeper of the conversation's current stream.
+    func leaseKeeper(for conversationId: String) -> LeaseKeeper? { active[conversationId]?.keeper }
+
     // MARK: Requests
 
     private func json(_ response: SignedResponse, expect: Int) throws -> [String: Any] {

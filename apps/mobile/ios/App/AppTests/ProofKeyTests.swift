@@ -465,6 +465,28 @@ final class ProofKeyTests: XCTestCase {
         XCTAssertEqual(keeper.stoppedReason, UIApplication.protectedDataWillBecomeUnavailableNotification.rawValue)
     }
 
+    /// KI-038 P1: a renewal that returns (refused) after the keeper was stopped — the turn completed —
+    /// must not stop anything. Awaiting the loop task makes the check deterministic.
+    func testARenewalReturningAfterTheKeeperStoppedIsIgnored() async throws {
+        let keeper = LeaseKeeper(center: NotificationCenter())
+        var pending: CheckedContinuation<Bool, Never>?
+        let inFlight = expectation(description: "renewal in flight")
+        var stops = 0
+        keeper.start(interval: .milliseconds(10), renew: {
+            await withCheckedContinuation { continuation in
+                pending = continuation
+                inFlight.fulfill()
+            }
+        }, onStop: { stops += 1 })
+        await fulfillment(of: [inFlight], timeout: 10)
+        let loop = try XCTUnwrap(keeper.task)
+        keeper.stop(reason: nil)  // the turn completed while the renewal was in flight
+        pending?.resume(returning: false)  // the renewal then fails (cancelled, or 404 for a released turn)
+        await loop.value
+        XCTAssertEqual(stops, 0, "a stale renewal stopped the turn")
+        XCTAssertNil(keeper.stoppedReason)
+    }
+
     func testLeaseKeeperStopsWhenARenewalIsRefused() async {
         let keeper = LeaseKeeper(center: NotificationCenter())
         let stopped = expectation(description: "turn stopped")
