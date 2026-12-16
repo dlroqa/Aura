@@ -385,6 +385,17 @@ stop`; `counts: started 1 | ended 1 | other turn lines 0 | lease lines 0`. **MEA
 normally (finish `stop`) ≈7 ms after it started, 9 ms after its K_unlock-signed request was allowed; no duplicate
 turn, no lease event.
 
+**Diag-2 step 3 (owner-run, read-only, dev access log since T0): PASS under the owner-approved corrected rule.**
+Exactly six `NON-2XX` lines, all `403`, at 12:16:53.664465458Z `POST /api/conversations`, 12:17:23.598078500Z `GET
+/api/conversations`, 12:17:34.467086713Z `GET /api/conversations/<id>`, 12:19:04.749763297Z `GET
+/api/conversations`, 12:19:31.129671253Z `GET /api/conversations/<id>`, 12:20:18.833469470Z `GET
+/api/conversations` — identical to the stop evidence and each matched to a Diag-1 "unknown or expired epoch"
+refusal and its `unlock` retry. `api requests (excl. health): 13 | 2xx 61 | 3xx 0 | 4xx 6 | 5xx 0`; `health
+checks: 54 | non-200 health: 0 | non-api requests: 0`; `warning lines: 6` (the six refusal audit lines) `|
+error/critical/traceback lines: 0`. 61 2xx = 7 API successes + 54 health checks. Observation: the owner's loaded
+program measured 1594 chars vs 1590 for the tested text (likely paste whitespace; output matched expectations
+line for line; not otherwise verified).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
