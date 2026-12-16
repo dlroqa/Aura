@@ -587,6 +587,11 @@ but does not directly prove the running process's active profile (M1-1 Step 3 be
 | stderr bytes 0`; full SHA-256 of `tokens.json`: MATCH; `device-auth.json`: MATCH (compared privately against the
 2a-4 baseline; no hash displayed). Credential files unchanged across the dev-only restart.
 
+**2d command 8 — dev log since TR (owner-run, 2026-12-16): PASS.** Saved privately, counts only: `logs exit 0 |
+lines 39 | startup complete 1 | health 200 31 | health non-200 0 | other API requests 0 | non-API requests 0 | warning
+lines 0 | error/critical/traceback lines 0` (health = Docker health checks + the command 3 curl). **Limitation:** shows
+no errors matching these filters, not the absence of every possible runtime error.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
