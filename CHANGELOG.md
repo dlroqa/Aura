@@ -12,6 +12,8 @@
   runs `foreign_key_check` before commit and uses the KI-033 rollback handling; `VACUUM` after a migration
   run that left free pages. Tests: `test_ordering.py` (15, all failing on `0ac6f35`), `test_migration_v2.py`
   (7), container v1→v2 check. Migration 1 and the original failing assertion unchanged.
+- **KI-036 (CI test tool):** the post-restart storage status check writes to a file before `grep -q`
+  (SIGPIPE under `pipefail` with the image's unbuffered Python; run 49676384576).
 - **Step 11 preparation (owner-approved procedure 2026-12-15; nothing deployed or installed):**
   `d9129d5` — `synthetic-lease-probe` fake profile (≈ 120 s, within production limits) and
   `scripts/m1_9_timeline.py` (server-side M1-9 verdict from timestamped logs; ids/timings only);

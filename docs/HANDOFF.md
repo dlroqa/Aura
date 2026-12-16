@@ -47,6 +47,18 @@ O-13 deferral; §5 schema 2; §6 one-step protocol and read-only Mac preflight P
 `:443` finding and the supplementary-script mitigation; **KI-028 stays open**). Preserved unchanged:
 validation script, lease-probe profile, diagnostic build isolation, M1-9 measurement method (§4.3).
 
+**First candidate `95bd9f3` (pushed with `bf8b88a`, `fc08280`; one push, nothing cancelled):**
+CI [49676384576](https://github.com/dlroqa/Aura/actions/runs/49676384576) ✗ only *Backend container*:
+the storage check **passed on the image's SQLite 3.40.1** (`migration: v1 -> v2 backfill, FK rewrite,
+snapshot identical to v1, integrity ok`; `ordering: identical timestamps ordered by persisted sequence`;
+`schema_version 2`), then the post-restart `status | grep -q` line ended in SIGPIPE (exit 141) → **KI-036**,
+fixed by writing the output to a file (assertion unchanged). Backend job: ruff/mypy ✓, **pytest 318
+passed** (KI-035 corrected in CI, original assertion included); Playwright 138 passed; Web, Android ✓.
+Security [49676384775](https://github.com/dlroqa/Aura/actions/runs/49676384775) ✓ 3/3. iOS
+[49676384607](https://github.com/dlroqa/Aura/actions/runs/49676384607) ✓: 98 XCTest + 4 XCUITest, 0
+failures, A-6 passed (75.3 s), `code=-1202`, archive build 63.1 arm64, Release conditions `AURA_APP` only,
+diagnostic code absent from archive and Debug build, positive control ✓; TestFlight skipped.
+
 **HaruKit directive:** `bf8b88a` kept as is (verbatim file, SHA-256
 `0ba2e86a4e82ada730af54fbaacd08a15830cb17b4b463d5896c3bf16ed2d3fa`, 4255 bytes) and included in the
 same fast-forward push. No M3 work.

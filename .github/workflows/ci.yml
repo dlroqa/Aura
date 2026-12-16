@@ -263,7 +263,10 @@ jobs:
           # Restart: schema kept, no migration and therefore no pre-migration snapshot.
           docker restart aura
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/api/health >/dev/null && break; sleep 1; done
-          docker exec aura python -m aura_server.storage status | grep -qx "schema_version ${latest}"
+          # Status goes to a file first: the image runs Python unbuffered, so `status | grep -q` can end in
+          # SIGPIPE (exit 141 under pipefail) when grep stops before the last line is written (KI-036).
+          docker exec aura python -m aura_server.storage status > storage-status-restart.txt
+          grep -qx "schema_version ${latest}" storage-status-restart.txt
           if docker exec aura test -e /data/backups; then echo "::error::unexpected snapshot on restart"; exit 1; fi
           echo "storage checks passed"
       - name: M1 verification spike — container SQLite and TLS trust (report only; ADR-0011, ADR-0013)
