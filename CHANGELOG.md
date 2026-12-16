@@ -2,6 +2,18 @@
 
 ## [Unreleased] — M1 text conversation harness (M1A automated validation complete, device acceptance pending; target 0.1.0)
 ### M1A implementation (branch `milestone/m01-conversation`; synthetic data and fake providers only)
+- **KI-038 (owner-approved native lifecycle correction, `2397b75`):** per-stream identity for the reader,
+  lease callback, cancel and tool results; the first terminal event ends the turn at once (next message
+  accepted immediately, exactly one terminal outcome); Stop after completion does nothing; stale lease
+  renewals ignored; `turn_in_progress` for a genuine refusal. 11 regression tests, committed first and
+  MEASURED on the original implementation (iOS 49695393120: 9 failed as designed, 2 guards passed).
+- **A-6:** two consecutive turns end to end; server-side completion evidence (audit lines + stored rows)
+  replaces a bare POST log check.
+- **CI hygiene (KI-023b, KI-039):** failure-only simulator diagnostics; uploads sanitized by
+  `scripts/ci_redact_credentials.py` with a synthetic-canary self-test and fail-closed withholding; every
+  credential mask on its own line (the full throwaway CI token had been printed in public job logs; logs
+  preserved by owner decision); 8 affected artifacts deleted after sanitized evidence
+  (`docs/evidence/`).
 - **KI-037 (iOS test synchronisation, owner-approved Option A):** `testStreamedEventsReachTheWebViewAsDisplayDataOnly`
   waits, within the existing bound, for native stream cleanup after `turn.completed` before its
   assertions (iOS run 49682291573); all assertions unchanged, no production change. The investigation

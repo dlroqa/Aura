@@ -1,10 +1,72 @@
 # Handoff
 
-_Last updated: 2026-12-16, KI-037 test-only correction (`0f8e85c`, owner-approved Option A) and the
-coordinated four-agent root cause investigation (owner supplemental directive). Single authoritative
-writer: the primary session; the four investigators were read-only. Step 11 execution stays blocked
-until CI, Security and iOS all pass on one final candidate; then it starts with the read-only Mac
-preflight (`DEPLOYMENT-M1A-DEV.md` §6.1)._
+_Last updated: 2026-12-16, KI-038 production correction (owner-approved P1–P4) with measured failing-first
+evidence, A-6 consecutive turns, KI-023b diagnostics and KI-039 credential hygiene. Primary session is the
+only repository writer; four read-only investigators (Agent 3 replaced by Agent 3R after a sign-in error).
+Step 11 stays blocked until CI, Security and iOS pass on the final candidate (`DEPLOYMENT-M1A-DEV.md` §6.1
+read-only Mac preflight next)._
+
+## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
+**Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
+and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
+*KI-039 credential exposure resolution* (preserve historical job logs); *Restore Agent 3*.
+
+**KI-037 baseline (logs inspected):** `3986e88` — CI [49691202761](https://github.com/dlroqa/Aura/actions/runs/49691202761) ✓, Security
+[49691202853](https://github.com/dlroqa/Aura/actions/runs/49691202853) ✓, iOS [49691202783](https://github.com/dlroqa/Aura/actions/runs/49691202783) ✓: 102/102 (98 XCTest + 4 XCUITest), 0
+failed, 0 skipped; KI-037 test passed; `AURA_TLS_REJECTION code=-1202`; A-6 passed (63.9 s); `ARCHIVE SUCCEEDED`
+build 65.1; Release `AURA_APP` only; normal Debug "no diagnostic marker"; Diagnostic positive control present.
+
+**Failing-first candidate `9b1902a`** (diagnostic evidence only — never an acceptance or deployment candidate;
+pushed alone so the original implementation ran the new tests): CI [49695393489](https://github.com/dlroqa/Aura/actions/runs/49695393489) ✓, Security
+[49695393075](https://github.com/dlroqa/Aura/actions/runs/49695393075) ✓, iOS [49695393120](https://github.com/dlroqa/Aura/actions/runs/49695393120) ✗ as designed — **MEASURED** 113 tests
+(109 XCTest + 4 XCUITest), 103 passed, 10 failed, 0 skipped:
+
+| Test | Original implementation (MEASURED) | Role |
+| --- | --- | --- |
+| `ProofKeyTests.testARenewalReturningAfterTheKeeperStoppedIsIgnored` | ✗ "a stale renewal stopped the turn" (1 ≠ 0) | P1 failing first |
+| `testALateRenewalNeitherLocksTheCompletedReplyNorStopsTheNextTurn` | ✗ timed out waiting for first reply completed | P1/P4 failing first |
+| `testASecondMessageCanBeSentAsSoonAsTheFirstReplyCompletes` | ✗ native layer still busy after turn.completed | P2 failing first |
+| `testANewMessageCanFollowAFailedReplyAtOnce` | ✗ native layer still busy after turn.failed | P2 failing first |
+| `testANewTurnCanFollowAServerConfirmedCancel` | ✗ native layer still busy after the cancelled turn ended | P2 failing first |
+| `testASecondMessageWhileAReplyIsStreamingIsRefused` | ✗ `invalid_response` ≠ `turn_in_progress` | P2 error code |
+| `testStopAfterTheReplyCompletedChangesNothing` | ✗ `/cancel` was posted | P3 failing first |
+| `testOnlyTheFirstTerminalEventIsHandled` | ✗ 5 events instead of 3 | duplicate terminal |
+| `testAfterALockANewTurnRunsAndTheOldStreamCannotEndIt` | ✗ timed out waiting for stream cleanup | fails through P2 (cleanup waits for close); **not** a reproduced obsolete reader |
+| `testARefusedRenewalStillStopsTheTurn` | ✓ | guard (genuine refusal) |
+| `testAfterAnUnconfirmedCancelANewTurnRuns` | ✓ | guard (cancel then new turn) |
+
+Predictions vs measurement: all 11 matched Agent 1's source review (Agent 4 had predicted the lock test would
+pass; the coordinator's `3317b86` message also said pass, corrected in `9b1902a`). **Unexpected failure:**
+`AuraUITests.testMicrophoneButtonDrivesNativeSession` (`AuraUITests.swift:54`, `Standby` not found,
+`kAXErrorServerNotFound`) → **KI-023c**, KI-023 family, not caused by the test-only commits. A-6 passed (63.0 s);
+archive ✓ build 66.1; Diagnostic isolation ✓. Obsolete-reader isolation (P4) is not demonstrable failing first
+without changing Apple's transport behaviour: guard + code review only.
+
+**Corrective commits (local until the final push):** `2397b75` KI-038 fix; `a398640`, `6d3ef1c` A-6 two
+consecutive turns + server evidence (exactly two `ended: complete stop` audit lines + stored rows
+`user:complete,assistant:complete` ×2; the A-6 server now starts like `python -m aura_server`, which also
+showed the old completion check had always passed through its bare-POST fallback); `95ad703`, `f007441`,
+`939e090` KI-023b diagnostics + fail-closed sanitization (`scripts/ci_redact_credentials.py`, 9 canary tests);
+`7fa006e`, `bf9fdc7` KI-039 masks on their own line + regression test.
+
+**Independent reviews:** Agent 1 — no compile issue found in `2397b75` (Swift 5 mode), lifecycle ownership
+sound; residual: AsyncBytes not explicitly cancelled after `break` (benign), tool/confirmation work for a
+non-current stream still runs before its post is dropped (pre-existing, UX). Agent 2 — diagnostics hide no
+failure; macOS `pgrep`/`top` flags and a 5-minute bound fixed in `939e090`; baseline showed a 27 s pre-launch
+terminate in a passing UI test (KI-023 spread). Agent 3 → **3R** (original session ended on a sign-in error;
+replaced, not resumed) — no security defect in the KI-038 fix or A-6 changes; Diagnostic/Debug/Release steps
+byte-identical to `3986e88`; KI-039 masking and fail-closed sanitization verified; post-deletion verification
+passed. Agent 4 — no assertion weakened; added coverage gaps G1/G2 (now tests) and the A-6 notice labels.
+
+**KI-039 / historical artifacts:** 7 `ios-test-results` artifacts deleted after sanitized evidence and
+independent review (`docs/evidence/ci-artifact-remediation-2026-12-16.md`); job logs preserved by owner
+decision (full throwaway token remains in 8 runs' consoles — residual, not reusable). The failing-first run's
+`ios-test-results` artifact 16955195051 was deleted at 02:15Z after Agent 3R confirmed the same exposure
+(separate owner authorisation); its run, log and other artifacts remain.
+
+**Next:** push `2397b75`…docs as the final candidate; CI, Security and iOS on that exact SHA; verify KI-038 tests,
+A-6 two turns + server evidence, console masking (no visible `::add-mask::`, no 43-character value), sanitized
+artifacts, archive/ATS, isolation. Then step 11 (read-only Mac preflight), one step at a time.
 
 ## KI-037 correction and root cause investigation (2026-12-16)
 **Owner authorisation:** *Owner authorization — Option A, KI-037 corrective test change* and the
