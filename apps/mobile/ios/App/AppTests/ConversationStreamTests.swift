@@ -204,6 +204,13 @@ final class ConversationStreamTests: XCTestCase {
         let s = service()
         try await s.send(conversationId: "c1", text: "synthetic hello")
         await waitFor("completion") { self.types().last == "turn.completed" }
+        // KI-037 (iOS run 49682291573): `turn.completed` is emitted from inside the stream reader, and
+        // the native streaming state is cleared only after the byte stream itself ends (`read` →
+        // `finish`), so the two are separate asynchronous steps. Wait, within the same bound, for that
+        // cleanup. The reader emits `stream.interrupted` before it clears the state and `stopStream`
+        // emits nothing once it is cleared, so the exact sequence asserted next also shows that no
+        // terminal or interruption event followed the completion.
+        await waitFor("stream cleanup after completion") { !s.isStreaming("c1") }
         XCTAssertEqual(types(), ["turn.started", "delta", "delta", "turn.completed"])
         XCTAssertEqual(events.compactMap { $0["text"] as? String }.joined(), "Synthetic reply.")
         let start = try XCTUnwrap(StreamStub.requests.first { $0.request.url?.path == "/api/conversations/c1/turns" })
