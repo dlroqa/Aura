@@ -472,6 +472,14 @@ variable captured from the running container, not a fresh container inspection, 
 copied value; the container's origin itself was checked by shape only (one `https://*.ts.net:8444` entry). All
 commands completed without reported errors. No configuration change or restart.
 
+**2a-2 (owner-run, 2026-12-16): PASS.** Storage 16 GiB free (> 5 GiB threshold; storage advisory stays active);
+Docker: 3 images (2 active), 2 running containers, 2 active volumes, build cache 1.108 GB; no cleanup. **Diagnostic
+error preserved:** the agent's `docker inspect` template (untested against real Docker, labelled so) failed on the
+bind mount, which has no `Name`; the owner's corrected template checks the mount type before reading `Name` and
+succeeded. Both containers match the Step 1 baseline: id and image prefixes, start times, restart counts (0),
+health (healthy), data volumes and port bindings; dev bind mount → `/config/providers.toml`. `providers.toml =
+committed`; inode `84083939`, size 999 bytes (planned edit: 1004 bytes, same inode). Nothing changed.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
