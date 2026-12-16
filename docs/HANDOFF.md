@@ -89,8 +89,16 @@ with success and excludes a 401; silent success means a network error alert woul
 visible outcome. In the gate build only *Check connection* and pairing call `/api/session` (no other caller;
 the "Connected · …" line is the unauthenticated `/api/health`). The stable server runs uvicorn at `log_level
 "info"` (`__main__.py`), whose access log records method, path and status (query strings stripped; no token).
-**Next:** read-only stable access-log check for that request (status codes and timestamps only), then the
-scheme **App** build installed over the paired gate build without uninstalling or unpairing.
+**D-A1(a)-0b stable access-log check (owner-reported, read-only): PASS.** `docker logs -t --since 3h
+aura-aura-1` filtered to `GET /api/session`, timestamp and status only: `2026-12-16T03:55:20.667565085Z 200 OK`
+and `2026-12-16T03:56:46.008305916Z 200 OK`, both within the owner's connection-testing window (two
+authenticated requests, both accepted). **Authenticated pre-install baseline: PASS (owner decision).**
+**Install facts (VERIFIED FACT, source):** scheme **App** *Run* uses the **Debug** configuration (normal build,
+"no diagnostic marker" in CI); gate `cb7bef5` and candidate `54cb67e` both declare `MARKETING_VERSION 0.0.1`,
+`CURRENT_PROJECT_VERSION 1`. KNOWN LIMITATION: locally built, the install is a **different source revision
+with identical version numbers**, not a version-number upgrade (no application change authorised to alter
+this). **Next:** pre-build storage and clone check, then the scheme **App** build installed over the paired gate
+build without uninstalling or unpairing.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
