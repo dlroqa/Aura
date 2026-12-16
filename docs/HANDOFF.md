@@ -575,6 +575,14 @@ host inode `84083939`, size 1004 (preserved).
 **2d command 5 — post-restart snapshot run (owner-run, 2026-12-16): PASS.** Checksum re-verified (`MATCH`);
 `snapshot exit 0 | SNAPSHOT-OK lines 1 | stderr bytes 0`; output kept privately, not opened.
 
+**2d command 6 — snapshot comparison (owner-run, 2026-12-16): PASS.** Loader (fresh process, MEASURED): `default
+synthetic-slow | kind fake | script slow | available True`; providers file 1004 bytes, mtime
+`2026-12-16T19:31:03.842529Z` (the 2b write; before the new start `19:40:46.997950674Z`); token entries 1; enrolled
+devices 1; conversations 1, messages 2 (user/assistant complete); conversations by profile `synthetic` 1. Full diff
+against the 2a-4 baseline: only lines 1 (loader) and 3 (file size/mtime) changed, `diff exit 1`. **Limitations:**
+matching counts and statuses do not prove byte-for-byte preservation of the conversation; the loader result supports
+but does not directly prove the running process's active profile (M1-1 Step 3 behaviour will).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
