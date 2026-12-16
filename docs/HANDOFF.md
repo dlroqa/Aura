@@ -361,8 +361,8 @@ repeated or unmatched refusals, privileged-request retries, other 4xx/5xx and bo
 conditions; tests that deliberately exercise refusal keep their own expectations; no security requirement is
 weakened. **Diag-1 filter:** allow-list awk program (prints only timestamp shape, method, route shape with
 `<id>`/`<turn>`/`<call>`, one of the 12 fixed reasons, `unlock`/`presence`; anything else → `UNRECOGNISED-…`
-or counted); tested with adversarial synthetic lines in awk (gawk-compatible), mawk and busybox awk: no ids
-printed; a field-index bug (device id printed as key kind) and a format mismatch (`(<kind> key)`) were found by
+or counted); tested with adversarial synthetic lines in mawk 1.3.4 (the host's `awk`) and busybox awk; gawk and
+macOS awk not available: no ids printed; a field-index bug (device id printed as key kind) and a format mismatch (`(<kind> key)`) were found by
 that test and fixed before release. Not run on macOS awk (allow-list on every printed field is the safeguard).
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
