@@ -111,8 +111,16 @@ D-A1(a) expectation "text chat hidden (stable)". Expected at `54cb67e` with `tex
 shows only the M0.1 voice diagnostic, no message field and no chat notice (`Conversation.tsx`: chat not
 rendered when availability is `off`); History shows "No conversations yet." (`History.tsx`). D-A1(a) stays
 open until that check is reported. Same version numbers as the gate build (limitation above).
-**Next:** D-A1(a) closing check (read-only), then the §3.1 explanation and explicit owner confirmation before
-any unpairing.
+
+**D-A1(a)-2 visual check (owner-reported, read-only): PASS.** Talk: voice orb and microphone, "Standby",
+"Server connected", the voice-session test interface and the KI-022 Stop diagnostics panel; **no** message
+field, **no** Send button, **no** enrollment notice. History: "No conversations yet." · "Not available yet · M1"
+· "Conversation history is stored once text conversation exists." Part A (owner-reported): HEAD `54cb67e`;
+only `apps/mobile/ios/App/App.xcodeproj/project.pbxproj` modified; 14 GiB free before and after the build;
+generated `index.html` present. **Outstanding before formal D-A1(a) closure:** whether Xcode showed any dialog
+during build/install (not yet reported). Retained: same-version-number limitation, KI-034, KI-040 IPv4-only
+exception, storage advisory. **Next:** owner confirms the dialog item; §3.1 presented for review; no unpairing,
+token issuance, development pairing or enrollment without explicit owner authorisation.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
