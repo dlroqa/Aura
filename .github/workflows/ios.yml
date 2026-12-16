@@ -312,18 +312,21 @@ jobs:
           configure_aura_logging()
           uvicorn.Server(config).run()' "$d/server.key" "$d/server.pem" > "$d/server.log" 2>&1 &
           for _ in $(seq 1 30); do curl --cacert "$d/ca.pem" -fsS https://localhost:9443/api/health > "$d/health.json" 2>/dev/null && break; sleep 1; done
-          cat "$d/health.json"
+          cat "$d/health.json"; echo  # health.json has no trailing newline (see the add-mask note below)
           python3 -c "import json,sys; f=json.load(open(sys.argv[1]))['features']; assert f['text_conversation'] is True, f" "$d/health.json"
           out=$(uv run --frozen --no-dev python -m aura_server.tokens issue "CI simulator")
           token=$(printf '%s\n' "$out" | tail -1)
-          echo "::add-mask::$token"
+          # Workflow commands are honoured only at the start of a line. Before this fix the token's
+          # add-mask followed the newline-less health JSON on the same line, was never processed, and
+          # printed the full throwaway token (KI-039). Each mask now starts on a fresh line.
+          printf '\n::add-mask::%s\n' "$token"
           id=$(printf '%s\n' "$out" | sed -n 's/^Device id: \([0-9a-f]*\).*/\1/p')
           code=$(uv run --frozen --no-dev python -m aura_server.tokens enroll "$id" | tail -1)
-          echo "::add-mask::$code"
+          printf '\n::add-mask::%s\n' "$code"
           # XCTest prints typed text truncated to a prefix (KI-023b credential hygiene): mask every prefix
           # of 12+ characters too, so a failing step's `tail` of e2e.log cannot show one in the job log.
           for value in "$token" "$code"; do
-            for n in $(seq 12 "${#value}"); do echo "::add-mask::${value:0:n}"; done
+            for n in $(seq 12 "${#value}"); do printf '\n::add-mask::%s\n' "${value:0:n}"; done
           done
           umask 077
           printf '%s' "$token" > "$d/token"
