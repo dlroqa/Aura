@@ -302,6 +302,14 @@ true only for `kind == "fake"` (`app.py:138-145`, `providers.py:141-144`; the bu
 turn, the reply text (default script) is the measured confirmation. (2)–(3) are strong inference about start-up
 state, not a direct read of process memory.
 
+**R-401 (owner-reported, read-only, dev log `--until 04:49:00Z`): PASS — consistent with the step 6
+unauthenticated validation probes; attribution not definitive** (pattern match; step 6 run time not recorded).
+Exactly eight 401s, in the script's loop order (`check-dev-deployment.sh:286-294`), within ≈288.4 ms
+(03:18:39.111862761Z → 03:18:39.400308511Z): `GET /api/session`, `GET /api/providers`, `GET /api/conversations`,
+`POST /api/conversations`, `DELETE /api/conversations`, `GET /api/auth/challenge`, `POST /api/device/keys`,
+`GET /api/conversations` (the dummy-token probe); no other 401 before the pairing. No unexplained unauthorised
+request remains → the D-A2 condition is met. **Next:** D-A2-a effective-configuration checks (read-only).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
