@@ -58,8 +58,11 @@ FAIL or security discrepancy). Preserved: stable backend/storage, Serve 443/8735
 M3, TestFlight, merge or release authorised; M1A unaccepted until the owner approves the device acceptance report.
 **Pre-install storage recheck (owner-reported, 2026-12-16): PASS — storage advisory retained.** 15 GiB free of
 460 GiB (409 GiB used, 97 %), consistent with the post-build measurement and above the ≈5 GiB stop threshold;
-Xcode DerivedData 574 MB; no cleanup, deletion or configuration change. **Next:** iPhone build preparation in
-the isolated `~/aura-m1a-dev` clone at `54cb67e` (dependency install, web build, `cap sync ios`), then signing.
+Xcode DerivedData 574 MB; no cleanup, deletion or configuration change. **iOS build preparation (owner-reported, 2026-12-16): PASS.** `~/aura-m1a-dev` at `54cb67e`, clean before
+and after; Node v26.15.0, npm 11.21.3; `npm ci` exit 0 (578 packages; audit 5 = 4 moderate + 1 high, matching
+the KI-003 dev/build-tool set; no fixes or script approvals); `npm run cap:sync:ios` exit 0 (Vite 8.4.2
+production build, 35 modules; Capacitor iOS sync); `git status --short` empty; lockfile unchanged. Storage
+14 GiB free (advisory retained). **Next:** Xcode signing (Team only) in the clone's own project.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
