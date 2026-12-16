@@ -32,7 +32,23 @@ EVIDENCE; nothing changed on the Mac):
 | P-g | PASS — **storage advisory** | 16 GiB free of 460 GiB (97 % used); Docker images 344 MB, build cache 1.0 GB. Owner: no cleanup or deletion; free space re-checked before the arm64 build and the Xcode install (stop and report below ≈ 5 GiB) |
 | P-h | PASS | Tailscale connected; Hermes running normally (not touched) |
 
-Next: §2.1 step 1 (separate clone at `54cb67e`), one step at a time.
+§2.1 steps (owner-reported, evaluated by the agent):
+
+| Step | Result | Evidence (owner-reported) |
+| --- | --- | --- |
+| 1 Clone | PASS | `~/aura-m1a-dev`, detached at `54cb67e`, clean; 16 GiB free |
+| 2 Preflight record | PASS | `check-dev-deployment.sh preflight`: all PASS, exit 0; baseline `~/aura-m1a-baseline` (mode 600) + Serve JSON |
+| 3 ARM64 build | PASS | 15 GiB free before; `aura-server:m1a-dev` 28/28 stages, **arch arm64 (MEASURED; was UNVERIFIED)**, 390 MB; stable image untouched; revision label blank |
+| 4 Loopback start | PASS | `aura-m1a-dev-aura-1` healthy, `127.0.0.1:8001->8000/tcp`; volume `aura-m1a-dev_aura-dev-data`; health `text_conversation:true`; storage `schema_version 2`, journal `delete`, `secure_delete 1`; stable unchanged (`text_conversation:false`) |
+| 5a Serve syntax (S11-2) | PASS | Tailscale 1.106.5 help: `--https value` = HTTPS server at the port, `--bg` background; full-URL target supported |
+| 5b Publish | PASS | `tailscale serve --bg --https=8444 http://127.0.0.1:8001` exit 0; 443 → :8000 and 8735 → :8735 unchanged, 8444 → :8001 added, all tailnet only; no Funnel; HTTPS health dev `true`, stable `false` |
+| 6 Validation | **INCOMPLETE — exit 2, 0 FAIL, 1 SKIP** | all checks PASS (tailnet-only DNS, IPv4 HTTPS 200 with verification, certificate valid and naming the host, 7 unauthenticated probes + invalid token → 401, no plain-HTTP API, loopback-only bind, 2 IPv4 + 14 IPv6 interface addresses refuse 8001, no Funnel/AllowFunnel, existing handlers unchanged, only 8444 added, stable id/image/start/mounts/health unchanged, dev arm64, no dev volume on stable) except **SKIP: no IPv6 address for the tailnet name; HTTPS over IPv6 not tested** |
+| 6-diag (read-only) | observations | Mac has a tailnet IPv6 (`fd7a:115c:a1e0::/48`); no AAAA answer from the system resolver, MagicDNS 100.100.100.100 or default DNS (`+short`: empty answer vs failure not distinguished); HTTPS pinned to the tailnet IPv6 → `000`, empty remote IP (no TCP connection; not a TLS rejection) for **8444 and the stable 443 alike** |
+
+Assessment: pre-existing, origin-independent IPv6 limitation (cause UNVERIFIED; hypothesis: Serve accepts tailnet
+connections over IPv4 only and MagicDNS publishes no AAAA). No new exposure (no IPv6 path answered; LAN IPv6
+isolation passed). Proposed KI-040 and IPv4-only conditional continuation **await owner approval**; step 6 is
+never reported as a pass.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
