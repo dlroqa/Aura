@@ -320,7 +320,18 @@ profiles 3`. **INFERRED (running-process configuration, not read from process me
 `text_conversation:true` ⇒ the default loaded at start-up is a fake profile (source: only `kind == "fake"` is
 `available`); unchanged file read once at start-up ⇒ that default is `synthetic` / script `default`. The D-A2-b
 reply text is the measured confirmation. **D-A2-b1 (owner-reported): T0 `2026-12-16T12:14:59Z`** — the D-A2
-observation window starts here (owner instruction); reported before any message was sent. **Next:** D-A2-b2.
+observation window starts here (owner instruction); reported before any message was sent.
+
+**D-A2-b2 (owner-reported, physical iPhone): PASS.** "Text conversation" card shown, no enrollment notice;
+exactly one message "Synthetic check one" sent; reply **"This is a synthetic reply from the fake provider.
+(context: 2 messages, 1 from the user)"** — matches the fake `default` script plus its count-only context note
+(`fake.py:49-58,102-104`), the measured confirmation of the inferred running configuration; no status/error
+text; no additional system prompt (no Face ID/passcode for K_unlock-signed requests). History: 1 conversation,
+title "Synthetic check one", "12/16/2026, 4:16:54 AM" (PST = 12:16:54Z, inside the window) · **2 messages**
+(owner first wrote 1, corrected from their own screenshot of the synthetic History screen; no discrepancy
+remains); opening it shows the user message and the reply. **Delivery appeared all at once — incremental
+streaming is NOT verified by D-A2** (the short default script; M1-1 with `synthetic-slow` measures it).
+**Next:** D-A2-c read-only server checks from T0.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
