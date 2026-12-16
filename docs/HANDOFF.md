@@ -1,9 +1,57 @@
 # Handoff
 
-_Last updated: 2026-12-15, KI-035 correction (schema migration 2) and step 11 preparation completed
-(single authoritative local session; GitHub Actions remains the validation environment). Step 11
-execution (development deployment, iPhone installation) is owner-guided and starts with the read-only Mac
-preflight (`DEPLOYMENT-M1A-DEV.md` §6.1) once the candidate is green in CI, Security and iOS._
+_Last updated: 2026-12-16, KI-037 test-only correction (`0f8e85c`, owner-approved Option A) and the
+coordinated four-agent root cause investigation (owner supplemental directive). Single authoritative
+writer: the primary session; the four investigators were read-only. Step 11 execution stays blocked
+until CI, Security and iOS all pass on one final candidate; then it starts with the read-only Mac
+preflight (`DEPLOYMENT-M1A-DEV.md` §6.1)._
+
+## KI-037 correction and root cause investigation (2026-12-16)
+**Owner authorisation:** *Owner authorization — Option A, KI-037 corrective test change* and the
+*Supplemental directive — multi-agent root cause investigation*. Test-only correction authorised;
+production Swift, workflow, architecture, dependency and entitlement changes **not** authorised.
+**Starting state (VERIFIED FACT):** `879f69e`, working tree clean, `stash@{0}` untouched (it lives in
+the Mac checkout).
+
+**Runs on `879f69e` (logs inspected):**
+- CI [49682291339](https://github.com/dlroqa/Aura/actions/runs/49682291339) ✓ 5/5: Vitest 5 + 53;
+  Playwright 138 passed / 2 skipped; pytest **318 passed**; container streaming phases 1–2 ✓, storage
+  check `schema_version 2` after restart (**KI-035 and KI-036 validated**); Android G-6 both APKs.
+- Security [49682291402](https://github.com/dlroqa/Aura/actions/runs/49682291402) ✓ 3/3.
+- iOS [49682291573](https://github.com/dlroqa/Aura/actions/runs/49682291573) ✗ — **two independent
+  failures** (both preserved): (1) **KI-037** in *Unit and UI tests*: 101/102 (98 XCTest − 1, 4/4
+  XCUITest), `ConversationStreamTests/testStreamedEventsReachTheWebViewAsDisplayDataOnly()` "XCTAssertFalse
+  failed"; (2) **KI-023b** in *End-to-end conversation UI test (A-6)*: `app.launch()` "Failed to
+  terminate io.github.dlroqa.aura:28395" after 60 s. Archive ✓ (build 64.1), *Verify archive contents*
+  ✓, Diagnostic build positive control ✓. iOS code identical to green `95bd9f3` (49676384607).
+
+**Investigation (four native subagents, read-only, same baseline `879f69e` + the uncommitted test
+diff; reports reasoned from source and Actions logs, no Swift toolchain on the Linux host):**
+Agent 1 Swift lifecycle; Agent 2 GitHub Actions/simulator infrastructure (downloaded artifacts of
+49682291573, 49676384607, 49667759136, 49643216436 to the session scratchpad); Agent 3 architecture
+and security; Agent 4 test regression. The coordinator verified the key source claims itself.
+
+| Issue | Classification | Evidence | Correction | Owner approval |
+| --- | --- | --- | --- | --- |
+| KI-037 | **Test defect** (synchronisation) — all four agree | `handle()` emits `turn.completed` inside the reader loop; `finish()` clears `active` after end of stream | `0f8e85c` (test-only, bound unchanged, all assertions kept) | Covered by Option A |
+| KI-038 P1 | **Production defect, latent** | `LeaseKeeper` loop lacks a cancellation re-check after `renew()`; `stop(nil)` keeps `onStop` → spurious `locked`, or the next turn cancelled | Re-check + clear `onStop`; per-stream guard | **Required** |
+| KI-038 P2/P3 | **Production defect, latent (UX)** | `send()` refuses until stream close while the UI is idle; error → generic text; Stop in the window → "Stopped" | End native turn state at the terminal event; map to `turn_in_progress` | **Required** |
+| KI-038 P4 | Hardening / unresolved | entries keyed by conversation, not stream | Per-stream identity | **Required** |
+| KI-023b (A-6) | **Infrastructure, unresolved** (KI-023 family) | leftover screenshot instance present in all green runs too; same image/toolchain | Diagnostics first (upload `ios-e2e.xcresult`, failure-only simulator logs) | **Required** (workflow) |
+| KI-030 / KI-031 | Timing-sensitive paths on a runner with 4× suite-time spread on identical code (ENGINEERING HYPOTHESIS) | XCTest suite 7.6–33.5 s; `testInterruptionEndsTheSession` 17.9 s in green 49676384607 | Host-load logging; TLS liveness probe before the test | **Required** (workflow) |
+
+**Disagreement resolved:** Agent 3 rated the terminal→close window "UX only"; Agents 1 and 4 showed
+from source that an in-flight renewal can also cancel the next turn (P1). Resolved by source reading
+(`AuraProofs.swift` renewal loop, coordinator-verified) in favour of the stronger classification —
+availability/integrity of the user's turn, still no confidentiality or authentication impact (Agent 3's
+security conclusions stand). Also corrected: the coordinator's first note said the user would see
+"A reply is still in progress."; the error actually maps to `invalid_response` (generic text).
+Agent 2: KI-030/KI-031/KI-037 exposure and KI-023/KI-023b are two different families; no common cause
+verified. A-6 never sends a second message, and its server-log check accepts a bare `POST …/turns` line
+(Agent 4) — recorded as coverage gaps, not changed.
+
+**Not done (not authorised):** KI-038 production fix and its regression tests, any workflow change,
+any change to the A-6 test. No re-run of 49682291573.
 
 ## KI-035 schema migration 2 and step 11 preparation (2026-12-15)
 **Owner authorisation:** *Owner authorization — KI-035 schema migration 2* (persisted ordering approved;

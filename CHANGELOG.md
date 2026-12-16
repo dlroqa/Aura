@@ -2,6 +2,12 @@
 
 ## [Unreleased] — M1 text conversation harness (M1A automated validation complete, device acceptance pending; target 0.1.0)
 ### M1A implementation (branch `milestone/m01-conversation`; synthetic data and fake providers only)
+- **KI-037 (iOS test synchronisation, owner-approved Option A):** `testStreamedEventsReachTheWebViewAsDisplayDataOnly`
+  waits, within the existing bound, for native stream cleanup after `turn.completed` before its
+  assertions (iOS run 49682291573); all assertions unchanged, no production change. The investigation
+  recorded **KI-038** (latent native lifecycle defects after the terminal event; fix awaits owner
+  approval) and **KI-023b** (A-6 `app.launch()` terminate failure, simulator family, open). KI-035 and
+  KI-036 validated by CI 49682291339 on `879f69e`.
 - **KI-035 — schema migration 2, persisted ordering (owner-approved 2026-12-15; ADR-0013 *Schema revision
   addendum*):** CI run 49667759542 (`0ac6f35`) showed that conversations and messages were ordered by
   millisecond timestamps with random-UUID tie-breakers. New `messages.seq` and
