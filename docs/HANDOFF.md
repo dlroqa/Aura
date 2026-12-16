@@ -540,6 +540,11 @@ no unfinished or additional turn. **Part B (owner, 2026-12-16): confirmed** — 
 activation while locked* unchanged from the verified OFF. **2c command 1: PASS.** No restart until command 2 is
 reviewed.
 
+**2c command 2 — final pre-restart checks (owner-run, 2026-12-16): PASS.** `AURA_DEV_ORIGIN: set | provider file:
+inode 84083939, 1004 bytes, = approved preview`; Compose lists only `aura-m1a-dev-aura-1 aura running healthy`;
+`compose ps exit 0`; original pre-restart **TR = `2026-12-16T19:39:26Z`** (preserved; command 3 records a refreshed TR
+immediately before the restart).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
