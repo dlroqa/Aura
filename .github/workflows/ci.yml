@@ -212,7 +212,7 @@ jobs:
           test "$(code http://127.0.0.1:8000/api/session)" = 401
           out=$(docker exec aura python -m aura_server.tokens issue ci-device)
           token=$(printf '%s\n' "$out" | tail -1)
-          echo "::add-mask::$token"
+          printf '\n::add-mask::%s\n' "$token"  # workflow commands count only at the start of a line (KI-039)
           id=$(printf '%s\n' "$out" | sed -n 's/^Device id: \([0-9a-f]*\).*/\1/p')
           test "$(code -H "Authorization: Bearer $token" http://127.0.0.1:8000/api/session)" = 200
           test "$(code -H "Authorization: Bearer wrong$token" http://127.0.0.1:8000/api/session)" = 401
