@@ -592,6 +592,15 @@ lines 39 | startup complete 1 | health 200 31 | health non-200 0 | other API req
 lines 0 | error/critical/traceback lines 0` (health = Docker health checks + the command 3 curl). **Limitation:** shows
 no errors matching these filters, not the absence of every possible runtime error.
 
+**2d command 9 — stable isolation since T1 (owner-run, 2026-12-16): PASS** on its criteria. Saved privately,
+counts only: `logs exit 0 | lines 234 | api requests (excl. health) 0 | health 200 234 | health non-200 0 | non-API
+requests 0 | other log lines 0` — every line a successful health check. **Limitation:** log-based isolation since
+T1 (`2026-12-16T13:21:05Z`), not network-traffic verification. **Observation (open):** the stable image's health check
+runs every 30 s (`HEALTHCHECK --interval=30s`, VERIFIED FACT at `80b5c2c`/`cb7bef5`), so ≈ 6.5 h since T1 would give
+≈ 780 checks; 234 corresponds to ≈ 2 h. The dev count since TR (31 in ≈ 15 min) matches the interval. ENGINEERING
+HYPOTHESIS: Docker Desktop's VM was paused (e.g. Mac sleep) for part of the window; not verified. It does not change
+the zero API/non-API/other counts, but the window was not observed continuously.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
