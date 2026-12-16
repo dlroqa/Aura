@@ -572,6 +572,9 @@ Matches the pre-restart baseline. Health does not name the active profile (loade
 `/config/providers.toml` byte-identical to the approved preview (`MATCH`); `7:default = "synthetic-slow"`; 1004 bytes;
 host inode `84083939`, size 1004 (preserved).
 
+**2d command 5 — post-restart snapshot run (owner-run, 2026-12-16): PASS.** Checksum re-verified (`MATCH`);
+`snapshot exit 0 | SNAPSHOT-OK lines 1 | stderr bytes 0`; output kept privately, not opened.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
