@@ -237,6 +237,22 @@ enrolled, CLI failure, wrong name); zsh not available on the Linux host, so the 
 unenrolled 1`; `id captured (8 chars)` — consistent with `secrets.token_hex(4)` (`auth.py`); `OUT` unset; id held
 only in that bash session; no code issued.
 
+**D-A1(b)-4b (owner-reported, 2026-12-16): enrollment performed; evidence partly MISSING.** `id present`; the
+"Enroll this iPhone" alert appeared; the iPhone then showed "Enrolled. Key fingerprint …" (fingerprint not
+reported); Terminal and scrollback cleared; the window was then closed by accident, losing `ID`, `T0` and
+`AURA_DEV_ORIGIN`. **MISSING EVIDENCE (recorded, not reconstructed):** (1) **T0** — only the date
+(2026-12-16 UTC) is known; no substitute T0 is invented; (2) the **`tokens enroll` exit code** — not recorded
+and not recoverable (the CLI's output goes to the `exec` session, not the container log); (3) whether **any other
+system prompt** appeared — not reported. Owner-reported only: exactly one code issued, one Enroll tap. Recovery
+(owner instruction): read-only reconstruction; no new code, no re-enrollment, no revocation, restart or backend
+change; stop before D-A2. **Recovery observation windows (justified, fixed before the run):** dev — the **whole
+log of the current container** (`docker logs` without `--since`; container started before 04:00Z and has not
+restarted per 4a, re-checked via `State.StartedAt`/`RestartCount`), a superset of any possible enrollment time;
+enrollment could not precede the dev pairing at `04:49:40Z` (enroll requires a stored pairing). Stable — since
+`2026-12-16T04:45:00Z`, the D-A1(b)-3b window start, covering pairing and enrollment. Server-side time anchor:
+`enrolled_at` from `tokens list` (`device_auth.py:233`, UTC seconds) and the audit line "device … enrolled
+(key …)" (`security_api.py:86`), counted only (it contains the id and fingerprint).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
