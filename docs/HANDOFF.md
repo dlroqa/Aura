@@ -56,7 +56,10 @@ approved acceptance items; re-run the development deployment validation before t
 FAIL or security discrepancy). Preserved: stable backend/storage, Serve 443/8735/8444, Hermes, stable checkout
 `cb7bef5`, local Xcode signing change, `stash@{0}`, candidate `54cb67e`; never Funnel. No application change, M1B,
 M3, TestFlight, merge or release authorised; M1A unaccepted until the owner approves the device acceptance report.
-**Next:** pre-install storage recheck (storage advisory, P-g) before Xcode compilation.
+**Pre-install storage recheck (owner-reported, 2026-12-16): PASS — storage advisory retained.** 15 GiB free of
+460 GiB (409 GiB used, 97 %), consistent with the post-build measurement and above the ≈5 GiB stop threshold;
+Xcode DerivedData 574 MB; no cleanup, deletion or configuration change. **Next:** iPhone build preparation in
+the isolated `~/aura-m1a-dev` clone at `54cb67e` (dependency install, web build, `cap sync ios`), then signing.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
