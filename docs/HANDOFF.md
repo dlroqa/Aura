@@ -524,6 +524,11 @@ Read-only for the application, deployment and database; temporary diagnostic fil
 preview: only `7c7` `default = "synthetic"` → `default = "synthetic-slow"`; `sed exit 0`, `diff exit 1`; 999 → 1004
 bytes. Provider file not written.
 
+**2b command 2 — in-place write (owner-run, 2026-12-16): PASS.** Guards passed (original = committed; preview =
+exactly the approved line-7 change; inode `84083939`); `cat preview > providers.toml`: `write exit 0`, `inode 84083939
+size 1004`, `file = preview: MATCH`, numstat `1 1`. Inode preserved; R1 not required. Dev clone only, not committed;
+no restart yet.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
