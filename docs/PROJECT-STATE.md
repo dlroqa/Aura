@@ -61,7 +61,7 @@ Acceptance matrix: `REQUIREMENTS-TRACEABILITY.md` → *M1A acceptance audit*.
 | KI-037 test correction | `0f8e85c` | ✓ CI/Security/iOS on `3986e88` ([iOS 49691202783](https://github.com/dlroqa/Aura/actions/runs/49691202783): 102/102) |
 | KI-038 failing-first tests | `3317b86`, `9b1902a` | iOS [49695393120](https://github.com/dlroqa/Aura/actions/runs/49695393120): 9 KI-038 tests failed as designed, 2 guards passed; unexpected KI-023c UI failure |
 | KI-038 fix, A-6 two turns, KI-023b diagnostics, KI-039 masking | `2397b75`…`bf9fdc7` + docs | final-candidate CI/Security/iOS pending |
-| 11 Dev backend + device acceptance | `54cb67e` (deployed candidate; docs local) | **IN PROGRESS** (owner-guided): Mac preflight ✓; dev deployment steps 1–5 ✓, step 6 INCOMPLETE (KI-040, IPv4-only exception); D-A1(a) ✓, D-A1(b) ✓, D-A2 ✓ (corrected stale-epoch rule, KI-041; **owner-accepted 2026-12-16**) — all with recorded limitations; G-1 version-upgrade condition OPEN; **M1-1 authorised** (prerequisites stage), M1-2 onward not authorised (`HANDOFF.md`) |
+| 11 Dev backend + device acceptance | `54cb67e` (deployed candidate; docs local) | **IN PROGRESS** (owner-guided): Mac preflight ✓; dev deployment steps 1–5 ✓, step 6 INCOMPLETE (KI-040, IPv4-only exception); D-A1(a) ✓, D-A1(b) ✓, D-A2 ✓ (corrected stale-epoch rule, KI-041; **owner-accepted 2026-12-16**) — all with recorded limitations; G-1 version-upgrade condition OPEN; **M1-1 authorised** (Step 1 ✓, Step 2a ✓, Step 2b preview in progress; no config write or restart yet), M1-2 onward not authorised (`HANDOFF.md`) |
 
 ## Verified build & test status (GitHub Actions — authoritative)
 | Run | Commit | Result |

@@ -494,6 +494,23 @@ not opened or displayed); compared after the restart in 2d (MATCH/MISMATCH only)
 **2a-4 command 2 (owner-run, 2026-12-16): PASS.** Checksum re-verified immediately before execution (`checksum
 MATCH`); `snapshot exit 0 | SNAPSHOT-OK lines 1 | stderr bytes 0`; output and stderr kept in private 0600 files.
 
+**2a-4 command 3 (owner-run, 2026-12-16): PASS.** Snapshot output displayed (counts and metadata only):
+loader default `synthetic`, kind `fake`, script `default`, available `True`; profiles
+`synthetic,synthetic-slow,synthetic-lease-probe`; providers file size 999, mtime `2026-12-16T03:05:01.931597+00:00`
+(before the dev container start `03:11:48Z`, so the running process read this file); token entries 1; enrolled
+devices (both keys) 1; conversations 1, messages 2 (`user`/`complete` 1, `assistant`/`complete` 1); conversations by
+profile `synthetic` 1; `SNAPSHOT-OK`. Owner assessment: matches the D-A2 baseline (MEASURED, owner-reported).
+
+**Step 2a overall (2a-1…2a-4): PASS (owner, 2026-12-16).** Evidence limitations preserved: 2a-1 origin comparison
+used the session variable copied from the running container (container origin checked by shape only); 2a-2 agent
+template error and owner correction; 2a-3 unused `hashlib` import; credential-file hashes are compared only in 2d
+(MATCH/MISMATCH). Nothing was changed or restarted in 2a.
+
+**Step 2b — configuration change preview only (owner-authorised 2026-12-16).** No write to `providers.toml`, no
+restart. Planned edit (PROPOSED): line 7 `default = "synthetic"` → `default = "synthetic-slow"` (999 → 1004 bytes,
+in place, same inode). Preserved throughout: credential-hash baseline, existing conversation, local signing change,
+stable backend, Tailscale handlers, Hermes environment, stash.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
