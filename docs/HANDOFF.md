@@ -331,7 +331,39 @@ title "Synthetic check one", "12/16/2026, 4:16:54 AM" (PST = 12:16:54Z, inside t
 (owner first wrote 1, corrected from their own screenshot of the synthetic History screen; no discrepancy
 remains); opening it shows the user message and the reply. **Delivery appeared all at once — incremental
 streaming is NOT verified by D-A2** (the short default script; M1-1 with `synthetic-slow` measures it).
-**Next:** D-A2-c read-only server checks from T0.
+
+**D-A2-c — STOPPED at step 1 (owner, 2026-12-16; stop preserved).** The stated expectation was "no `401` or
+`403`"; step 1 (dev access log since T0, health excluded) showed **six 403s**, each followed within 65–183 ms by a
+2xx on the same route: `POST /api/conversations` 403 12:16:53.664 → 201 12:16:53.758; `POST
+/api/conversations/{id}/turns` 200 12:16:54.010 (no 403); `GET /api/conversations` 403 12:17:23.598 → 200
+12:17:23.781; `GET /api/conversations/{id}` 403 12:17:34.467 → 200 12:17:34.532; `GET /api/conversations` 403
+12:19:04.749 → 200 12:19:04.841; `GET /api/conversations/{id}` 403 12:19:31.129 → 200 12:19:31.278; `GET
+/api/conversations` 403 12:20:18.833 → 200 12:20:18.908. No user-visible error or prompt. Steps 2–4 not run.
+**Why the expectation was incomplete (agent error):** it ignored the ADR-0014 rev. 2.1 stale-epoch recovery.
+**Source findings (VERIFIED FACT, `54cb67e`):** epochs rotate every 5 s, valid ≤ 10 s (`proofs.py:61-62,172-197`);
+every `/api` response, including a 403, carries a fresh `Aura-Proof-Epoch` (`auth.py:200,284-294`); the client
+caches the latest (`AuraProofs.swift:295-312`); a proof with an unknown/expired epoch → 403 `proof_stale`
+(`proofs.py:365-367`); the native client retries **once**, only for `proof_stale`, first attempt, no challenge
+(`AuraProofs.swift:589-593`; stream path `758-775`, "proof_stale twice" → failure); privileged (challenge)
+requests never retry; 401 → credential/key deletion, no retry; the web layer has no automatic retry
+(`conversation.ts:126-139` only labels user *Try again*); the proof check returns from the auth middleware
+**before** the route handler (`auth.py:255-270`), so a refused POST reaches no handler or database; every refusal
+is logged as `denied <METHOD> <path> for device <id>: <reason>` with a fixed reason (12 possible strings), success
+as `allowed … (<kind> key)` (`auth.py:267,272`). **Measured timing:** every refused request followed ≥ 10.7 s of
+no response (10.7, 26.3, 29.6, 47.6, 90.2 s, > 1.5 min); the one request 0.25 s after a response was not refused.
+**Inferred (ENGINEERING HYPOTHESIS until Diag-1):** each 403 is the designed expired-epoch refusal plus its one
+bounded retry. **Owner decisions (2026-12-16):** Diag-1 approved (sanitised, read-only); Diag-2 (= D-A2-c steps
+2–4) only if Diag-1 shows exactly six "unknown or expired epoch" refusals matching the 403s, no other denied
+events, and unlock-key `allowed` records for the successes. **Corrected acceptance rule (owner-approved):** a 403
+is acceptable only with evidence of an unknown/expired epoch on an eligible ordinary request, one bounded retry
+with a fresh proof, successful authentication and no duplicate operation; timestamp failures, invalid proofs,
+repeated or unmatched refusals, privileged-request retries, other 4xx/5xx and boundary violations remain stop
+conditions; tests that deliberately exercise refusal keep their own expectations; no security requirement is
+weakened. **Diag-1 filter:** allow-list awk program (prints only timestamp shape, method, route shape with
+`<id>`/`<turn>`/`<call>`, one of the 12 fixed reasons, `unlock`/`presence`; anything else → `UNRECOGNISED-…`
+or counted); tested with adversarial synthetic lines in awk (gawk-compatible), mawk and busybox awk: no ids
+printed; a field-index bug (device id printed as key kind) and a format mismatch (`(<kind> key)`) were found by
+that test and fixed before release. Not run on macOS awk (allow-list on every printed field is the safeguard).
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
