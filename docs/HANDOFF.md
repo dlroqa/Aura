@@ -149,7 +149,20 @@ execution. (3) **D-A1(b)-1 local-only unpair AUTHORISED** (guide, verify message
 stable access-log check, record). (4) Not authorised: any stable credential revoke/replace/issue, dev token
 issuance, dev pairing, enrollment, M1A acceptance, M1B, merge, release. Voice activation while locked stays
 OFF; stable backend, Hermes, Tailscale handlers, stable checkout, local signing, `stash@{0}` preserved; KI-034,
-KI-040, incomplete step 6 and storage advisory retained. **Next:** D-A1(b)-1, then stop and report.
+KI-040, incomplete step 6 and storage advisory retained.
+
+**D-A1(b)-1 local-only unpair (owner-reported, 2026-12-16 ≈04:22Z): PASS.** iPhone unlocked; message
+"Unpaired on this iPhone. The token is still valid on the server until you revoke it there."; *Security &
+pairing* shows "Not paired"; empty pairing form; *Voice activation while locked* OFF. Read-only stable access log
+at ≈04:24Z (`--since 10m`, window ≈04:14–04:24Z, covering the unpair): **no** `GET /api/session` lines —
+consistent with the source (`AuraPairingPlugin.unpair` → `PairingService.unpair()` deletes the Keychain credential
+and `ProofSession.forgetKeys()`, no network call). No token issued, revoked, paired or enrolled; stable
+server-side token entry preserved. Stable recovery limitation stands (original token potentially unavailable).
+**Prepared facts for D-A1(b)-2 (VERIFIED FACT, source `54cb67e`):** `docker-compose.dev.yml` requires
+`AURA_DEV_ORIGIN` for every compose command (`${AURA_DEV_ORIGIN:?…}`), so `exec` needs it set; tokens live in
+`/data/tokens.json` on the dev volume (`AURA_TOKENS_FILE`, Dockerfile); `TokenStore` reloads on file mtime change
+(no restart needed); `tokens issue <name>` prints the device id and the token once; `tokens list` never prints
+tokens. **Next:** D-A1(b)-2 dev token issuance, awaiting separate owner authorisation.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
