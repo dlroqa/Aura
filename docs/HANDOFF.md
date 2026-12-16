@@ -195,6 +195,27 @@ transport family **UNVERIFIED**; a tailnet label → proxy-reported client addre
 not an underlay measurement). The classifier prints only fixed labels and status codes (tested on synthetic
 lines covering loopback, private, tailnet v4/v6, public and malformed addresses).
 
+**D-A1(b)-3 dev pairing (owner-reported, 2026-12-16): PASS — with the network verification limitation.**
+iPhone (unlocked): "Paired with https://<host>:8444 as “iPhone M1A dev”"; "Not enrolled" and *Enroll this
+iPhone* visible (not tapped); "Connected · server 0.0.1 · 371 ms". Token Terminal and scrollback cleared after
+pairing. **MEASURED (read-only logs since 04:45:00Z):** dev `GET /api/session` → `2026-12-16T04:49:40.161029219Z
+200 OK` (single request; owner's ≈04:51Z was an estimate), no 401; classification `1 private-IPv4 (Docker/proxy
+hop) 200` → per the pre-fixed rule the **iPhone transport family is UNVERIFIED** (KI-040: the path used is the
+tailnet HTTPS origin on 8444; address family not measured); stable `aura-aura-1`: no `/api/session` lines — the
+stable server was not contacted. No enrollment, revocation or restart.
+
+**Prepared facts for D-A1(b)-4 (VERIFIED FACT, source `54cb67e`):** `tokens enroll <id>` issues a single-use
+code (SHA-256 stored, 10 min, max 5 attempts; a new code replaces an earlier one; refused once enrolled —
+`device_auth.py:40-41,188-224`). *Enroll this iPhone* shows a native alert "Enroll this iPhone" with a secure
+(masked) code field, Cancel/Enroll (`AuraPairingPlugin.swift:35-74`). `ProofSession.enroll` requires an
+unlocked iPhone, a stored pairing and the Secure Enclave; creates K_unlock and K_presence, `POST
+/api/device/keys` signed by the new K_unlock, expects **201**, and stores the key blobs **only after** 201
+(`AuraProofs.swift:448-476`); a failure before the POST does not reach the server. Fingerprint on both sides =
+first 32 lower-case hex of SHA-256 over the public-key DER (`AuraProofs.swift:56`, `device_auth.py:69-71`):
+app "Enrolled. Key fingerprint <keyId> — it should match …"; `tokens list` prints `key <unlock_key_id>
+<enrolled_at>`. UNVERIFIED: whether key creation shows any system prompt on the device. **Next:** D-A1(b)-4
+awaiting separate owner authorisation.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
