@@ -97,8 +97,22 @@ authenticated requests, both accepted). **Authenticated pre-install baseline: PA
 "no diagnostic marker" in CI); gate `cb7bef5` and candidate `54cb67e` both declare `MARKETING_VERSION 0.0.1`,
 `CURRENT_PROJECT_VERSION 1`. KNOWN LIMITATION: locally built, the install is a **different source revision
 with identical version numbers**, not a version-number upgrade (no application change authorised to alter
-this). **Next:** pre-build storage and clone check, then the scheme **App** build installed over the paired gate
-build without uninstalling or unpairing.
+this).
+
+**D-A1(a)-1 build and install over the paired gate build (owner-reported, 2026-12-16):** candidate `54cb67e`
+(scheme **App**, Debug) built from `~/aura-m1a-dev`, installed over the gate build and launched on the physical
+iPhone; not uninstalled, not unpaired, no enrollment. After install: M1A enrollment UI visible (not tapped;
+KI-034 on the stable server); original stable origin and device name unchanged; pairing retained; "Connected ·
+server 0.0.1 · 656 ms". **MEASURED (stable access log, owner-run):** post-install *Check connection* →
+`2026-12-16T04:08:30.714017423Z 200 OK` on `GET /api/session` — the stable credential stored by the gate build
+authenticated successfully from the M1A build. Post-build storage 14 GiB free, 97 % (advisory retained).
+Not yet reported: Part A values (HEAD/status/free space before the build), Xcode dialogs (if any), and the
+D-A1(a) expectation "text chat hidden (stable)". Expected at `54cb67e` with `text_conversation:false`: Talk
+shows only the M0.1 voice diagnostic, no message field and no chat notice (`Conversation.tsx`: chat not
+rendered when availability is `off`); History shows "No conversations yet." (`History.tsx`). D-A1(a) stays
+open until that check is reported. Same version numbers as the gate build (limitation above).
+**Next:** D-A1(a) closing check (read-only), then the §3.1 explanation and explicit owner confirmation before
+any unpairing.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
