@@ -461,6 +461,13 @@ profile list, data-file sizes/digest prefixes, counts only) ran against syntheti
 data file byte-identical (MEASURED). `docker-compose.dev.yml` interpolates `${AURA_DEV_ORIGIN:?…}`, so `docker
 compose … restart` needs that variable in the shell or `.env` (VERIFIED FACT, source).
 
+**M1-1 Step 2 (owner-approved, staged; 2a split into 2a-1…2a-4 at the owner's request).** **2a-1 (owner-run,
+2026-12-16): INCOMPLETE.** The multi-line block suffered Terminal paste corruption and was cancelled; checks then run
+one by one: dev clone PASS; HEAD `54cb67ed360208571d20f8581e75087ecf7cf812` exact match; working tree only
+`project.pbxproj` (signing); shell `AURA_DEV_ORIGIN` **not set**; `.env` **absent** (so `docker compose` for this
+project cannot resolve its file yet). Remaining in 2a-1: read-only check of the running container's origin, then a
+session-only `export` (owner approval) and the Compose-vs-container MATCH check. No configuration change or restart.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
