@@ -601,6 +601,11 @@ runs every 30 s (`HEALTHCHECK --interval=30s`, VERIFIED FACT at `80b5c2c`/`cb7be
 HYPOTHESIS: Docker Desktop's VM was paused (e.g. Mac sleep) for part of the window; not verified. It does not change
 the zero API/non-API/other counts, but the window was not observed continuously.
 
+**2d command 10 — Tailscale (owner-run, 2026-12-16): PASS.** Serve: HTTPS 443 → `127.0.0.1:8000`, 8444 →
+`127.0.0.1:8001`, 8735 → `127.0.0.1:8735`, all tailnet-only; `serve exit 0`; `funnel exit 0`; `AllowFunnel entries:
+0`; no unexpected handler or public exposure. **Step 2 closure held** by the owner pending review of the stable
+health-count observation; optional per-hour diagnostic approved (read-only). Step 3 not authorised.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
