@@ -649,6 +649,10 @@ final class LeaseKeeper {
                 try? await Task.sleep(for: interval)
                 guard !Task.isCancelled, let self else { return }
                 if !(await renew()) {
+                    // KI-038 P1: the keeper may have been stopped while this renewal was in flight (the
+                    // turn completed or was stopped); a refusal that returns afterwards is stale and must
+                    // not act. A genuine refusal of a live turn still stops it below.
+                    guard !Task.isCancelled else { return }
                     #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
                     _ = self  // DIAGNOSTIC BUILD ONLY: a refused renewal does not close the stream
                     continue
@@ -670,7 +674,11 @@ final class LeaseKeeper {
         task = nil
         for observer in observers { center.removeObserver(observer) }
         observers = []
-        if let reason, let onStop {
+        guard let reason else {
+            onStop = nil  // stopped without stopping the turn: the callback is obsolete from now on
+            return
+        }
+        if let onStop {
             stoppedReason = reason
             self.onStop = nil
             onStop()

@@ -212,7 +212,11 @@ final class ConversationService {
         })
     )
 
+    /// One turn stream. `stream` identifies this instance: every asynchronous step (reader, lease
+    /// callback, cancel, tool results) acts only while its stream is still the conversation's current
+    /// one, so an earlier stream can never end, stop or modify a newer turn (KI-038).
     private struct Active {
+        let stream: UUID
         var task: Task<Void, Never>
         var turnId: String?
         var keeper: LeaseKeeper
@@ -290,16 +294,20 @@ final class ConversationService {
     }
 
     func cancel(_ conversationId: String) async {
-        guard let turnId = active[conversationId]?.turnId, Self.validId(conversationId), Self.validId(turnId) else {
-            stopStream(conversationId, notice: "cancelled")
+        // Nothing streams (for example the reply already completed): nothing to stop, nothing to report.
+        guard let entry = active[conversationId] else { return }
+        let stream = entry.stream
+        guard let turnId = entry.turnId, Self.validId(conversationId), Self.validId(turnId) else {
+            stopStream(conversationId, stream: stream, notice: "cancelled")
             return
         }
         // The server persists `cancelled` and ends the stream with turn.failed; if this request cannot
         // be made (for example the phone just locked), closing the stream cancels the turn as well.
+        // Only this turn's stream is closed: a newer turn started meanwhile is left alone.
         if (try? await proofs.sensitive(
             method: "POST", path: "/api/conversations/\(conversationId)/turns/\(turnId)/cancel", body: Data("{}".utf8)
         ))?.status != 202 {
-            stopStream(conversationId, notice: "cancelled")
+            stopStream(conversationId, stream: stream, notice: "cancelled")
         }
     }
 
@@ -339,28 +347,43 @@ final class ConversationService {
             }
             try proofs.observe(SignedResponse(status: 200, data: Data(), http: http))
             let keeper = LeaseKeeper(center: leaseCenter)
+            let stream = UUID()
             let task = Task { @MainActor [weak self] () -> Void in
                 guard let self else { return }
-                await self.read(bytes, conversationId: conversationId)
+                await self.read(bytes, conversationId: conversationId, stream: stream)
             }
-            active[conversationId] = Active(task: task, turnId: nil, keeper: keeper)
+            // Set before the reader task can run (same MainActor job), so the reader always finds it.
+            active[conversationId] = Active(stream: stream, task: task, turnId: nil, keeper: keeper)
             return
         }
     }
 
-    private func read(_ bytes: URLSession.AsyncBytes, conversationId: String) async {
+    private func owns(_ conversationId: String, _ stream: UUID) -> Bool { active[conversationId]?.stream == stream }
+
+    private func read(_ bytes: URLSession.AsyncBytes, conversationId: String, stream: UUID) async {
         var parser = SSEParser()
         var terminal = false
         do {
             for try await byte in bytes {
                 guard let event = try parser.feed(byte) else { continue }
-                if handle(event, conversationId: conversationId) { terminal = true }
+                // An earlier stream (locked, cancelled or already finished) never acts on a newer turn.
+                guard owns(conversationId, stream) else { return }
+                if handle(event, conversationId: conversationId, stream: stream) {
+                    // Exactly one terminal outcome (KI-038): the turn ends here, in the same MainActor job
+                    // that delivered `turn.completed`/`turn.failed` to the WebView, so native state and
+                    // the WebView agree that the next message can be sent. The server has already stored
+                    // and released the turn; it closes the stream right after this event, and anything
+                    // after it on this stream is not read.
+                    terminal = true
+                    break
+                }
             }
         } catch is CancellationError {
             return
         } catch {
             if Task.isCancelled { return }
         }
+        guard owns(conversationId, stream) else { return }
         #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
         if !terminal { DiagnosticLeaseLog.shared.record("stream closed without a terminal event") }
         #endif
@@ -368,12 +391,13 @@ final class ConversationService {
             // client-detected `stream_interrupted` (M1.md §11): reload the conversation, offer a retry.
             emit(conversationId, ["type": "stream.interrupted"])
         }
-        finish(conversationId)
+        finish(conversationId, stream: stream)
     }
 
-    /// Handles one event; returns true for the terminal event.
+    /// Handles one event of `stream` (the conversation's current stream); returns true for the
+    /// terminal event.
     @discardableResult
-    func handle(_ event: SSEEvent, conversationId: String) -> Bool {
+    private func handle(_ event: SSEEvent, conversationId: String, stream: UUID) -> Bool {
         if event.name == ":" { return false }  // heartbeat
         guard let object = (try? JSONSerialization.jsonObject(with: Data(event.data.utf8))) as? [String: Any] else {
             return false
@@ -398,7 +422,8 @@ final class ConversationService {
             active[conversationId]?.keeper.start(
                 interval: interval,
                 renew: renew,
-                onStop: { [weak self] in self?.stopStream(conversationId, notice: "locked") }
+                // Bound to this stream: a stale keeper can never stop a newer turn (KI-038).
+                onStop: { [weak self] in self?.stopStream(conversationId, stream: stream, notice: "locked") }
             )
             #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
             DiagnosticLeaseLog.shared.record(prepared == nil ? "renewal key NOT loaded" : "renewal key loaded (unlocked)")
@@ -412,7 +437,9 @@ final class ConversationService {
             let arguments = object["arguments"] as? [String: Any] ?? [:]
             emit(conversationId, ["type": "tool.request", "name": name])
             Task { @MainActor [weak self] in
-                await self?.runNativeTool(conversationId: conversationId, callId: callId, name: name, arguments: arguments)
+                await self?.runNativeTool(
+                    conversationId: conversationId, stream: stream, callId: callId, name: name, arguments: arguments
+                )
             }
         case "tool.started", "tool.result":
             emit(conversationId, [
@@ -420,7 +447,7 @@ final class ConversationService {
             ])
         case "confirmation.required":
             emit(conversationId, ["type": "confirmation.required", "name": object["name"] as? String ?? ""])
-            Task { @MainActor [weak self] in await self?.confirm(conversationId: conversationId, object: object) }
+            Task { @MainActor [weak self] in await self?.confirm(conversationId: conversationId, stream: stream, object: object) }
         case "turn.completed":
             #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
             DiagnosticLeaseLog.shared.record("turn.completed received")
@@ -469,19 +496,22 @@ final class ConversationService {
     }
     #endif
 
-    /// Lock, resign-active or refused renewal: stop reading at once (the connection closes, so the
-    /// server cancels the turn) and tell the WebView to hide pending text.
-    func stopStream(_ conversationId: String, notice: String) {
-        guard let entry = active[conversationId] else { return }
+    /// Lock, resign-active, refused renewal or cancel: stop reading at once (the connection closes, so
+    /// the server cancels the turn) and tell the WebView to hide pending text. Acts only on `stream`
+    /// while it is still current; once that turn ended, or a newer one replaced it, nothing happens.
+    private func stopStream(_ conversationId: String, stream: UUID, notice: String) {
+        guard let entry = active[conversationId], entry.stream == stream else { return }
+        active[conversationId] = nil
         entry.keeper.stop(reason: nil)
         entry.task.cancel()
-        active[conversationId] = nil
         emit(conversationId, ["type": notice])
     }
 
-    private func finish(_ conversationId: String) {
-        active[conversationId]?.keeper.stop(reason: nil)
+    /// Normal end of `stream` (terminal event or end of stream). Idempotent; never touches a newer turn.
+    private func finish(_ conversationId: String, stream: UUID) {
+        guard let entry = active[conversationId], entry.stream == stream else { return }
         active[conversationId] = nil
+        entry.keeper.stop(reason: nil)
     }
 
     private func emit(_ conversationId: String, _ payload: [String: Any]) {
@@ -492,8 +522,11 @@ final class ConversationService {
 
     // MARK: Tools and confirmations
 
-    private func post(_ conversationId: String, callId: String, body: [String: Any]) async {
-        guard let turnId = active[conversationId]?.turnId, Self.validId(conversationId), Self.validId(turnId),
+    /// Tool results go to the turn of `stream` only, while it is current (a result for an ended turn is
+    /// dropped; the server would refuse it anyway).
+    private func post(_ conversationId: String, stream: UUID, callId: String, body: [String: Any]) async {
+        guard let entry = active[conversationId], entry.stream == stream, let turnId = entry.turnId,
+              Self.validId(conversationId), Self.validId(turnId),
               Self.validId(callId), let data = try? JSONSerialization.data(withJSONObject: body) else { return }
         _ = try? await proofs.sensitive(
             method: "POST", path: "/api/conversations/\(conversationId)/turns/\(turnId)/tool-results/\(callId)",
@@ -501,16 +534,18 @@ final class ConversationService {
         )
     }
 
-    func runNativeTool(conversationId: String, callId: String, name: String, arguments: [String: Any]) async {
+    private func runNativeTool(conversationId: String, stream: UUID, callId: String, name: String, arguments: [String: Any]) async {
         guard let tool = tools.tools[name], tool.validate(arguments) else {
-            await post(conversationId, callId: callId, body: ["kind": "result", "ok": false, "content": "refused by the device"])
+            await post(conversationId, stream: stream, callId: callId,
+                       body: ["kind": "result", "ok": false, "content": "refused by the device"])
             return
         }
         let result = await tool.run(arguments)
-        await post(conversationId, callId: callId, body: ["kind": "result", "ok": result.ok, "content": result.content])
+        await post(conversationId, stream: stream, callId: callId,
+                   body: ["kind": "result", "ok": result.ok, "content": result.content])
     }
 
-    func confirm(conversationId: String, object: [String: Any]) async {
+    private func confirm(conversationId: String, stream: UUID, object: [String: Any]) async {
         let callId = object["call_id"] as? String ?? ""
         let arguments: Any = object["arguments"] ?? [String: Any]()
         let expected = object["arguments_sha256"] as? String ?? ""
@@ -524,7 +559,8 @@ final class ConversationService {
                 name: object["name"] as? String ?? "", description: object["description"] as? String ?? "", arguments: shown
             )
         }
-        await post(conversationId, callId: callId, body: ["kind": "confirmation", "approved": approved, "arguments_sha256": expected])
+        await post(conversationId, stream: stream, callId: callId,
+                   body: ["kind": "confirmation", "approved": approved, "arguments_sha256": expected])
     }
 }
 
@@ -559,6 +595,8 @@ final class AuraConversationPlugin: CAPPlugin, CAPBridgedPlugin {
         switch error {
         case let error as ConversationError:
             if case .server(let code, _) = error { return (error.message, code) }
+            // Same code as the server's refusal, so the WebView shows "A reply is still in progress."
+            if case .streamAlreadyActive = error { return (error.message, "turn_in_progress") }
             return (error.message, "invalid_response")
         case let error as ProofError:
             switch error {
