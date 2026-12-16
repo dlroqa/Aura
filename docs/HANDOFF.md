@@ -551,6 +551,13 @@ finished 2026-12-16T19:40:47Z`. Only the dev container was named; no recreate, r
 limitation:** Compose did not display "Started" (its progress display showed `0/1`); container state, health,
 provider loading, credential integrity and conversation preservation are pending Step 2d. iPhone not touched.
 
+**2d command 1 — dev container after restart (owner-run, 2026-12-16): PASS.** `id=84935b91eed6
+image=sha256:c1d957dd9cd3 started=2026-12-16T19:40:46.997950674Z running=true restarts=0 health=healthy
+mounts=volume:aura-m1a-dev_aura-dev-data->/data bind:bind->/config/providers.toml ports=8000/tcp=127.0.0.1:8001`,
+`inspect exit 0` — same container and image, new start after TR, healthy, same volume, bind mount and loopback port;
+the revised template (`.Name` only for volume mounts) worked on macOS. **Limitation:** container and image identity
+compared by 12-hex prefixes only.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
