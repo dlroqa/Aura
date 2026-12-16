@@ -253,6 +253,35 @@ enrollment could not precede the dev pairing at `04:49:40Z` (enroll requires a s
 `enrolled_at` from `tokens list` (`device_auth.py:233`, UTC seconds) and the audit line "device … enrolled
 (key …)" (`security_api.py:86`), counted only (it contains the id and fingerprint).
 
+**D-A1(b)-4c-R read-only recovery (owner-reported, 2026-12-16):** HEAD `54cb67e`; origin OK; container origin
+matches; dev container `StartedAt 2026-12-16T03:11:48.427502793Z`, `RestartCount 0`, healthy. `tokens list`:
+`exit 0 | lines 1 | name-match 1 | key-32-hex yes | enrolled_at 2026-12-16T11:40:45Z`. **K_unlock fingerprint:
+match** (owner typed the app value into a hidden prompt; compared in the shell; neither value displayed or
+reported). Dev log, whole current container (`POST /api/device/keys`): `2026-12-16T03:18:39.346350886Z 401
+Unauthorized` and **`2026-12-16T11:40:45.008222885Z 201 Created`** (same second as `enrolled_at`); audit
+"enrolled" lines: **1**; enrollment refusal lines: **none**. Stable since 04:45:00Z: no `GET /api/session` or
+`POST /api/device/keys` lines. **D-A1(b)-4: PASS against its acceptance conditions** (enrolled; K_unlock
+fingerprint match; 201; stable isolation) **with evidence limitations**: original T0 MISSING (server
+`enrolled_at` used as the time anchor, not as a substitute T0); `tokens enroll` exit code MISSING (success is
+inferred from the 201, which requires a valid code — inference, not a recorded exit code); additional system
+prompt during enrollment **unconfirmed**. Not shown by this check: K_unlock signing in use and K_presence
+function — left to the later physical tests (D-A2…, M1-5/M1-10, M1-9). **D-A1 / M1-8:** (a) PASS and (b) PASS;
+the G-1 different-version condition stays **OPEN**.
+
+**03:18:39Z 401 — reconciliation OPEN (not yet attributed).** It precedes the iPhone pairing (04:49:40Z) and
+enrollment by hours. Candidate explanation (ENGINEERING HYPOTHESIS): step 6 `check-dev-deployment.sh validate`
+sends exactly one unauthenticated `POST /api/device/keys` per run among 8 probes — 7 routes without a token +
+`GET /api/conversations` with a dummy token, all expected 401 (`check-dev-deployment.sh:285-294`); step 6's
+exact run time is not in the repository. Read-only check proposed: all dev 401 lines before 04:49:00Z (timestamp,
+method, fixed path, status only); attribution requires the full 8-probe set within seconds and no other 401.
+
+**Prepared facts for D-A2 (VERIFIED FACT, source `54cb67e`):** dev `providers.toml` `default = "synthetic"`
+(fake script `default`); reply deltas "This is a synthetic reply from the fake provider." plus a context note
+with message counts (`fake.py:49-58,102-104`; counts only, never content). Routes: `POST /api/conversations`,
+`POST /api/conversations/{id}/turns`, `GET /api/conversations` (sensitive, K_unlock-signed). Audit lines
+"turn … started (conversation …, device …)" and "turn … ended: <status> <finish>" (`turns.py:262,385`) contain
+ids, so only counts and the text after "ended:" are reported.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
