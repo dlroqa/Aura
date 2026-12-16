@@ -435,6 +435,32 @@ epoch design unchanged. **Authorised next: M1-1 only** (incremental streaming on
 candidate `54cb67e`, isolated development backend, synthetic data). M1-2 onward, push, workflows, merge, release,
 TestFlight and M1B are not authorised.
 
+### M1-1 Step 1 — read-only prerequisites (owner-run, 2026-12-16): PASS
+Reviewed by the owner (with ChatGPT) output by output. **T1 = `2026-12-16T13:21:05Z`** (start of the M1-1 window;
+used for stable-isolation checks throughout M1-1).
+- **Dev clone:** HEAD `54cb67ed360208571d20f8581e75087ecf7cf812`; only modification
+  `apps/mobile/ios/App/App.xcodeproj/project.pbxproj` (local signing, preserved). Host
+  `deploy/dev/providers.toml` line 7 and the mounted `/config/providers.toml` line 7: `default = "synthetic"`.
+- **Dev container (baseline):** `aura-m1a-dev-aura-1`, id `84935b91eed6`, image `c1d957dd9cd3`, started
+  `2026-12-16T03:11:48.427502793Z`, restart count 0, healthy, volume `aura-m1a-dev_aura-dev-data` → `/data`,
+  `127.0.0.1:8001->8000/tcp`; health `text_conversation` true; voice, duplex, memory false.
+- **Stable container (baseline):** `aura-aura-1`, id `1b8f10ed4526`, image `cd7c6f1cbc8d`, started
+  `2026-12-15T01:39:47.991853841Z`, restart count 0, healthy, volume `aura_aura-data` → `/data`,
+  `127.0.0.1:8000->8000/tcp`; health `text_conversation` false; voice, duplex, memory false.
+- **Tailscale (owner-reported):** Serve 443 → `127.0.0.1:8000`, 8444 → `127.0.0.1:8001`, 8735 → `127.0.0.1:8735`,
+  all tailnet-only; no Funnel exposure indicated. KI-040 stays open.
+- **iPhone (owner-reported):** *Voice activation while locked* OFF; paired with the dev server (port 8444) as
+  "iPhone M1A dev"; Enrolled; status Connected, server 0.0.1, 369 ms (display only; no new authenticated
+  connection test requested).
+
+**Step 2 (profile selection: one-line edit of the dev clone's `providers.toml` + dev-only restart): PROPOSED,
+not approved.** Agent preparation (local, synthetic files, the candidate's own code): BSD/GNU-style `sed -i`
+replaces the file (GNU sed 4.9: new inode — MEASURED on Linux; macOS not tested), while `cat new > file` keeps the
+inode (MEASURED on Linux), so the proposal writes in place; a read-only container snapshot script (loader default,
+profile list, data-file sizes/digest prefixes, counts only) ran against synthetic data with exit 0 and left every
+data file byte-identical (MEASURED). `docker-compose.dev.yml` interpolates `${AURA_DEV_ORIGIN:?…}`, so `docker
+compose … restart` needs that variable in the shell or `.env` (VERIFIED FACT, source).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
