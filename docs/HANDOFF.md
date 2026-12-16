@@ -44,11 +44,19 @@ EVIDENCE; nothing changed on the Mac):
 | 5b Publish | PASS | `tailscale serve --bg --https=8444 http://127.0.0.1:8001` exit 0; 443 → :8000 and 8735 → :8735 unchanged, 8444 → :8001 added, all tailnet only; no Funnel; HTTPS health dev `true`, stable `false` |
 | 6 Validation | **INCOMPLETE — exit 2, 0 FAIL, 1 SKIP** | all checks PASS (tailnet-only DNS, IPv4 HTTPS 200 with verification, certificate valid and naming the host, 7 unauthenticated probes + invalid token → 401, no plain-HTTP API, loopback-only bind, 2 IPv4 + 14 IPv6 interface addresses refuse 8001, no Funnel/AllowFunnel, existing handlers unchanged, only 8444 added, stable id/image/start/mounts/health unchanged, dev arm64, no dev volume on stable) except **SKIP: no IPv6 address for the tailnet name; HTTPS over IPv6 not tested** |
 | 6-diag (read-only) | observations | Mac has a tailnet IPv6 (`fd7a:115c:a1e0::/48`); no AAAA answer from the system resolver, MagicDNS 100.100.100.100 or default DNS (`+short`: empty answer vs failure not distinguished); HTTPS pinned to the tailnet IPv6 → `000`, empty remote IP (no TCP connection; not a TLS rejection) for **8444 and the stable 443 alike** |
+| 6-diag-2 (read-only, owner-approved) | observations | Certificate/hostname verification on; output redacted. MagicDNS and default DNS: A `NOERROR` 1 answer; AAAA `NOERROR` 0 answers + SOA authority, `dig` exit 0; `dscacheutil` 1 IPv4 / 0 IPv6 → **AAAA absent (NODATA), not a resolver failure**. Pinned HTTPS 8444 and 443: IPv4 exit 0 / 200; IPv6 exit 28 / 000, empty remote IP, connect timeout ≈5 s. Serve 443/8735/8444 unchanged, tailnet only; no Funnel |
 
-Assessment: pre-existing, origin-independent IPv6 limitation (cause UNVERIFIED; hypothesis: Serve accepts tailnet
-connections over IPv4 only and MagicDNS publishes no AAAA). No new exposure (no IPv6 path answered; LAN IPv6
-isolation passed). Proposed KI-040 and IPv4-only conditional continuation **await owner approval**; step 6 is
-never reported as a pass.
+**Owner decision (2026-12-16, *KI-040 and conditional Step 11 continuation*; diagnostic reviewed and accepted):**
+KI-040 recorded (`KNOWN-ISSUES.md`) as an environment-specific IPv6 HTTPS limitation of the temporary MacBook Air
+deployment; cause UNVERIFIED (no claim that Serve is inherently IPv4-only or that the limitation is conclusively
+pre-existing); IPv6 investigation **concluded**. Step 6 stays **INCOMPLETE — exit 2, 0 FAIL, 1 SKIP**. Limited
+exception: physical iPhone installation and acceptance continue over the verified tailnet **IPv4** HTTPS path only
+(record the actual device path; verify certificate validation, authentication, streaming, cancellation and all
+approved acceptance items; re-run the development deployment validation before the final report; stop on any new
+FAIL or security discrepancy). Preserved: stable backend/storage, Serve 443/8735/8444, Hermes, stable checkout
+`cb7bef5`, local Xcode signing change, `stash@{0}`, candidate `54cb67e`; never Funnel. No application change, M1B,
+M3, TestFlight, merge or release authorised; M1A unaccepted until the owner approves the device acceptance report.
+**Next:** pre-install storage recheck (storage advisory, P-g) before Xcode compilation.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
