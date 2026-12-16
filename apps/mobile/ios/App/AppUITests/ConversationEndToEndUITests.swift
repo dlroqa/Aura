@@ -2,8 +2,9 @@ import XCTest
 
 /// M1 acceptance A-6 end to end in the simulator: pair with a local Aura server over HTTPS (CI-made CA
 /// trusted by this simulator), enroll with a server-issued code in the native prompt, send a synthetic
-/// message and see the streamed reply from the **fake provider**, send a second message as soon as the
-/// first reply completed (consecutive turns, KI-038), then find the conversation with both turns in
+/// message and see the streamed reply from the **fake provider**, send a second message once the first
+/// reply completed (two consecutive turns; an end-to-end smoke test — the immediate-resend timing of
+/// KI-038 P2 is proven by `ConversationStreamTests`), then find the conversation with both turns in
 /// History.
 ///
 /// Runs in its own workflow step, after the other UI tests and the launch screenshots, because it
@@ -116,7 +117,7 @@ final class ConversationEndToEndUITests: XCTestCase {
         composer.typeText("Synthetic check two")
         send.tap()
         let replies = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "This is a synthetic reply"))
-        let twoReplies = expectation(for: NSPredicate(format: "count >= 2"), evaluatedWith: replies)
+        let twoReplies = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count >= 2"), object: replies)
         if XCTWaiter.wait(for: [twoReplies], timeout: 30) != .completed {
             add(XCTAttachment(string: web.debugDescription))
             XCTFail("second streamed reply did not appear")
@@ -128,7 +129,10 @@ final class ConversationEndToEndUITests: XCTestCase {
             return
         }
         XCTAssertTrue(text(web, containing: "Synthetic check two").exists, "second message not shown")
-        for refusal in ["still in progress", "Something went wrong", "Reply stopped", "Unlock to continue"] {
+        // Notices and per-message labels the WebView shows for anything but a completed reply
+        // (conversation.ts errorText / statusLabel): none may be present after two turns.
+        for refusal in ["still in progress", "Something went wrong", "Reply stopped", "Unlock to continue",
+                        "connection was interrupted", "Reply failed", "Incomplete reply", "Stopped"] {
             XCTAssertFalse(text(web, containing: refusal).exists, "unexpected notice: \(refusal)")
         }
         screenshot(app, "ios-m1a-chat-two-turns")
