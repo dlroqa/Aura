@@ -473,6 +473,80 @@ final class ConversationStreamTests: XCTestCase {
         XCTAssertEqual(types(), ["turn.started", "delta", "turn.completed"])
     }
 
+    /// P2 after a failure: a reply that ended with `turn.failed` frees the conversation at once too.
+    func testANewMessageCanFollowAFailedReplyAtOnce() async throws {
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 5.0]),
+            sse("delta", ["text": "partial"]),
+            sse("turn.failed", ["error": ["code": "provider_unavailable", "message": "synthetic", "retryable": true]]),
+        ], headers: sseHeaders, holdOpen: true))  // the server's close has not arrived yet
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t2", "renew_interval": 5.0]),
+            sse("turn.completed", ["finish_reason": "stop", "latency_ms": 5]),
+        ], headers: sseHeaders))
+        let s = service()
+        try await s.send(conversationId: "c1", text: "one")
+        await waitFor("failed reply") { self.types().last == "turn.failed" }
+        XCTAssertFalse(s.isStreaming("c1"), "native layer still busy after turn.failed (KI-038 P2)")
+        try await s.send(conversationId: "c1", text: "retry")
+        await waitFor("second reply completed") { self.types().last == "turn.completed" }
+        await waitFor("stream cleanup") { !s.isStreaming("c1") }
+        XCTAssertEqual(types(), ["turn.started", "delta", "turn.failed", "turn.started", "turn.completed"])
+        XCTAssertEqual(starts().count, 2)
+    }
+
+    /// Cancel accepted by the server (202): the turn ends with the server's `turn.failed cancelled`,
+    /// with no extra local notice, and the next message can be sent at once.
+    func testANewTurnCanFollowAServerConfirmedCancel() async throws {
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 5.0]),
+        ], headers: sseHeaders, holdOpen: true))
+        StreamStub.on("POST /api/conversations/c1/turns/t1/cancel", .init(status: 202, chunks: [body(["cancelled": true])]))
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t2", "renew_interval": 5.0]),
+            sse("turn.completed", ["finish_reason": "stop", "latency_ms": 5]),
+        ], headers: sseHeaders))
+        let s = service()
+        try await s.send(conversationId: "c1", text: "one")
+        await waitFor("turn started") { self.types().contains("turn.started") }
+        await s.cancel("c1")
+        XCTAssertTrue(StreamStub.requests.contains { $0.request.url?.path == "/api/conversations/c1/turns/t1/cancel" })
+        XCTAssertEqual(types(), ["turn.started"])  // 202: the server ends the turn; no local notice
+        XCTAssertTrue(s.isStreaming("c1"))
+        let first = try XCTUnwrap(StreamStub.held(turnsRoute).first)
+        first.push([sse("turn.failed", ["error": ["code": "cancelled", "message": "", "retryable": false]])])
+        await waitFor("server-confirmed cancel") { self.types().last == "turn.failed" }
+        XCTAssertFalse(s.isStreaming("c1"), "native layer still busy after the cancelled turn ended (KI-038 P2)")
+        try await s.send(conversationId: "c1", text: "two")
+        await waitFor("second reply completed") { self.types().last == "turn.completed" }
+        await waitFor("stream cleanup") { !s.isStreaming("c1") }
+        XCTAssertEqual(types(), ["turn.started", "turn.failed", "turn.started", "turn.completed"])
+    }
+
+    /// Cancel the server could not confirm (here 409): the stream is closed locally with one
+    /// `cancelled` notice, and a new turn then runs undisturbed by the old stream's late close (guard).
+    func testAfterAnUnconfirmedCancelANewTurnRuns() async throws {
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 5.0]),
+        ], headers: sseHeaders, holdOpen: true))
+        StreamStub.on("POST /api/conversations/c1/turns/t1/cancel", .init(status: 409, chunks: [body(["error": ["code": "turn_in_progress"]])]))
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t2", "renew_interval": 5.0]),
+            sse("turn.completed", ["finish_reason": "stop", "latency_ms": 5]),
+        ], headers: sseHeaders))
+        let s = service()
+        try await s.send(conversationId: "c1", text: "one")
+        await waitFor("turn started") { self.types().contains("turn.started") }
+        await s.cancel("c1")
+        XCTAssertEqual(types(), ["turn.started", "cancelled"])
+        XCTAssertFalse(s.isStreaming("c1"))
+        try await s.send(conversationId: "c1", text: "two")
+        StreamStub.held(turnsRoute).first?.finish()  // the cancelled stream's late close
+        await waitFor("second reply completed") { self.types().last == "turn.completed" }
+        await waitFor("stream cleanup") { !s.isStreaming("c1") }
+        XCTAssertEqual(types(), ["turn.started", "cancelled", "turn.started", "turn.completed"])
+    }
+
     /// A genuine renewal refusal still stops the turn and tells the WebView (ADR-0014 §4).
     func testARefusedRenewalStillStopsTheTurn() async throws {
         StreamStub.on(turnsRoute, .init(chunks: [
