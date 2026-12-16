@@ -139,9 +139,17 @@ owner approval (owner accepted this: YES). The existing stable server-side token
 revoked, not replaced, no stable credential issued. Reinstalling the gate build does not restore the
 credential. Per S11-3 the phone stays on the development backend until M1A acceptance.
 
-**Next:** local-only unpair prepared for explicit owner approval; then dev token issuance, dev pairing (8444,
-tailnet IPv4 only, KI-040) and native enrollment, each a separate owner-authorised step. Not authorised: M1B,
-real provider, merge, milestone acceptance, any stable credential change.
+**Owner authorisation (2026-12-16, *D-A1(a) closure and D-A1(b)-1 continuation*):** (1) **D-A1(a) ACCEPTED
+as PASS** against its three documented expected results, both evidence limitations retained (dialog history
+UNKNOWN; different-code persistence under identical version and build numbers). (2) **G-1 different-version
+upgrade condition stays OPEN** — not waived or reinterpreted; no reinstall now. Before final M1A acceptance the
+agent proposes a controlled test satisfying the original G-1 requirement incl. stored-token persistence, and
+verifies whether a higher build number alone is sufficient; procedure presented for separate approval before
+execution. (3) **D-A1(b)-1 local-only unpair AUTHORISED** (guide, verify message and empty form, read-only
+stable access-log check, record). (4) Not authorised: any stable credential revoke/replace/issue, dev token
+issuance, dev pairing, enrollment, M1A acceptance, M1B, merge, release. Voice activation while locked stays
+OFF; stable backend, Hermes, Tailscale handlers, stable checkout, local signing, `stash@{0}` preserved; KI-034,
+KI-040, incomplete step 6 and storage advisory retained. **Next:** D-A1(b)-1, then stop and report.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
