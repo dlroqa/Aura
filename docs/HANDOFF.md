@@ -171,7 +171,15 @@ documentation). No pairing, enrollment, revocation or service restart; stable ba
 Hermes, stable checkout, signing, `stash@{0}` preserved; KI-040, storage advisory, recovery limitation and open
 G-1 retained. **D-A1(b)-2a (owner-reported, read-only): PASS** — HEAD `54cb67e`; `AURA_DEV_ORIGIN` set to the
 existing tailnet hostname on 8444; `aura-m1a-dev-aura-1` "Up About an hour (healthy)"; `tokens list`: no device
-lines, exit 0; no token issued. **Next:** D-A1(b)-2b issuance, then stop.
+lines, exit 0; no token issued. **D-A1(b)-2b (owner-reported): PASS** — `tokens issue "iPhone M1A dev"` run
+once, exit 0, name `iPhone M1A dev`; `tokens list`: exactly one entry, not enrolled, exit 0; token kept only in
+the open Terminal window (not recorded anywhere); no pairing, enrollment, revocation or restart.
+**Prepared facts for D-A1(b)-3 (VERIFIED FACT, source `54cb67e`):** pairing requires an unlocked iPhone;
+`ServerOrigin.parse` accepts `https://host:8444` (keeps non-443 ports; rejects non-HTTPS, credentials, path,
+query, fragment); `PairingService.pair` makes one authenticated `GET /api/session` and saves the Keychain
+credential **only after** it succeeds (failure stores nothing); the web layer clears the token field on submit,
+success or not; paired status reads "Paired with <origin> as “<name>”", followed by "Not enrolled: …" and
+*Enroll this iPhone*. **Next:** D-A1(b)-3 dev pairing, awaiting separate owner authorisation.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
