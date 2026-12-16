@@ -511,6 +511,15 @@ restart. Planned edit (PROPOSED): line 7 `default = "synthetic"` → `default = 
 in place, same inode). Preserved throughout: credential-hash baseline, existing conversation, local signing change,
 stable backend, Tailscale handlers, Hermes environment, stash.
 
+**2a-4 command 3 (owner-run, 2026-12-16): PASS** (shown only because stderr was empty and exactly one `SNAPSHOT-OK`
+was present). Loader (fresh process, MEASURED): `default synthetic | kind fake | script default | available True`;
+profiles `synthetic,synthetic-slow,synthetic-lease-probe`; providers file 999 bytes, mtime
+`2026-12-16T03:05:01.931597Z` (before the dev container start `03:11:48Z`, so the running server read this content —
+INFERRED); token entries 1; enrolled devices (both keys) 1; conversations 1, messages 2 (user complete, assistant
+complete); conversations by profile `synthetic` 1 — matches the D-A2 record. **Step 2a: PASS** (2a-1…2a-4), with the
+recorded limitations (paste incident; origin comparison against the session variable; inspect-template correction).
+Read-only for the application, deployment and database; temporary diagnostic files only, in the private directory.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
