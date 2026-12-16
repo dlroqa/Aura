@@ -215,6 +215,7 @@ jobs:
           echo "certificate is untrusted by default, as intended"
 
       - name: Unit and UI tests (simulator)
+        id: tests
         working-directory: apps/mobile/ios/App
         env:
           # xcodebuild passes TEST_RUNNER_-prefixed variables to the test runner without the prefix.
@@ -325,6 +326,7 @@ jobs:
           echo "local backend ready (synthetic, fake provider)"
 
       - name: End-to-end conversation UI test (simulator, synthetic; A-6)
+        id: e2e
         if: ${{ !cancelled() && steps.e2e_backend.outcome == 'success' }}
         working-directory: apps/mobile/ios/App
         run: |
@@ -364,6 +366,94 @@ jobs:
           # strings writes to a file: `strings | grep -q` fails under pipefail (SIGPIPE when grep stops early).
           for f in "$app/App" "$app/App.debug.dylib"; do if [ -f "$f" ]; then strings -a "$f"; fi; done > "$RUNNER_TEMP/sim-strings.txt"
           grep -q SimulatorSoftwareKeyFactory "$RUNNER_TEMP/sim-strings.txt"
+          # token and code are removed by the redaction step below, after it has used them.
+          rm -f "$d/ca.key" "$d/server.key"
+
+      # KI-023 / KI-023b (owner-approved diagnostics only): when a simulator test step failed, record
+      # what the simulator and the host looked like. Collection only: no retry, no timeout change, and
+      # the failed step still fails the job (this step's own result never replaces it).
+      - name: Simulator diagnostics on test failure (KI-023, KI-023b; collection only)
+        if: ${{ !cancelled() && (steps.tests.outcome == 'failure' || steps.e2e.outcome == 'failure') }}
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/sim-diagnostics"
+          mkdir -p "$out/crash"
+          echo "failed steps: tests=${{ steps.tests.outcome }} e2e=${{ steps.e2e.outcome }}" | tee "$out/state.txt"
+          {
+            echo "== runner and toolchain"
+            echo "ImageOS=${ImageOS:-} ImageVersion=${ImageVersion:-}"
+            sw_vers; uname -a; xcodebuild -version; xcrun simctl list runtimes
+            echo "== host load"
+            uptime; vm_stat; top -l 1 -n 15 -o cpu -stats pid,command,cpu,mem,state
+            echo "== simulator device"
+            xcrun simctl list devices | grep -F "$UDID"
+            echo "== app and test processes in the simulator"
+            xcrun simctl spawn "$UDID" launchctl list | grep -i -E "dlroqa|aura|xctest|testmanager" || echo "none listed"
+            echo "== host processes"
+            pgrep -fl -i -E "testmanagerd|XCTRunner|AppUITests-Runner|simctl" || echo "none"
+          } >> "$out/state.txt" 2>&1
+          # Lifecycle window around the failures: the app, XCTest, RunningBoard, SpringBoard, launchd.
+          xcrun simctl spawn "$UDID" log show --last 20m --style compact --info \
+            --predicate 'process == "App" OR process == "testmanagerd" OR process == "runningboardd" OR process == "SpringBoard" OR process == "launchd_sim" OR subsystem == "com.apple.runningboard" OR eventMessage CONTAINS[c] "dlroqa"' \
+            > "$out/simulator-lifecycle.log" 2>&1 || echo "simulator log unavailable" >> "$out/state.txt"
+          # Crash and termination reports from the last hour (host and simulator processes).
+          find "$HOME/Library/Logs/DiagnosticReports" -type f -mmin -60 \( -name "App*" -o -name "AppUITests*" -o -name "testmanagerd*" -o -name "XCTRunner*" \) \
+            -exec cp {} "$out/crash/" \; 2>/dev/null || true
+          tail -n 400 "$HOME/Library/Logs/CoreSimulator/CoreSimulator.log" > "$out/coresimulator-tail.log" 2>/dev/null || true
+          ls -la "$out" "$out/crash"
+          exit 0
+
+      # A-6 evidence that is safe to upload: the result bundle's test results, activities and
+      # diagnostics as text (the raw bundle records the typed pairing token and enrollment code, so it
+      # is not uploaded), then the throwaway CI token and code are redacted from every uploaded text
+      # file — including e2e.log, where XCTest prints the first characters of typed text.
+      - name: A-6 result export and credential redaction
+        if: ${{ always() && steps.e2e_backend.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/e2e"
+          res="$RUNNER_TEMP/ios-e2e.xcresult"
+          out="$RUNNER_TEMP/e2e-result"
+          mkdir -p "$out"
+          if [ -d "$res" ]; then
+            xcrun xcresulttool get test-results summary --path "$res" > "$out/summary.json" 2>&1 || true
+            xcrun xcresulttool get test-results tests --path "$res" > "$out/tests.json" 2>&1 || true
+            xcrun xcresulttool get test-results activities --path "$res" \
+              --test-id "ConversationEndToEndUITests/testSyntheticConversationStreamsEndToEnd()" > "$out/activities.json" 2>&1 || true
+            xcrun xcresulttool export diagnostics --path "$res" --output-path "$out/diagnostics" > "$out/export-diagnostics.log" 2>&1 || true
+            xcrun xcresulttool export attachments --path "$res" --output-path "$out/attachments" > "$out/export-attachments.log" 2>&1 || true
+          else
+            echo "no A-6 result bundle" > "$out/summary.json"
+          fi
+          if [ -f "$d/token" ] && [ -f "$d/code" ]; then
+            python3 -I - "$d/token" "$d/code" "$RUNNER_TEMP/logs" "$out" "$RUNNER_TEMP/sim-diagnostics" "$RUNNER_TEMP/shots" <<'PY'
+          import pathlib, sys
+          secrets = [pathlib.Path(p).read_text().strip() for p in sys.argv[1:3]]
+          # Full values first, then every prefix of 12 or more characters (XCTest truncates typed text).
+          needles = sorted({s[:n] for s in secrets if len(s) >= 12 for n in range(12, len(s) + 1)}, key=len, reverse=True)
+          binary = {".png", ".jpg", ".jpeg", ".heic", ".mov", ".mp4"}
+          residue = []
+          for root in map(pathlib.Path, sys.argv[3:]):
+              if not root.is_dir():
+                  continue
+              for f in (p for p in root.rglob("*") if p.is_file() and p.suffix.lower() not in binary):
+                  data = f.read_bytes()
+                  cleaned = data
+                  for n in needles:
+                      cleaned = cleaned.replace(n.encode(), b"<redacted>")
+                  if cleaned != data:
+                      f.write_bytes(cleaned)
+                      print(f"redacted: {f}")
+                  if any(s[:12].encode() in f.read_bytes() for s in secrets):
+                      residue.append(f)
+          for f in residue:
+              f.unlink()  # never upload a file that still holds credential material
+              print(f"::error::credential material could not be removed; file deleted: {f}")
+          sys.exit(1 if residue else 0)
+          PY
+          else
+            echo "::warning::A-6 token/code files missing; redaction not run"
+          fi
           rm -f "$d/token" "$d/code" "$d/ca.key" "$d/server.key"
 
       - name: Unsigned device archive (generic iOS, Release)
@@ -492,6 +582,8 @@ jobs:
           path: |
             ${{ runner.temp }}/ios-tests.xcresult
             ${{ runner.temp }}/logs/
+            ${{ runner.temp }}/e2e-result/
+            ${{ runner.temp }}/sim-diagnostics/
             ${{ runner.temp }}/intents/
             ${{ runner.temp }}/archive-info/
           if-no-files-found: warn
