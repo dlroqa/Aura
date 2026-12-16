@@ -365,6 +365,19 @@ or counted); tested with adversarial synthetic lines in mawk 1.3.4 (the host's `
 macOS awk not available: no ids printed; a field-index bug (device id printed as key kind) and a format mismatch (`(<kind> key)`) were found by
 that test and fixed before release. Not run on macOS awk (allow-list on every printed field is the safeguard).
 
+**Diag-1 (owner-run on macOS, bash 3.2.57, macOS awk; program 1923 chars; read-only, dev log since T0): PASS.**
+Output (no ids, no `UNRECOGNISED-…`): six `DENIED … | unknown or expired epoch` — `POST /api/conversations`
+12:16:53.664037625Z, `GET /api/conversations` 12:17:23.597895375Z, `GET /api/conversations/<id>` 12:17:34.466897005Z,
+`GET /api/conversations` 12:19:04.749693547Z, `GET /api/conversations/<id>` 12:19:31.129448670Z, `GET
+/api/conversations` 12:20:18.833211470Z — each followed on the same route by `ALLOWED … | unlock` (12:16:53.743827375Z,
+12:17:23.779213208Z, 12:17:34.530783213Z, 12:19:04.840216047Z, 12:19:31.277187212Z, 12:20:18.907485928Z), plus
+`ALLOWED POST /api/conversations/<id>/turns | unlock` 12:16:53.998664250Z; counts `denied(proof) 6 | other denied 0
+| allowed 7 | other allowed 0`. Each audit line precedes its access-log line by < 20 ms. **MEASURED:** all six 403s
+are `proof_stale` for an unknown/expired epoch (no timestamp/clock failure, no invalid proof), each on an
+ordinary (non-challenge) request, each followed by exactly one successful K_unlock-signed retry; the turn request
+was not refused. The filter also ran on macOS awk (closing the platform gap above). The D-A2-c stop and its
+evidence stand; D-A2 remains pending Diag-2 (= D-A2-c steps 2–4).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
