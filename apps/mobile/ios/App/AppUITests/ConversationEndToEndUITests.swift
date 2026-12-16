@@ -2,7 +2,9 @@ import XCTest
 
 /// M1 acceptance A-6 end to end in the simulator: pair with a local Aura server over HTTPS (CI-made CA
 /// trusted by this simulator), enroll with a server-issued code in the native prompt, send a synthetic
-/// message and see the streamed reply from the **fake provider**, then find it in History.
+/// message and see the streamed reply from the **fake provider**, send a second message as soon as the
+/// first reply completed (consecutive turns, KI-038), then find the conversation with both turns in
+/// History.
 ///
 /// Runs in its own workflow step, after the other UI tests and the launch screenshots, because it
 /// leaves the app paired. Software P-256 keys replace the Secure Enclave in simulator builds only.
@@ -100,12 +102,46 @@ final class ConversationEndToEndUITests: XCTestCase {
             XCTFail("streamed reply did not appear")
             return
         }
+        // Send comes back only when the WebView handled turn.completed (Stop is shown while busy).
+        let send = web.buttons["Send"]
+        if !send.waitForExistence(timeout: 30) {
+            add(XCTAttachment(string: web.debugDescription))
+            XCTFail("first reply did not complete")
+            return
+        }
         screenshot(app, "ios-m1a-chat-streamed-reply")
 
-        // The conversation is stored on the server and listed in History.
+        // Second turn, right after the first completed (KI-038 P2: must not be refused).
+        composer.tap()
+        composer.typeText("Synthetic check two")
+        send.tap()
+        let replies = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "This is a synthetic reply"))
+        let twoReplies = expectation(for: NSPredicate(format: "count >= 2"), evaluatedWith: replies)
+        if XCTWaiter.wait(for: [twoReplies], timeout: 30) != .completed {
+            add(XCTAttachment(string: web.debugDescription))
+            XCTFail("second streamed reply did not appear")
+            return
+        }
+        if !send.waitForExistence(timeout: 30) {
+            add(XCTAttachment(string: web.debugDescription))
+            XCTFail("second reply did not complete")
+            return
+        }
+        XCTAssertTrue(text(web, containing: "Synthetic check two").exists, "second message not shown")
+        for refusal in ["still in progress", "Something went wrong", "Reply stopped", "Unlock to continue"] {
+            XCTAssertFalse(text(web, containing: refusal).exists, "unexpected notice: \(refusal)")
+        }
+        screenshot(app, "ios-m1a-chat-two-turns")
+
+        // The conversation is stored on the server with both turns and listed in History.
         web.links["History"].tap()
-        XCTAssertTrue(text(web, containing: "Synthetic check one").waitForExistence(timeout: 20), "History does not list it")
+        let entry = text(web, containing: "Synthetic check one")
+        XCTAssertTrue(entry.waitForExistence(timeout: 20), "History does not list it")
+        XCTAssertTrue(text(web, containing: "4 messages").waitForExistence(timeout: 10), "History does not show both turns")
         screenshot(app, "ios-m1a-history")
+        entry.tap()
+        XCTAssertTrue(text(web, containing: "Synthetic check two").waitForExistence(timeout: 20),
+                      "reopened conversation lacks the second message")
         print("AURA_E2E_CONVERSATION passed")
     }
 }

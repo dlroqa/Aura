@@ -295,8 +295,21 @@ jobs:
           uv sync --frozen --no-dev
           export AURA_TOKENS_FILE="$d/data/tokens.json" AURA_DATABASE_FILE="$d/data/aura.db" \
             AURA_PROVIDERS_FILE="$PWD/deploy/dev/providers.toml" AURA_PUBLIC_ORIGINS=https://localhost:9443
-          nohup uv run --frozen --no-dev uvicorn --factory aura_server.app:create_app --host 127.0.0.1 --port 9443 \
-            --ssl-keyfile "$d/server.key" --ssl-certfile "$d/server.pem" > "$d/server.log" 2>&1 &
+          # Same start-up as `python -m aura_server` (aura_server.__main__.main: redaction filters and the
+          # INFO audit lines with ids and outcomes, never content), plus the throwaway TLS files. The
+          # audit lines are the server-side evidence that each A-6 turn completed.
+          nohup uv run --frozen --no-dev python -c 'import sys, uvicorn
+          from aura_server.__main__ import configure_aura_logging
+          from aura_server.app import create_app
+          from aura_server.auth import install_log_redaction
+          from aura_server.config import Settings
+          from aura_server.inference.providers import install_secret_redaction
+          config = uvicorn.Config(create_app(Settings.from_env()), host="127.0.0.1", port=9443, log_level="info",
+                                  ssl_keyfile=sys.argv[1], ssl_certfile=sys.argv[2])
+          install_log_redaction()
+          install_secret_redaction()
+          configure_aura_logging()
+          uvicorn.Server(config).run()' "$d/server.key" "$d/server.pem" > "$d/server.log" 2>&1 &
           for _ in $(seq 1 30); do curl --cacert "$d/ca.pem" -fsS https://localhost:9443/api/health > "$d/health.json" 2>/dev/null && break; sleep 1; done
           cat "$d/health.json"
           python3 -c "import json,sys; f=json.load(open(sys.argv[1]))['features']; assert f['text_conversation'] is True, f" "$d/health.json"
@@ -329,10 +342,21 @@ jobs:
           grep -E "testSyntheticConversationStreamsEndToEnd\]' passed" "$RUNNER_TEMP/logs/e2e.log"
           cp "$d/server.log" "$RUNNER_TEMP/logs/e2e-server.log"
           # No credential or message content in the server log.
-          for secret in "$(cat "$d/token")" "$(cat "$d/code")" "Synthetic check one"; do
+          for secret in "$(cat "$d/token")" "$(cat "$d/code")" "Synthetic check one" "Synthetic check two"; do
             if grep -qF "$secret" "$RUNNER_TEMP/logs/e2e-server.log"; then echo "::error::secret or content in the server log"; exit 1; fi
           done
-          grep -E "turn .* ended: complete" "$RUNNER_TEMP/logs/e2e-server.log" || grep -E "POST /api/conversations/[0-9a-f]+/turns" "$RUNNER_TEMP/logs/e2e-server.log"
+          # Server-side terminal outcomes (ids and status only, no content): exactly two turns, both
+          # complete, none failed/cancelled/partial. A bare POST line is not evidence of completion.
+          completed=$(grep -cE "turn [0-9a-f]+ ended: complete stop" "$RUNNER_TEMP/logs/e2e-server.log" || true)
+          others=$(grep -E "turn [0-9a-f]+ ended: " "$RUNNER_TEMP/logs/e2e-server.log" | grep -cvE "ended: complete stop" || true)
+          echo "server turn outcomes: complete=$completed other=$others"
+          [ "$completed" = "2" ] && [ "$others" = "0" ] || { echo "::error::expected exactly 2 completed turns and no other outcome"; exit 1; }
+          # Stored rows (role/status only): 2 user + 2 assistant messages, all complete, in order.
+          rows=$(uv run --frozen --no-dev python -c 'import sqlite3, sys
+          db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+          print(",".join(f"{r}:{s}" for r, s in db.execute("SELECT role, status FROM messages ORDER BY seq")))' "$d/data/aura.db")
+          echo "stored messages: $rows"
+          [ "$rows" = "user:complete,assistant:complete,user:complete,assistant:complete" ] || { echo "::error::stored messages do not show two completed turns"; exit 1; }
           mkdir -p "$RUNNER_TEMP/shots/e2e"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ios-e2e.xcresult" --output-path "$RUNNER_TEMP/shots/e2e" || true
           # The simulator build contains the simulator-only software key factory (checked below to be absent from the device archive).
