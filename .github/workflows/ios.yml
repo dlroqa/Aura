@@ -379,6 +379,9 @@ jobs:
       # the failed step still fails the job (this step's own result never replaces it).
       - name: Simulator diagnostics on test failure (KI-023, KI-023b; collection only)
         if: ${{ !cancelled() && (steps.tests.outcome == 'failure' || steps.e2e.outcome == 'failure') }}
+        # Bounds the collection only (a slow `log show` must not push the job into its own timeout and
+        # turn a test failure into a cancellation); no test timeout changes.
+        timeout-minutes: 5
         run: |
           set -uo pipefail
           out="$RUNNER_TEMP/sim-diagnostics"
@@ -389,13 +392,13 @@ jobs:
             echo "ImageOS=${ImageOS:-} ImageVersion=${ImageVersion:-}"
             sw_vers; uname -a; xcodebuild -version; xcrun simctl list runtimes
             echo "== host load"
-            uptime; vm_stat; top -l 1 -n 15 -o cpu -stats pid,command,cpu,mem,state
+            uptime; vm_stat; top -l 2 -s 1 -n 15 -o cpu -stats pid,command,cpu,mem,state
             echo "== simulator device"
             xcrun simctl list devices | grep -F "$UDID"
             echo "== app and test processes in the simulator"
             xcrun simctl spawn "$UDID" launchctl list | grep -i -E "dlroqa|aura|xctest|testmanager" || echo "none listed"
             echo "== host processes"
-            pgrep -fl -i -E "testmanagerd|XCTRunner|AppUITests-Runner|simctl" || echo "none"
+            pgrep -fl -i "testmanagerd|XCTRunner|AppUITests-Runner|simctl" || echo "none"
           } >> "$out/state.txt" 2>&1
           # Lifecycle window around the failures: the app, XCTest, RunningBoard, SpringBoard, launchd.
           xcrun simctl spawn "$UDID" log show --last 20m --style compact --info \
