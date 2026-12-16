@@ -491,6 +491,9 @@ and privately in 2a-4 and compared in 2d. Not executed in this stage.
 full SHA-256 of the dev `tokens.json` and `device-auth.json` kept privately in the 0700 directory (files mode 0600,
 not opened or displayed); compared after the restart in 2d (MATCH/MISMATCH only).
 
+**2a-4 command 2 (owner-run, 2026-12-16): PASS.** Checksum re-verified immediately before execution (`checksum
+MATCH`); `snapshot exit 0 | SNAPSHOT-OK lines 1 | stderr bytes 0`; output and stderr kept in private 0600 files.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
