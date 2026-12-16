@@ -558,6 +558,11 @@ mounts=volume:aura-m1a-dev_aura-dev-data->/data bind:bind->/config/providers.tom
 the revised template (`.Name` only for volume mounts) worked on macOS. **Limitation:** container and image identity
 compared by 12-hex prefixes only.
 
+**2d command 2 — stable container (owner-run, 2026-12-16): PASS.** `aura-aura-1`: id `1b8f10ed4526`, image
+`sha256:cd7c6f1cbc8d`, started `2026-12-15T01:39:47.991853841Z` (unchanged), running, restarts 0, healthy, mount
+`volume:aura_aura-data->/data`, port `8000/tcp=127.0.0.1:8000`, `inspect exit 0` — identical to the baseline
+(prefix-based identity).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
