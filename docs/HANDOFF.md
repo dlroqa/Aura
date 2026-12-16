@@ -480,6 +480,13 @@ succeeded. Both containers match the Step 1 baseline: id and image prefixes, sta
 health (healthy), data volumes and port bindings; dev bind mount → `/config/providers.toml`. `providers.toml =
 committed`; inode `84083939`, size 999 bytes (planned edit: 1004 bytes, same inode). Nothing changed.
 
+**2a-3 (owner-run, 2026-12-16): PASS.** Private directory `aura-m1-1.wOSP6T` (mode 0700, `mktemp -d`); snapshot
+script written by a one-line base64 decode (replacing 21 `printf` lines after the paste incident): 1316 bytes,
+SHA-256 `7d270ce385ed09138b089503948d687931c380e8fe237b744e8f8054d0e5aed8` exact; decoded source reviewed by the owner
+(SQLite `mode=ro`, SELECT-only; no credential output, writes or network). Owner note: it imports `hashlib` without
+using it (leftover from the earlier prefix-printing version; harmless); credential-file hashes are taken separately
+and privately in 2a-4 and compared in 2d. Not executed in this stage.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
