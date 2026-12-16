@@ -208,6 +208,20 @@ The measured class-key grace is recorded as the time from `willResignActive` to
 `protectedDataWillBecomeUnavailable` and to the first refused signature (MEASURED, one device). Ordinary
 suspension or lost connectivity alone is never taken as proof that signing is unavailable while locked.
 
+### 4.4 Expected stale-epoch refusals (owner-approved correction, 2026-12-16)
+The D-A2 server check first expected "no 401/403"; that was incomplete (step 11 record in `HANDOFF.md`,
+KI-041). Server-side checks of the normal-build tests now apply this rule:
+- **Acceptable only together:** a `403` whose audit reason is `unknown or expired epoch` on an ordinary
+  (non-challenge) request, followed by exactly **one** retry on the same route that is `allowed … (unlock
+  key)` and succeeds, with no duplicate operation (e.g. one `201` create, one started turn).
+- **Still stop conditions:** `timestamp outside the window`, any invalid or missing proof, any other refusal
+  reason, two refusals in a row, a refusal without a matching success, a retried privileged (challenge)
+  request, any other 4xx/5xx, any security-boundary violation.
+- Not every `403` or every `proof_stale` is acceptable. Tests that deliberately exercise refusal (M1-6, M1-7,
+  M1-9, M1-5/M1-10 cancel) keep their own expectations. No security requirement is relaxed.
+- Evidence is read with allow-list log filters that print only timestamps, methods, routes with `<id>`, fixed
+  reasons, key kinds and counts (never ids, tokens, proofs, nonces, epochs or bodies).
+
 ## 5. Data, migration and rollback rules
 - **No real data:** the dev volume starts empty; nothing is copied from the stable volume or any other
   store; synthetic prompts only; fake provider only.

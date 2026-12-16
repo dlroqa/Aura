@@ -61,7 +61,7 @@ Acceptance matrix: `REQUIREMENTS-TRACEABILITY.md` → *M1A acceptance audit*.
 | KI-037 test correction | `0f8e85c` | ✓ CI/Security/iOS on `3986e88` ([iOS 49691202783](https://github.com/dlroqa/Aura/actions/runs/49691202783): 102/102) |
 | KI-038 failing-first tests | `3317b86`, `9b1902a` | iOS [49695393120](https://github.com/dlroqa/Aura/actions/runs/49695393120): 9 KI-038 tests failed as designed, 2 guards passed; unexpected KI-023c UI failure |
 | KI-038 fix, A-6 two turns, KI-023b diagnostics, KI-039 masking | `2397b75`…`bf9fdc7` + docs | final-candidate CI/Security/iOS pending |
-| 11 Dev backend + device acceptance | — | **APPROVED procedure** (`DEPLOYMENT-M1A-DEV.md`), owner-guided one step at a time; not started |
+| 11 Dev backend + device acceptance | `54cb67e` (deployed candidate; docs local) | **IN PROGRESS** (owner-guided): Mac preflight ✓; dev deployment steps 1–5 ✓, step 6 INCOMPLETE (KI-040, IPv4-only exception); D-A1(a) ✓, D-A1(b) ✓, D-A2 ✓ (corrected stale-epoch rule, KI-041) — all with recorded limitations; G-1 version-upgrade condition OPEN; M1-1 onward not authorised (`HANDOFF.md`) |
 
 ## Verified build & test status (GitHub Actions — authoritative)
 | Run | Commit | Result |
@@ -154,6 +154,14 @@ distribution; KI-025 diagnostics → removed or restricted before external distr
 KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 hardening).
 
 ## Immediate next action
+Agent (2026-12-16, step 11 in progress): D-A1(a), D-A1(b) and D-A2 PASS on the physical iPhone against the
+development backend (`54cb67e`, fake provider, synthetic data), with the limitations recorded in `HANDOFF.md`
+(D-A2 consolidated result). Awaiting owner review of the D-A2 report. Next, only with separate authorisation:
+M1-1 (`synthetic-slow` profile; incremental streaming), then M1-2, M1-3, M1-6, M1-4, M1-5/M1-10, M1-9, M1-7 per
+`DEPLOYMENT-M1A-DEV.md` §4.1 and §4.4; a G-1 different-version upgrade test proposal before M1A acceptance. Not
+authorised: push, merge, release, application or authentication changes, M1B. M1A stays unaccepted.
+
+Previous next action (superseded 2026-12-16 by step 11 execution):
 Agent (2026-12-15, KI-035 + step 11 preparation): schema migration 2 committed separately; step 11
 documentation completed; all pushed in one fast-forward with the HaruKit directive commit `bf8b88a`. Next:
 CI, Security and iOS green on the exact head, then the owner-guided step 11 starting with the read-only Mac

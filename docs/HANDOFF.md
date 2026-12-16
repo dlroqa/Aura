@@ -1,10 +1,8 @@
 # Handoff
 
-_Last updated: 2026-12-16, KI-038 production correction (owner-approved P1–P4) with measured failing-first
-evidence, A-6 consecutive turns, KI-023b diagnostics and KI-039 credential hygiene. Primary session is the
-only repository writer; four read-only investigators (Agent 3 replaced by Agent 3R after a sign-in error).
-Step 11 stays blocked until CI, Security and iOS pass on the final candidate (`DEPLOYMENT-M1A-DEV.md` §6.1
-read-only Mac preflight next)._
+_Last updated: 2026-12-16, M1A step 11 device acceptance in progress on candidate `54cb67e` (owner-guided, one step
+at a time): D-A1(a), D-A1(b) and D-A2 PASS with recorded limitations; G-1 different-version condition OPEN;
+M1-1 onward not authorised. All step 11 records below are local commits (not pushed)._
 
 ## Step 11 execution — read-only Mac preflight (2026-12-16, owner-reported)
 Final candidate for deployment: **`54cb67e`** — CI [49699946715](https://github.com/dlroqa/Aura/actions/runs/49699946715) ✓
@@ -395,6 +393,38 @@ checks: 54 | non-200 health: 0 | non-api requests: 0`; `warning lines: 6` (the s
 error/critical/traceback lines: 0`. 61 2xx = 7 API successes + 54 health checks. Observation: the owner's loaded
 program measured 1594 chars vs 1590 for the tested text (likely paste whitespace; output matched expectations
 line for line; not otherwise verified).
+
+**Diag-2 step 4 (owner-run, read-only, stable `aura-aura-1` log since T0): PASS.** Filter counts every non-access
+line without printing it (the gate build `cb7bef5` has no M1A logging setup): no `STABLE-API` lines; `stable since
+T0: api requests (excl. health) 0 | health 59 | non-200 health 0 | non-api requests 0 | other log lines 0`. Program
+measured 907 chars vs 899 tested (same paste-whitespace pattern; output as expected). Log-based isolation only —
+it shows the stable server received no API request in the window; it does not inspect network traffic.
+
+### D-A2 consolidated result (2026-12-16): PASS under the owner-approved corrected acceptance rule
+| Item | Evidence | Class |
+| --- | --- | --- |
+| Original stop | D-A2-c step 1: six 403s against a "no 401/403" expectation; owner stop preserved above | MEASURED |
+| Expectation error | ignored the ADR-0014 rev. 2.1 stale-epoch retry; corrected rule owner-approved | RECORDED |
+| Mechanism | epoch 5 s rotation / ≤10 s validity; fresh epoch on every response; one retry only for `proof_stale`, no challenge; refusal before the handler | VERIFIED FACT (source `54cb67e`) |
+| Effective provider | live `text_conversation:true` ⇒ fake default at start-up; mounted TOML = committed, mtime < start; loader `synthetic`/`default` | MEASURED + INFERRED |
+| Reply | "This is a synthetic reply from the fake provider. (context: 2 messages, 1 from the user)" | MEASURED (owner) |
+| Delivery | all at once — incremental streaming **not verified** (M1-1) | LIMITATION |
+| Refusals | 6 × "unknown or expired epoch" on ordinary requests, each followed by one `unlock`-key success on the same route; no timestamp failure, invalid proof or other refusal | MEASURED (Diag-1) |
+| Authorisations | 7 `allowed … unlock` (create, turn, 5 reads) | MEASURED (Diag-1) |
+| Turn | 1 started, 1 `complete stop`, no lease event, no duplicate | MEASURED (Diag-2 step 2) |
+| Persistence / History | 1 conversation "Synthetic check one", 2 messages, both shown when opened; 1 × `201` create | MEASURED (owner + log) |
+| HTTP errors | 13 API requests = 7 × 2xx + 6 × 403; 0 × 3xx/5xx; 54 health 200; 6 warnings = refusals; 0 errors | MEASURED (Diag-2 step 3) |
+| Stable isolation | 0 API requests, 0 other log lines since T0 | MEASURED (Diag-2 step 4) |
+| Prompts | no Face ID/passcode or other system prompt during D-A2 | OWNER-REPORTED |
+| Cost | +65–183 ms round trip per first request after ≳5–10 s idle → **KI-041** known limitation; no optimisation authorised | MEASURED + RECORDED |
+
+**Open after D-A2:** G-1 different-version upgrade condition (test to be proposed before M1A acceptance); D-A1(a)
+Xcode dialog history UNKNOWN; D-A1(b) T0 / `enroll` exit code MISSING and additional prompt unconfirmed; R-401
+attribution consistent, not definitive; KI-040 (iPhone transport family UNVERIFIED; step 6 INCOMPLETE); KI-034;
+stable recovery limitation (original stable token potentially unavailable); storage advisory; K_presence untested
+(M1-5/M1-10, M1-9); incremental streaming untested (M1-1). Remaining device checks M1-1, M1-2, M1-3, M1-6, M1-4,
+M1-5/M1-10, M1-9, M1-7 each need separate owner authorisation. M1A **not accepted**; M1B, merge, release, push not
+authorised.
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction

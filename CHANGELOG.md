@@ -2,6 +2,12 @@
 
 ## [Unreleased] — M1 text conversation harness (M1A automated validation complete, device acceptance pending; target 0.1.0)
 ### M1A implementation (branch `milestone/m01-conversation`; synthetic data and fake providers only)
+- **Step 11 device acceptance (in progress, owner-reported, candidate `54cb67e`, docs only):** development
+  backend deployed on the Mac (arm64, loopback + Tailscale Serve 8444; step 6 INCOMPLETE, KI-040 IPv4-only
+  exception); D-A1(a) pairing kept across the M1A install (same version numbers; G-1 condition open), D-A1(b)
+  Secure Enclave enrollment, D-A2 synthetic conversation — PASS with recorded limitations. D-A2's "no 403"
+  expectation corrected for the designed stale-epoch retry (`DEPLOYMENT-M1A-DEV.md` §4.4); KI-041 records its
+  extra round trip (65–183 ms measured). No application change.
 - **KI-038 (owner-approved native lifecycle correction, `2397b75`):** per-stream identity for the reader,
   lease callback, cancel and tool results; the first terminal event ends the turn at once (next message
   accepted immediately, exactly one terminal outcome); Stop after completion does nothing; stale lease
