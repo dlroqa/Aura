@@ -2,6 +2,10 @@
 
 ## [Unreleased] — M1 text conversation harness (M1A automated validation complete, device acceptance pending; target 0.1.0)
 ### M1A implementation (branch `milestone/m01-conversation`; synthetic data and fake providers only)
+- **Path B resolution, Stage R-0/R-1 (2026-12-17, docs only in this entry):** KI-043 (terminal-event / lease-renewal
+  race, confirmed from source; renewal `404` found ambiguous, `409 turn_ended` contract PROPOSED) and KI-044
+  (second-turn transport failure in iOS run 49962866970; stale keep-alive reuse supported, not established)
+  recorded. Failing-first regression tests prepared, not committed; no production change.
 - **Step 11 device acceptance (in progress, owner-reported, candidate `54cb67e`, docs only):** development
   backend deployed on the Mac (arm64, loopback + Tailscale Serve 8444; step 6 INCOMPLETE, KI-040 IPv4-only
   exception); D-A1(a) pairing kept across the M1A install (same version numbers; G-1 condition open), D-A1(b)

@@ -4,6 +4,68 @@ _Last updated: 2026-12-16, M1A step 11 device acceptance in progress on candidat
 at a time): D-A1(a), D-A1(b) and D-A2 PASS with recorded limitations; G-1 different-version condition OPEN;
 M1-1 onward not authorised. All step 11 records below are local commits (not pushed)._
 
+## Path B resolution — Stage R-0/R-1 (2026-12-17; stopped at the R-1 checkpoint proposal)
+
+Owner authorisation *Path B Resolution Authorization*: corrections 1 (three-way renewal result, subject to an
+unambiguous contract), 2 (`Connection: close` on the turn stream only) and 3 (sanitized diagnostics) approved;
+correction 4 (renewal retry) not approved; correction 5 conditional. Lead session = sole writer; eight agents
+(A1–A4, B1–B4) ran as real subagents, read-only on this checkout, writing only to a scratch directory.
+
+**Baseline (VERIFIED):** `milestone/m01-conversation`, local = `origin` = `ee54363f499c0ad04d977dff36e010297929bd8a`,
+0/0 divergence, clean tree, no unexpected commit. iOS run 49962866970 attempt 1 preserved (not re-run).
+`git stash list` is empty on this Linux host (the owner's `stash@{0}` is on the Mac checkout; not touched).
+
+**R-0 findings.**
+- KI-044 (run 49962866970): UI dump in the `ios-test-results` artifact shows "The connection was interrupted. Try
+  again." with "Synthetic check two" kept in the composer → native `send` rejected with `network` (a `URLError`)
+  before any response; server log: no second request. Host log: second request 4.86 s, failure 4.99 s after the
+  turn-1 stream ended, no new TLS handshake; uvicorn idle keep-alive close = 5 s (default, `ios.yml` does not set
+  it). Green run 49699946751: gap > 6.5 s, turn 2 on a new port. Locally MEASURED (uvicorn 0.56.0 / h11 0.16.0):
+  idle close at 5.00 s; a request after it never reaches the app; with `Connection: close` the server closes right
+  after the final chunk (last SSE event and chunk terminator delivered first). Alternatives refuted by the UI
+  text/server log: `turn_in_progress`, lock/proof refusal, `proof_stale`, 401; epoch fetch failure and TLS/simulator
+  networking not fully excludable (numeric code discarded). KI-043 played no role in this run.
+- KI-043 response contract: **ambiguous** (`KNOWN-ISSUES.md` KI-043; full table by agent A3). The handler's
+  `404 not_found` covers ended (any outcome), unknown, other-conversation and other-device turns.
+- Tailscale Serve (upstream `ae1087cf`): `httputil.ReverseProxy`, ALPN `h2, http/1.1`, hop-by-hop headers removed
+  → `Connection: close` affects only the first HTTP/1.1 hop; it does not reach the iPhone in production.
+- Out-of-scope findings for owner review (no change made): (a) lease renewals run on the proof session and recur
+  ≈5 s after the previous response, at uvicorn's idle close; a transport error there is a refusal → `locked`
+  (HYPOTHESIS, unmeasured); (b) `LeaseManager.renew` has no `now >= expires_at` check (low severity; the proof
+  anchor still bounds it); (c) `_run` catches only Timeout/Cancelled errors; another exception would leave no
+  terminal event (latent; only the fake adapter exists today).
+
+**PROPOSED contract (needs owner approval):** bounded (TTL 60 s, size cap, purged on revocation), device-scoped,
+in-memory record of recently ended turns, written in the same synchronous step as `_release`. Renewal: own active
+turn → 200; own ended turn → `409 turn_ended` (new code, fixed message, not retryable); own lease-expired turn →
+`409 lease_expired`; unknown / other conversation / other device / expired record → `404 not_found` unchanged.
+Client: 200 → renewed; 409 **and** code `turn_ended` → stop renewing without stopping the stream, keep
+lock/resign-active observers until the terminal event or end of stream; everything else → refused. Requires an
+M1.md §11 row and an ADR-0014 §4 revision note.
+
+**R-1 checkpoint (working tree, NOT committed, NOT pushed).** Test-only; no production file changed.
+- `tests/integration/test_conversations.py`: +10 tests. Expected to fail on unchanged code (7):
+  `test_only_the_turn_stream_asks_the_client_to_close_the_connection`, `test_renewing_a_completed_turn_says_turn_ended`,
+  `test_turn_ended_body_is_the_fixed_error_shape`, `test_renewing_a_cancelled_turn_says_turn_ended`,
+  `test_another_devices_ended_turn_is_not_found` (other device 404 passes; own 409 fails),
+  `test_an_ended_turn_is_forgotten_after_the_ttl` (injected clock, no sleep),
+  `test_a_lease_expired_turn_is_not_reported_as_ended`. Guards that pass now (3):
+  `test_an_ended_turn_under_another_conversation_id_is_not_found`, `test_renewing_an_unknown_turn_is_not_found`,
+  `test_cancel_route_persists_exactly_the_streamed_partial_text_and_keeps_earlier_messages`.
+- `apps/mobile/ios/App/AppTests/ConversationStreamTests.swift`: +10 XCTests (NOT compiled: no Swift toolchain here).
+  Expected to fail (3): `testATurnEndedRenewalBeforeTheCompletionStillDeliversTheReply`,
+  `testATurnEndedRenewalAfterAConfirmedCancelStillDeliversTheCancelledOutcome`,
+  `testAStreamEndingWithoutTerminalAfterATurnEndedRenewalIsInterrupted`. Guards expected to pass (7): 404 / 404+
+  `turn_ended` / 401 / 403 renewal refusals, lock and resign-active after `turn_ended`.
+- Local results (MEASURED, this host): `uv run pytest -W error -q` → 7 failed, 333 passed, exit 1 (exactly the 7
+  above, each an `AssertionError` on the new contract assertion); ruff check, ruff format --check, mypy (57 files),
+  `scripts/check-transport-security.sh` → exit 0.
+- Deferred to R-2 (new capability, no failing-first form): diagnostics tests (they need new API; adding them now
+  would break compilation). B2's two unit tests (need new API).
+- Isolated, not for the workflow: reset-on-reuse server (scratch, plain HTTP): 20/20 deterministic
+  `RemoteDisconnected` (FIN) / `ConnectionResetError` (RST) with Python `http.client`; curl silently retried the
+  POST 20/20. Does not exercise URLSession or TLS; does not prove KI-044.
+
 ## Step 11 execution — read-only Mac preflight (2026-12-16, owner-reported)
 Final candidate for deployment: **`54cb67e`** — CI [49699946715](https://github.com/dlroqa/Aura/actions/runs/49699946715) ✓
 (pytest 330; Playwright 138 passed / 2 skipped; container phases 1–2 and `schema_version 2`; Android G-6),

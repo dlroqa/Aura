@@ -154,6 +154,19 @@ distribution; KI-025 diagnostics → removed or restricted before external distr
 KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 hardening).
 
 ## Immediate next action
+Agent (2026-12-17, Path B resolution, owner authorisation *Path B Resolution Authorization*): `ee54363` is on
+`origin` (its push ran CI [49962866991](https://github.com/dlroqa/Aura/actions/runs/49962866991) ✓, Security
+[49962867030](https://github.com/dlroqa/Aura/actions/runs/49962867030) ✓, iOS
+[49962866970](https://github.com/dlroqa/Aura/actions/runs/49962866970) ✗ attempt 1, preserved, not re-run).
+KI-043 (lease/terminal race, confirmed from source) and KI-044 (second-turn transport failure, stale keep-alive
+reuse supported, not established) recorded in `KNOWN-ISSUES.md`. **Stopped at the Stage R-1 checkpoint proposal**
+(`HANDOFF.md` → *Path B resolution — Stage R-0/R-1*): the renewal `404` is ambiguous, so an unambiguous
+`409 turn_ended` contract is PROPOSED; failing-first tests prepared in the working tree (not committed, not
+pushed). **Waiting for the owner:** contract approval and push authorisation of the test-only checkpoint. Not
+authorised: production fixes before failing-first evidence, re-running run 49962866970, deployment, Mac/iPhone
+changes, M1-2, M1B. M1-1 stays accepted; M1A stays unaccepted.
+
+Previous next action (superseded 2026-12-17 by Path B resolution):
 Agent (2026-12-17, docs only): **owner accepted M1-1 and confirmed Step 2 closure** (M1-1 only; not M1A acceptance,
 security-gate completion, production readiness or M1B). Record, corrections and provider decisions (R2 deferred;
 `synthetic-slow` kept for M1-2; fresh pre-R2 baseline when R2 runs): `HANDOFF.md` → *M1-1 owner acceptance*. GitHub
