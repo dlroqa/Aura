@@ -414,6 +414,32 @@ class TurnManager:
         model: str | None,
     ) -> None:
         turn.started = True
+        # KI-046: whatever is raised below, the turn gets exactly one terminal event, is released (and
+        # recorded) and its stream gets the end marker. The defaults apply only if ``_drive`` escapes.
+        status: str = "failed"
+        terminal: TurnCompleted | TurnFailed = TurnFailed(ErrorCode.STREAM_INTERRUPTED)
+        try:
+            status, terminal = await self._drive(turn, adapter, timeouts, initial, profile_id, model)
+        finally:
+            if turn.committed_terminal is None:
+                turn.committed_terminal = terminal
+            turn.outcome = status
+            try:
+                self._record_ended(turn, terminal)
+                self._release(turn)
+            finally:
+                turn.events.put_nowait(terminal)
+                turn.events.put_nowait(None)
+
+    async def _drive(
+        self,
+        turn: ActiveTurn,
+        adapter: InferenceAdapter,
+        timeouts: Timeouts,
+        initial: tuple[ChatMessage, ...],
+        profile_id: str | None,
+        model: str | None,
+    ) -> tuple[str, TurnCompleted | TurnFailed]:
         started = self.clock()
         text: list[str] = []
         reply_chars = 0
@@ -425,13 +451,14 @@ class TurnManager:
         async def emit(event: TurnEvent) -> None:
             turn.events.put_nowait(event)
 
-        offer_tools = adapter.capabilities().structured_tools and len(self.tools) > 0
-        router = ToolRouter(self.tools, turn.broker, AuthorizationContext(), emit)
+        deadline = asyncio.timeout(self.limits.turn_deadline)
         await emit(TurnStarted(turn.conversation_id, turn.id))
         try:
             if turn.cancel_code is not None:
                 raise asyncio.CancelledError  # cancelled before the task's first step
-            async with asyncio.timeout(self.limits.turn_deadline):
+            offer_tools = adapter.capabilities().structured_tools and len(self.tools) > 0
+            router = ToolRouter(self.tools, turn.broker, AuthorizationContext(), emit)
+            async with deadline:
                 messages = list(initial)
                 for round_number in range(1, MAX_ROUNDS + 2):
                     tools_now = offer_tools and round_number <= MAX_ROUNDS
@@ -479,6 +506,18 @@ class TurnManager:
         except asyncio.CancelledError:
             cancelled = True
             failure = turn.cancel_code or ErrorCode.CANCELLED
+        except Exception as err:
+            # KI-046: anything unexpected (adapter, router, setup) still ends the turn through the path
+            # below (persisted outcome, release, exactly one terminal event). A stop already under way
+            # keeps its reason (an adapter may turn the CancelledError of a cancel or of the turn
+            # deadline into another exception). Type only: an exception message may carry content.
+            log.warning("turn %s: unexpected %s", turn.id, type(err).__name__)
+            if turn.cancel_code is not None:
+                cancelled, failure = True, turn.cancel_code
+            elif deadline.expired():
+                failure = ErrorCode.TURN_DEADLINE
+            else:
+                failure = ErrorCode.STREAM_INTERRUPTED
         finally:
             turn.broker.cancel_all()
         content = "".join(text)
@@ -519,9 +558,5 @@ class TurnManager:
             terminal = TurnFailed(
                 ErrorCode.STORAGE_FULL if is_storage_full(err) else ErrorCode.STORAGE_UNAVAILABLE
             )
-        turn.outcome = status
-        self._record_ended(turn, terminal)
-        self._release(turn)
         log.info("turn %s ended: %s %s", turn.id, status, error or finish or "")
-        turn.events.put_nowait(terminal)
-        turn.events.put_nowait(None)
+        return status, terminal
