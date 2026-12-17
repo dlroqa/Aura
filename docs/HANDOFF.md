@@ -744,6 +744,14 @@ not write `tokens.json`/`device-auth.json` — `tokens.py:45,55`, `security_api.
 writers, VERIFIED FACT at `54cb67e`), stable isolation, and `pmset` (no host sleep during the test, KI-042). PASS
 needs both client evidence (progressive rendering) and server evidence (≈ 20.5 s turn, one `complete stop`).
 
+### M1-1 Step 3 (owner-authorised conditionally, 2026-12-17)
+**3-0 preflight (owner-run, read-only): PASS on its displayed criteria.** **T2 = `2026-12-17T00:20:48Z`.** Dev health
+HTTP 200, `text_conversation` true, voice/duplex/memory false; container `started=2026-12-16T19:40:46.997950674Z`
+(unchanged since 2d) `running=true health=healthy`, `inspect exit 0`; mounted `7:default = "synthetic-slow"`; dev API
+requests since TR (excl. health): 0. **Limitations:** the log-count pipeline did not report Docker's own exit code,
+so the zero count is not relied on until log retrieval is confirmed (3-0b); the mounted configuration is confirmed,
+the running provider's behaviour is not yet demonstrated (3-1).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
