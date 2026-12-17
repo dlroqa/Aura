@@ -347,7 +347,7 @@ jobs:
             -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
             -resultBundlePath "$RUNNER_TEMP/ios-e2e.xcresult" \
             -only-testing:AppUITests/ConversationEndToEndUITests \
-            > "$RUNNER_TEMP/logs/e2e.log" 2>&1 || { tail -200 "$RUNNER_TEMP/logs/e2e.log"; tail -50 "$d/server.log"; exit 1; }
+            > "$RUNNER_TEMP/logs/e2e.log" 2>&1 || { tail -200 "$RUNNER_TEMP/logs/e2e.log"; exit 1; }
           grep -E "Test Case .* (passed|failed)|Executed" "$RUNNER_TEMP/logs/e2e.log" || true
           grep -E "testSyntheticConversationStreamsEndToEnd\]' passed" "$RUNNER_TEMP/logs/e2e.log"
           cp "$d/server.log" "$RUNNER_TEMP/logs/e2e-server.log"
@@ -376,6 +376,51 @@ jobs:
           grep -q SimulatorSoftwareKeyFactory "$RUNNER_TEMP/sim-strings.txt"
           # token and code are removed by the redaction step below, after it has used them.
           rm -f "$d/ca.key" "$d/server.key"
+
+      # A-6 backend evidence (owner-approved narrow correction), on success and failure alike. The raw
+      # server log never reaches the console or an artifact unchecked: scripts/ci_server_log_check.py
+      # looks for credentials, enrollment codes, Authorization/proof headers, key material, the
+      # synthetic conversation text, unredacted query strings and private addresses, and copies the
+      # log to logs/ only if nothing matched (pattern-based; not a proof of full sanitization). Any
+      # match, unexpected format or check error withholds the log; the counts-only summary (request
+      # lines by route and status, turn outcomes) is kept. Collection only: this step cannot change
+      # the job result (continue-on-error, exit 0), so the test steps' own outcomes stand. The script
+      # prints the summary (fixed labels and counts only); stderr is discarded. Temporary files are
+      # staged in $RUNNER_TEMP/e2e, which is never uploaded, then renamed into logs/.
+      - name: A-6 backend log check (counts only; log withheld on detection or error)
+        id: e2e_server_log
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          BACKEND_OUTCOME: ${{ steps.e2e_backend.outcome }}
+          E2E_OUTCOME: ${{ steps.e2e.outcome }}
+        run: |
+          set -uo pipefail
+          d="$RUNNER_TEMP/e2e"
+          dst="$RUNNER_TEMP/logs/e2e-server.log"
+          sum="$RUNNER_TEMP/logs/e2e-server-summary.txt"
+          # The e2e step's own copy (success path) is replaced by the checked copy or removed.
+          rm -f "$RUNNER_TEMP/e2e-server-log.ok" "$dst" "$sum"
+          if [ ! -f "$d/server.log" ]; then
+            echo "A-6 backend log: not collected (no server log; backend step: $BACKEND_OUTCOME)"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/logs"
+          require=""
+          if [ "$BACKEND_OUTCOME" = "success" ]; then require=1; fi
+          if python3 -I scripts/ci_server_log_check.py --self-test 2> /dev/null \
+            && python3 -I scripts/ci_server_log_check.py ${require:+--require-secrets} \
+              --secret-file "$d/token" --secret-file "$d/code" \
+              --log "$d/server.log" --staging "$d" --output "$dst" --summary "$sum" 2> /dev/null; then
+            touch "$RUNNER_TEMP/e2e-server-log.ok"
+            echo "A-6 backend log: checked, kept for upload (e2e step: $E2E_OUTCOME)"
+          else
+            rm -f "$dst"
+            if [ ! -s "$sum" ]; then printf 'e2e-server.log: withheld\nwithheld_reasons: check_not_completed\n' | tee "$sum"; fi
+            echo "::warning::A-6 backend log withheld (sensitive pattern, unexpected format or check error); counts only in logs/e2e-server-summary.txt"
+          fi
+          exit 0
 
       # KI-023 / KI-023b (owner-approved diagnostics only): when a simulator test step failed, record
       # what the simulator and the host looked like. Collection only: no retry, no timeout change, and
@@ -456,6 +501,13 @@ jobs:
         run: |
           set -uo pipefail
           rm -f "$RUNNER_TEMP/e2e/token" "$RUNNER_TEMP/e2e/code" "$RUNNER_TEMP/e2e/ca.key" "$RUNNER_TEMP/e2e/server.key"
+          # The A-6 backend log is uploaded only if its own check passed (independent of the result below).
+          if [ ! -f "$RUNNER_TEMP/e2e-server-log.ok" ] && [ -e "$RUNNER_TEMP/logs/e2e-server.log" ]; then
+            rm -f "$RUNNER_TEMP/logs/e2e-server.log"; echo "withheld: $RUNNER_TEMP/logs/e2e-server.log (backend log check did not pass)"
+          fi
+          # The check stages its temporary files in $RUNNER_TEMP/e2e (never uploaded); this only guards
+          # against a regression that stages them in logs/ again.
+          rm -f "$RUNNER_TEMP"/logs/.check-*
           if [ -f "$RUNNER_TEMP/sanitized.ok" ]; then echo "test outputs sanitized"; exit 0; fi
           withheld=0
           for p in "$RUNNER_TEMP/logs/e2e.log" "$RUNNER_TEMP/logs/e2e-server.log" "$RUNNER_TEMP/e2e-result" \
