@@ -752,6 +752,12 @@ requests since TR (excl. health): 0. **Limitations:** the log-count pipeline did
 so the zero count is not relied on until log retrieval is confirmed (3-0b); the mounted configuration is confirmed,
 the running provider's behaviour is not yet demonstrated (3-1).
 
+**3-0b log retrieval (owner-run, read-only): PASS.** `health 200: 131 | API requests (excl. health): 0`; `docker exit 0 |
+awk exit 0` — the dev log since TR was retrieved and contains no non-health API request. This shows successful log
+retrieval, not continuous backend availability (KI-042). **Step 3 preflight closed**; T2 `00:20:48Z`, freshness
+deadline `00:35:48Z` (rerun 3-0 if Send would be later).
+
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
