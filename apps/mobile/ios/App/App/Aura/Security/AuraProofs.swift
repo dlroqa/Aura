@@ -386,7 +386,7 @@ extension SecureServerClient {
         do {
             (data, response) = try await session.data(for: request)
         } catch let error as URLError {
-            throw SecureRequestError.transport(code: error.errorCode, message: error.localizedDescription)
+            throw SecureRequestError.transportFailure(error)
         }
         guard let http = response as? HTTPURLResponse else { throw SecureRequestError.invalidResponse }
         if (300..<400).contains(http.statusCode) { throw SecureRequestError.redirectRefused(http.statusCode) }

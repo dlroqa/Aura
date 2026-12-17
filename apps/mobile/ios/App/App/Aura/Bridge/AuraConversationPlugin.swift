@@ -328,7 +328,7 @@ final class ConversationService {
                 // The redirect-refusing delegate is passed for this task too (ADR-0012 §4).
                 (bytes, response) = try await streaming.session.bytes(for: request, delegate: RedirectRefusingDelegate())
             } catch let error as URLError {
-                throw SecureRequestError.transport(code: error.errorCode, message: error.localizedDescription)
+                throw SecureRequestError.transportFailure(error)
             }
             guard let http = response as? HTTPURLResponse else { throw SecureRequestError.invalidResponse }
             if (300..<400).contains(http.statusCode) {

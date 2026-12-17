@@ -389,6 +389,43 @@ final class KeychainCredentialStoreTests: XCTestCase {
     }
 }
 
+// MARK: - R-2 item E: transport errors carry a fixed message across the bridge
+
+@MainActor
+final class TransportMessageTests: XCTestCase {
+    private let canary = "aura-canary-host-3f9a.example"
+
+    private func hostileURLError() -> URLError {
+        URLError(.cannotConnectToHost, userInfo: [
+            NSURLErrorFailingURLStringErrorKey: "https://\(canary)/api/pairing",
+            NSLocalizedDescriptionKey: "Could not connect to \(canary).",
+        ])
+    }
+
+    /// REGRESSION: neither the stored message nor `message` repeats the system text (it may name the
+    /// host); the numeric code is kept for classification.
+    func testTransportErrorsUseTheFixedMessageAndKeepTheCode() {
+        let error = SecureRequestError.transportFailure(hostileURLError())
+        guard case let .transport(code, stored) = error else { return XCTFail("not a transport error") }
+        XCTAssertEqual(code, URLError.Code.cannotConnectToHost.rawValue)
+        XCTAssertFalse(stored.contains(canary))
+        XCTAssertEqual(error.message, SecureRequestError.transportMessage)
+        // Even a value built with system text never shows it.
+        XCTAssertEqual(SecureRequestError.transport(code: -1005, message: "lost \(canary)").message,
+                       SecureRequestError.transportMessage)
+    }
+
+    /// REGRESSION: the pairing screen (`pairingMessage`) and the conversation bridge never receive it.
+    func testThePairingAndConversationBridgesNeverReceiveTheSystemText() {
+        let error = SecureRequestError.transportFailure(hostileURLError())
+        XCTAssertFalse(pairingMessage(for: error).contains(canary))
+        XCTAssertEqual(pairingMessage(for: error), SecureRequestError.transportMessage)
+        let (message, code) = AuraConversationPlugin.errorCode(error)
+        XCTAssertFalse(message.contains(canary))
+        XCTAssertEqual(code, "network")
+    }
+}
+
 // MARK: - G-4 certificate validation against a real TLS server
 
 final class CertificateValidationTests: XCTestCase {

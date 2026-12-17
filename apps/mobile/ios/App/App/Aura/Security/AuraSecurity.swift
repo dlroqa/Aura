@@ -236,9 +236,18 @@ enum SecureRequestError: Error, Equatable {
         case .unauthorized: "The server rejected this device's credential (revoked or invalid)."
         case .redirectRefused(let status): "The server answered with a redirect (HTTP \(status)); Aura does not follow redirects with credentials."
         case .http(let status): "Server error (HTTP \(status))."
-        case .transport(_, let message): message
+        case .transport: Self.transportMessage
         case .invalidResponse: "Unexpected response (not an Aura server)."
         }
+    }
+
+    /// R-2 item E: one fixed, content-free text for every transport failure. The system's
+    /// `localizedDescription` may name the host or URL, and `message` crosses into the WebView (the
+    /// pairing screen shows it), so it is never used; the numeric code keeps the classification.
+    static let transportMessage = "The Aura server could not be reached. Check the connection and try again."
+
+    static func transportFailure(_ error: URLError) -> SecureRequestError {
+        .transport(code: error.errorCode, message: transportMessage)
     }
 }
 
@@ -294,7 +303,7 @@ final class SecureServerClient {
         do {
             (data, response) = try await session.data(for: request)
         } catch let error as URLError {
-            throw SecureRequestError.transport(code: error.errorCode, message: error.localizedDescription)
+            throw SecureRequestError.transportFailure(error)
         }
         guard let http = response as? HTTPURLResponse else { throw SecureRequestError.invalidResponse }
         switch http.statusCode {
