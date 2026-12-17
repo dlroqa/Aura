@@ -843,6 +843,12 @@ device. The D-A2 conversation is unchanged in content. **Limitations:** exact st
 character-by-character audit of the reply as rendered on the iPhone; it does not establish credential-file integrity
 (3-6).
 
+**3-6 credential integrity (owner-run, read-only): PASS.** `credential hash exit 0 | valid hash lines 2 | stderr bytes
+0`; full SHA-256 of `tokens.json`: MATCH; `device-auth.json`: MATCH, against the 2a-4 baseline (compared privately;
+no hash displayed). **Limitation:** matching hashes show integrity at the measured points (2a-4, 2d-7, 3-6), not that
+no temporary change occurred between them.
+
+
 
 
 
