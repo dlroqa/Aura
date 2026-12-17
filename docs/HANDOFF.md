@@ -606,6 +606,16 @@ the zero API/non-API/other counts, but the window was not observed continuously.
 0`; no unexpected handler or public exposure. **Step 2 closure held** by the owner pending review of the stable
 health-count observation; optional per-hour diagnostic approved (read-only). Step 3 not authorised.
 
+**Supplementary diagnostic — stable health checks per UTC hour (owner-approved, read-only; owner-run,
+2026-12-17).** Revised for date rollover (full-timestamp epoch arithmetic, hourly buckets T1 → run time; tested here
+same-day and midnight/year-crossing in mawk 1.3.4 and busybox awk; macOS awk not tested here). Window
+`2026-12-16T13:21:05Z` → `2026-12-17T00:02:50Z` (38,505 s); 256 successful checks vs ≈ 1,283 if continuous at 30 s;
+**18 gaps > 90 s**; docker exit 0, awk exit 0. Hourly (UTC): 13:00 34 · 14:00 52 · 15:00 2 · 16:00 44 · 17:00 0 ·
+18:00 4 · 19:00 63 · 20:00 2 · 21:00 3 · 22:00 4 · 23:00 42 · 00:00 (17 Dec) 6. Longest: `16:52:32Z → 18:03:00Z`
+(4,228 s) and `20:34:52Z → 21:46:05Z` (4,273 s). **Recorded as observation gaps, not confirmed server downtime;** no
+cause attributed. Scheduled 2d checks 1–10 stay PASS; Step 2 closure held pending a read-only `pmset` sleep/wake
+correlation (owner-approved). Step 3 not authorised.
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;
