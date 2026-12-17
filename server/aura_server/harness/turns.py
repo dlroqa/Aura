@@ -31,6 +31,7 @@ import logging
 import time
 from collections import OrderedDict, deque
 from collections.abc import Callable
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -466,21 +467,28 @@ class TurnManager:
                     calls: list[ToolCallRequested] = []
                     round_text: list[str] = []
                     finish = None
-                    async for event in guarded_stream(adapter, request, timeouts, self.clock):
-                        if isinstance(event, TextDelta):
-                            if reply_chars + len(event.text) > self.limits.max_reply_chars:
-                                finish = "length"
-                                break
-                            reply_chars += len(event.text)
-                            text.append(event.text)
-                            round_text.append(event.text)
-                            await emit(Delta(event.text))
-                        elif isinstance(event, ToolCallRequested):
-                            calls.append(event)
-                        elif isinstance(event, Completed):
-                            finish, usage = event.finish_reason, event.usage
-                        elif isinstance(event, Failed):
-                            failure = event.code
+                    # Closed deterministically on every exit (break, error, cancel) before the terminal
+                    # is committed: the adapter has closed and can produce no further output (KI-043).
+                    upstream = guarded_stream(adapter, request, timeouts, self.clock)
+                    async with aclosing(upstream) as events:
+                        async for event in events:
+                            if turn.cancel_code is not None:
+                                # R-2 item C: the adapter suppressed the cancellation; stop consuming.
+                                raise asyncio.CancelledError
+                            if isinstance(event, TextDelta):
+                                if reply_chars + len(event.text) > self.limits.max_reply_chars:
+                                    finish = "length"
+                                    break
+                                reply_chars += len(event.text)
+                                text.append(event.text)
+                                round_text.append(event.text)
+                                await emit(Delta(event.text))
+                            elif isinstance(event, ToolCallRequested):
+                                calls.append(event)
+                            elif isinstance(event, Completed):
+                                finish, usage = event.finish_reason, event.usage
+                            elif isinstance(event, Failed):
+                                failure = event.code
                     if failure is not None or finish == "length" or not calls:
                         break
                     if not tools_now:
@@ -520,6 +528,10 @@ class TurnManager:
                 failure = ErrorCode.STREAM_INTERRUPTED
         finally:
             turn.broker.cancel_all()
+        if turn.cancel_code is not None and not cancelled:
+            # R-2 item C: the cancellation was swallowed (an adapter contract violation) and the stream
+            # still ended; the stop reason wins over the ordinary completion or failure.
+            cancelled, failure = True, turn.cancel_code
         content = "".join(text)
         terminal: TurnCompleted | TurnFailed
         if cancelled:

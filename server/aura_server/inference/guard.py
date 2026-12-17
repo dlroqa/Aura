@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 
@@ -37,7 +37,7 @@ async def guarded_stream(
     request: InferenceRequest,
     timeouts: Timeouts,
     clock: Callable[[], float] = time.monotonic,
-) -> AsyncIterator[Event]:
+) -> AsyncGenerator[Event]:
     """Yields the adapter's events; always ends with exactly one ``Completed`` or ``Failed``."""
     deadline = clock() + timeouts.total
     for attempt in range(1, MAX_ATTEMPTS + 1):
