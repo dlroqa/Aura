@@ -831,6 +831,19 @@ Full diff against the 2d snapshot: only lines 6–8 changed, `diff exit 1`. The 
 corroborates the phone observation and the 20.677 s server duration. **Limitation:** aggregate counts and statuses do
 not establish exact message content, per-conversation association or credential-file integrity (3-5c, 3-6).
 
+**3-5c exact content and association (owner-run, read-only): PASS — Step 3-5 PASS.** Single-line `python -I -c` in
+the dev container, database opened `mode=ro`; expected replies built from the candidate's own `named_script("default")`
+/ `named_script("slow")` joined as stored (`turns.py:348`) plus `(context: 2 messages, 1 from the user)`; output only
+fixed labels with MATCH/MISMATCH; stderr kept privately (tested here against a synthetic database: correct → all
+MATCH; tampered → exactly the affected checks MISMATCH; no text or ids printed). Result: **19/19 MATCH**, 0 MISMATCH,
+`CONTENT-CHECK-DONE`, `exec exit 0 | stderr bytes 0`: conversations exactly `synthetic` + `synthetic-slow`; for each,
+exactly 2 messages, user then assistant, same turn, both `complete`, exact user text (`Synthetic check one` / `…two`),
+exact reply, finish `stop` with no error code, message profiles = conversation profile, both from the one enrolled
+device. The D-A2 conversation is unchanged in content. **Limitations:** exact stored content is not a
+character-by-character audit of the reply as rendered on the iPhone; it does not establish credential-file integrity
+(3-6).
+
+
 
 
 
