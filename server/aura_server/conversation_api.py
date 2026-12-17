@@ -45,6 +45,7 @@ from .harness.turns import (
     TurnManager,
     TurnRejectedError,
     TurnStarted,
+    ended_outcome,
 )
 from .inference.providers import ProviderRegistry, ProviderUnavailableError, build_adapter
 from .proofs import VerifiedProof
@@ -264,12 +265,22 @@ def register(
 
     @api_route(app, turn_path + "/cancel", AccessClass.SENSITIVE, methods=("POST",))
     async def cancel_turn(conversation_id: str, turn_id: str, request: Request) -> Response:
-        storage()
-        turn = owned_turn(turn_id, conversation_id, device_of(request))
+        # A genuinely active turn is cancelled (202, unchanged). R-2 item D: the device's own turn whose
+        # terminal is already committed, or that recently ended legitimately, answers 409 turn_ended,
+        # so the client keeps reading the authoritative terminal event instead of showing "stopped".
+        # Every other case (unknown, other conversation or device, security stop, evicted) → 404.
+        _, manager, _ = storage()
+        device = device_of(request)
+        turn = owned_turn(turn_id, conversation_id, device)
         if turn is None:
-            return error_response(ErrorCode.NOT_FOUND)
-        turn.cancel(ErrorCode.CANCELLED)
-        return JSONResponse({"cancelled": True}, status_code=202)
+            outcome = manager.ended(turn_id, conversation_id, device.id)
+        elif turn.cancel(ErrorCode.CANCELLED) or turn.committed_terminal is None:
+            return JSONResponse({"cancelled": True}, status_code=202)
+        else:
+            outcome = ended_outcome(turn, turn.committed_terminal)
+        if outcome is EndedOutcome.ENDED:
+            return error_response(ErrorCode.TURN_ENDED)
+        return error_response(ErrorCode.NOT_FOUND)
 
     @api_route(app, turn_path + "/tool-results/{call_id}", AccessClass.SENSITIVE, methods=("POST",))
     async def tool_result(
