@@ -792,6 +792,35 @@ so that segment was shown as `<id>`; at `54cb67e` the only POST routes of that s
 `…/cancel` and `…/tool-results/{call_id}` (`conversation_api.py`), and `RENEW_INTERVAL = 5.0` s (`leases.py:35`)
 makes 3–4 renewals plausible for a ≈ 20.7 s turn — identification left to 3-4 (not assumed).
 
+**3-4 authentication audit and HTTP timeline since T2 (owner-run, read-only): PASS on its observed criteria; 3-3
+closed PASS.** Allow-list filter (12 fixed refusal reasons from `proofs.py`; key kind `unlock`/`presence`; route
+shapes with `lease`/`cancel`/`tool-results` named; phase `pre`/`STREAM`/`post` against the 3-2 turn timestamps; no
+ids, raw paths or unknown text printed; tested here in mawk and busybox awk). Summary: `denied unknown/expired epoch:
+5 | other denied: 0 | allowed unlock: 11 | allowed presence: 0 | other kinds: 0 | recovered by next same-route allow:
+5 | unmatched: 0 | double denials: 0 | other auth lines: 0 | non-API requests: 0`; docker exit 0, awk exit 0.
+
+| # | Route | 403 (HTTP) | 200 after the `unlock` retry (HTTP) | Recovery (agent-recomputed) |
+| --- | --- | --- | --- | --- |
+| 1 | `GET /api/conversations` | 00:29:48.313965882Z | 00:29:48.412061632Z | 98.096 ms |
+| 2 | `GET /api/conversations/<id>` | 00:39:49.826155924Z | 00:39:49.998397049Z | 172.241 ms |
+| 3 | `GET /api/conversations` | 00:40:03.268957805Z | 00:40:03.439337250Z | 170.379 ms |
+| 4 | `GET /api/conversations/<id>` | 00:40:28.052325970Z | 00:40:28.144901845Z | 92.576 ms |
+| 5 | `GET /api/conversations` | 00:41:18.049046256Z | 00:41:18.148709632Z | 99.663 ms |
+
+Each: `DENIED … | unknown or expired epoch` → HTTP 403 → `ALLOWED … | unlock key <- retry of denial` → HTTP 200; all
+`post` (after the turn ended), on ordinary non-challenge reads (History browsing) — the permitted §4.4 case,
+positively identified. Mean recovery 126.591 ms (range 92.6–172.2 ms; D-A2 measured 65–183 ms; KI-041). **Lease
+renewals identified:** the three longer POSTs are `…/turns/<id>/lease`, phase `STREAM`, `unlock` key, HTTP 200 at
+00:29:12.525650212Z, 00:29:17.770820923Z, 00:29:23.161627217Z (5.460 s, 10.705 s, 16.096 s after turn start;
+`RENEW_INTERVAL` 5 s). Create (`201`) and turn (`200`) were `unlock`-authenticated with no preceding refusal.
+**Consistency (agent):** 11 `unlock` allows = create 1 + turn 1 + lease 3 + 6 successful GETs (5 of them retries);
+12 × 2xx = 11 + `GET /api/session`, a `GENERAL` route that needs only the bearer token and so has no proof audit line
+(`app.py:174`, `auth.py` `REQUIRES_PROOF` branch, VERIFIED FACT at `54cb67e`). **Limitations:** retries are paired
+by chronological same-route order, not by a unique request id; three successful renewals do not demonstrate lease
+expiry, lock enforcement, revocation or any other security property (M1-6, M1-7, M1-9 remain); no presence-key
+operation was exercised.
+
+
 
 
 
