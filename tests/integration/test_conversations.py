@@ -1308,3 +1308,132 @@ def test_ki043_a_late_renewal_from_another_device_does_not_touch_the_owners_turn
 
     other, cancel_code, busy = run(tmp_path, scenario, script="stall")
     assert other == (404, "not_found") and cancel_code is None and busy
+
+
+# --- R-2 item D: Stop after the terminal is committed (cancel route) ---
+
+
+async def cancel(client: support.RawClient, cid: str, turn_id: str) -> tuple[int, Any]:
+    r = await client.request("POST", f"/api/conversations/{cid}/turns/{turn_id}/cancel", {})
+    return r.status, await r.json()
+
+
+class FinalWriteGate:
+    """Holds the next ``database.run`` call (installed once the turn's setup is done, so the next call
+    is the turn's final write) until released."""
+
+    def __init__(self, env: Env) -> None:
+        self.database = env.app.state.turns.database
+        self.real = self.database.run
+        self.entered, self.release = asyncio.Event(), asyncio.Event()
+        self.database.run = self.run
+
+    async def run(self, fn: Callable[[Any], Any]) -> Any:
+        self.database.run = self.real
+        self.entered.set()
+        await self.release.wait()
+        return await self.real(fn)
+
+
+def test_ki043_stop_after_the_commit_answers_turn_ended_and_the_terminal_still_arrives(
+    tmp_path: Path,
+) -> None:
+    """REGRESSION (item D): a Stop that reaches the server after the turn's outcome is committed (here a
+    first cancel, persistence held) answers 409 ``turn_ended`` (fixed body), the stream still delivers
+    the authoritative terminal, and after the end the record gives the same answer."""
+
+    async def scenario(env: Env) -> list[Any]:
+        fake_lease_clock(env)
+        cid, turn_id, stream, _ = await stalled_turn(env)
+        gate = FinalWriteGate(env)
+        first = await cancel(env.client, cid, turn_id)
+        await asyncio.wait_for(gate.entered.wait(), 2.0)
+        during = await cancel(env.client, cid, turn_id)
+        gate.release.set()
+        events = await rest_of(stream)
+        after = await cancel(env.client, cid, turn_id)
+        return [first, during, events, after]
+
+    first, during, events, after = run(tmp_path, scenario, script="stall")
+    assert first == (202, {"cancelled": True})
+    expected = {
+        "error": {"code": "turn_ended", "message": "The reply has already ended.", "retryable": False}
+    }
+    assert during == (409, expected)
+    assert events is not None and events[-1] == (
+        "turn.failed",
+        {"error": {"code": "cancelled", "message": "The reply was cancelled.", "retryable": False}},
+    )
+    assert after == (409, expected)
+
+
+def test_ki043_stop_after_a_completed_reply_answers_turn_ended(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[str, tuple[int, Any]]:
+        cid, turn_id, events = await finished_turn(env)
+        return events[-1][0], await cancel(env.client, cid, turn_id)
+
+    last, (status, body) = run(tmp_path, scenario)
+    assert last == "turn.completed"
+    assert (status, body["error"]["code"]) == (409, "turn_ended")
+
+
+def test_ki043_stop_for_a_foreign_unknown_or_evicted_turn_stays_404(tmp_path: Path) -> None:
+    """GUARD (item D): ownership is checked first; byte-identical 404 for another device's or another
+    conversation's ended turn, an unknown turn and an evicted record."""
+
+    async def scenario(env: Env) -> list[tuple[int, Any]]:
+        cid, turn_id, _ = await finished_turn(env)
+        other_cid = await new_conversation(env)
+        answers = [
+            await cancel(env.client, cid, repository.new_id()),
+            await cancel(second_device(env), cid, turn_id),
+            await cancel(env.client, other_cid, turn_id),
+        ]
+        turns = env.app.state.turns
+        for n in range(turns_module.ENDED_TURN_MAX_PER_DEVICE):
+            synthetic = turns_module.ActiveTurn(f"t{n}", f"c{n}", env.client.device_id)
+            turns._record_ended(synthetic, turns_module.TurnCompleted("stop", 1))
+        answers.append(await cancel(env.client, cid, turn_id))
+        return answers
+
+    answers = run(tmp_path, scenario)
+    assert answers[0][0] == 404
+    assert all(a == answers[0] for a in answers)
+
+
+def test_ki043_stop_after_a_security_stop_is_never_turn_ended(tmp_path: Path) -> None:
+    """GUARD (item D): a lease-expired turn is not a legitimate end: its Stop answers 404 (in flight
+    while the write is held, and after the end); a revoked token gets 401 from the middleware."""
+
+    async def scenario(env: Env) -> list[Any]:
+        now = fake_lease_clock(env)
+        cid, turn_id, stream, deadline = await stalled_turn(env)
+        gate = FinalWriteGate(env)
+        now[0] = deadline
+        expired = await renew(env.client, cid, turn_id)  # stops the turn with lease_expired (KI-045)
+        await asyncio.wait_for(gate.entered.wait(), 2.0)
+        during = await cancel(env.client, cid, turn_id)
+        gate.release.set()
+        events = await rest_of(stream)
+        after = await cancel(env.client, cid, turn_id)
+        env.store.revoke(env.client.device_id, env.app.state.device_auth)
+        revoked = await cancel(env.client, cid, turn_id)
+        return [expired, during[0], events, after[0], revoked[0]]
+
+    expired, during, events, after, revoked = run(tmp_path, scenario, script="stall")
+    assert expired == (409, "lease_expired")
+    assert events is not None and events[-1][1]["error"]["code"] == "lease_expired"
+    assert (during, after, revoked) == (404, 404, 401)
+
+
+def test_ki043_stop_of_a_genuinely_active_turn_is_unchanged(tmp_path: Path) -> None:
+    """GUARD (item D): a Stop before the commit still cancels the turn (202, stored cancelled)."""
+
+    async def scenario(env: Env) -> tuple[tuple[int, Any], list[tuple[str, Any]] | None]:
+        fake_lease_clock(env)
+        cid, turn_id, stream, _ = await stalled_turn(env)
+        return await cancel(env.client, cid, turn_id), await rest_of(stream)
+
+    answer, events = run(tmp_path, scenario, script="stall")
+    assert answer == (202, {"cancelled": True})
+    assert events is not None and events[-1][1]["error"]["code"] == "cancelled"
