@@ -63,9 +63,16 @@ class LeaseManager:
         return lease.expires_at - self.clock()
 
     def renew(self, turn_id: str, anchor: float) -> float | None:
-        """Extends the lease; returns the remaining seconds, or None if the turn is not active."""
+        """Extends a live lease; returns the remaining seconds. Returns None if the turn is not active, is
+        already being cancelled, or its lease has expired (KI-045): an expired lease is never renewed; the
+        renewal stops the turn with ``lease_expired`` itself, in the same synchronous step (an existing
+        cancel reason is kept by ``ActiveTurn.cancel``)."""
         lease = self._leases.get(turn_id)
-        if lease is None or lease.turn.done:
+        if lease is None or lease.turn.done or lease.turn.cancel_code is not None:
+            return None
+        if self.clock() >= lease.expires_at:  # the watcher's own predicate
+            log.info("turn %s: lease expired (renewal refused)", turn_id)
+            lease.turn.cancel(ErrorCode.LEASE_EXPIRED)
             return None
         lease.expires_at = max(lease.expires_at, self._expiry(anchor))
         return lease.expires_at - self.clock()
