@@ -34,10 +34,11 @@ from .access import AccessClass, api_route
 from .auth import Device
 from .errors import ErrorCode, error_body, error_response
 from .harness import repository
-from .harness.leases import RENEW_INTERVAL, LeaseManager
+from .harness.leases import RENEW_INTERVAL, LeaseManager, refusal_for
 from .harness.turns import (
     ActiveTurn,
     Delta,
+    EndedOutcome,
     TurnCompleted,
     TurnEvent,
     TurnFailed,
@@ -236,15 +237,27 @@ def register(
 
     turn_path = "/api/conversations/{conversation_id}/turns/{turn_id}"
 
+    def ended_answer(outcome: EndedOutcome | None) -> Response:
+        if outcome is EndedOutcome.LEASE_EXPIRED:
+            return error_response(ErrorCode.LEASE_EXPIRED)
+        if outcome is EndedOutcome.ENDED:
+            return error_response(ErrorCode.TURN_ENDED)
+        return error_response(ErrorCode.NOT_FOUND)
+
     @api_route(app, turn_path + "/lease", AccessClass.SENSITIVE, methods=("POST",))
     async def renew_lease(conversation_id: str, turn_id: str, request: Request) -> Response:
-        _, _, lease_manager = storage()
-        if owned_turn(turn_id, conversation_id, device_of(request)) is None:
-            return error_response(ErrorCode.NOT_FOUND)
+        # KI-043 (ADR-0014 §4 rev. 2.2/2.3): own active turn → 200; own ended or committed turn →
+        # 409 turn_ended / 409 lease_expired; anything else (unknown, other conversation or device,
+        # expired or evicted record, revoked) → the existing 404. Ownership is checked first.
+        _, manager, lease_manager = storage()
+        device = device_of(request)
+        turn = owned_turn(turn_id, conversation_id, device)
+        if turn is None:
+            return ended_answer(manager.ended(turn_id, conversation_id, device.id))
         remaining = lease_manager.renew(turn_id, anchor=proof_of(request).epoch_issued_at)
-        if remaining is None:
-            return error_response(ErrorCode.NOT_FOUND)
-        return JSONResponse({"lease_expires_in": round(remaining, 1), "renew_interval": RENEW_INTERVAL})
+        if remaining is not None:
+            return JSONResponse({"lease_expires_in": round(remaining, 1), "renew_interval": RENEW_INTERVAL})
+        return error_response(refusal_for(turn, lease_manager.remaining(turn_id)))
 
     @api_route(app, turn_path + "/cancel", AccessClass.SENSITIVE, methods=("POST",))
     async def cancel_turn(conversation_id: str, turn_id: str, request: Request) -> Response:

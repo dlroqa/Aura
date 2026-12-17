@@ -42,6 +42,7 @@ class ErrorCode(StrEnum):
     PROVIDER_MISCONFIGURED = "provider_misconfigured"
     STREAM_INTERRUPTED = "stream_interrupted"
     TURN_DEADLINE = "turn_deadline"
+    TURN_ENDED = "turn_ended"
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,9 @@ SPECS: dict[ErrorCode, ErrorSpec] = {
     ),
     ErrorCode.STREAM_INTERRUPTED: ErrorSpec(502, "The reply was interrupted.", True),
     ErrorCode.TURN_DEADLINE: ErrorSpec(504, "The reply took too long and was stopped.", True),
+    # Lease renewal and cancel only (KI-043): the device's own turn has already ended (or its outcome is
+    # committed); nothing to renew or stop. The terminal event follows on the stream.
+    ErrorCode.TURN_ENDED: ErrorSpec(409, "The reply has already ended.", False),
 }
 
 

@@ -7,6 +7,7 @@ Real SQLite in a temporary directory, the deterministic fake adapter, synthetic 
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
@@ -20,11 +21,17 @@ import pytest
 from aura_server.errors import ErrorCode
 from aura_server.harness import repository
 from aura_server.harness.context import SYSTEM_PROMPT, assemble
-from aura_server.harness.leases import LeaseManager
+from aura_server.harness.leases import LeaseManager, refusal_for
 from aura_server.harness.repository import MessageRow
 from aura_server.harness.turns import (
+    ENDED_FAILURE_CODES,
+    ENDED_TURN_MAX,
+    ENDED_TURN_MAX_PER_DEVICE,
+    ENDED_TURN_TTL,
     ActiveTurn,
     Delta,
+    EndedOutcome,
+    EndedTurn,
     Limits,
     RateLimiter,
     TurnCompleted,
@@ -33,6 +40,7 @@ from aura_server.harness.turns import (
     TurnManager,
     TurnRejectedError,
     TurnStarted,
+    ended_outcome,
 )
 from aura_server.inference import (
     Capabilities,
@@ -1067,3 +1075,552 @@ def test_lease_watcher_still_stops_a_revoked_device_after_a_device_check_error(t
             await leases.close()
 
     assert _terminals(run(tmp_path, scenario)) == [TurnFailed(ErrorCode.UNAUTHORIZED)]
+
+
+# --- KI-043 committed terminal: deterministic ordering (A3 round 4, adapted to the approved contract) ---
+#
+# Ordering is controlled with a queue-driven adapter, a held assistant write (the 4th ``database.run``
+# of a turn: conversation check, history, user message, assistant message) and an injected lease clock.
+# ``OrderingEnv.renew`` and ``.cancel_answer`` follow the routes' decisions exactly (``refusal_for`` and
+# the ended-turn record). Every wait is bounded; a timeout fails the test.
+
+ORDER_TIMEOUTS = Timeouts(first_event=600, idle=600, total=600)
+ORDER_WAIT = 2.0
+
+
+class QueueAdapter:
+    """Synthetic upstream that yields whatever the test puts in ``q`` and ends after ``Completed``."""
+
+    def __init__(self) -> None:
+        self.q: asyncio.Queue[Event] = asyncio.Queue()
+        self.closed = 0
+
+    def capabilities(self) -> Capabilities:
+        return Capabilities()
+
+    def stream_chat(self, request: InferenceRequest) -> AsyncGenerator[Event]:
+        return self._gen()
+
+    async def _gen(self) -> AsyncGenerator[Event]:
+        try:
+            while True:
+                event = await self.q.get()
+                yield event
+                if isinstance(event, Completed):
+                    return
+        finally:
+            self.closed += 1
+
+
+class HeldWrite:
+    """Holds the ``hold``-th ``database.run`` call until ``release`` is set; optionally makes it raise."""
+
+    def __init__(self, database: AsyncDatabase, hold: int = 4, fail: bool = False) -> None:
+        self.real = database.run
+        self.n, self.hold, self.fail = 0, hold, fail
+        self.entered, self.release = asyncio.Event(), asyncio.Event()
+
+    async def run(self, fn: Callable[[Any], Any]) -> Any:
+        self.n += 1
+        if self.n == self.hold:
+            self.entered.set()
+            await self.release.wait()
+            if self.fail:
+                raise OSError("synthetic storage failure")
+        return await self.real(fn)
+
+
+class OrderingEnv:
+    def __init__(self, tmp_path: Path, fail_write: bool = False) -> None:
+        self.database = AsyncDatabase(tmp_path / "aura.db")
+        self.database.open_sync()
+        self.gate = HeldWrite(self.database, fail=fail_write)
+        self.valid = {"d": True}
+        self.turns = TurnManager(self.database, device_valid=lambda d: self.valid[d])
+        self.now = [1_000.0]
+        self.leases = LeaseManager(
+            self.turns, lambda d: self.valid[d], clock=lambda: self.now[0], lease=20.0, tick=1_000.0
+        )
+        self.adapter = QueueAdapter()
+
+    async def start(self) -> ActiveTurn:
+        self.cid = (await self.gate.real(lambda db: repository.create_conversation(db, None))).id
+        self.database.run = self.gate.run  # type: ignore[method-assign]
+        self.turn = await self.turns.start(self.cid, "d", "synthetic", self.adapter, ORDER_TIMEOUTS)
+        self.leases.attach(self.turn, anchor=self.now[0])
+        await asyncio.sleep(0)  # the turn task is now suspended in the upstream
+        return self.turn
+
+    def renew(self) -> tuple[int, str]:
+        """The renewal route's decision after the ownership check (conversation_api.renew_lease)."""
+        if self.turns.get(self.turn.id) is None:
+            ended = self.turns.ended(self.turn.id, self.cid, "d")
+            if ended is None:
+                return 404, "not_found"
+            return 409, ended.value
+        if self.leases.renew(self.turn.id, anchor=self.now[0]) is not None:
+            return 200, "ok"
+        code = refusal_for(self.turn, self.leases.remaining(self.turn.id))
+        return (404 if code is ErrorCode.NOT_FOUND else 409), code.value
+
+    async def held(self) -> None:
+        await asyncio.wait_for(self.gate.entered.wait(), ORDER_WAIT)
+
+    async def finish(self) -> list[TurnEvent]:
+        self.gate.release.set()
+        events: list[TurnEvent] = []
+        while (event := await asyncio.wait_for(self.turn.events.get(), ORDER_WAIT)) is not None:
+            events.append(event)
+        return events
+
+    async def close(self) -> None:
+        self.gate.release.set()
+        await self.leases.close()
+        await self.turns.cancel_all_and_wait()
+        self.database.close()
+
+
+def run_ordering[T](
+    tmp_path: Path, scenario: Callable[[OrderingEnv], Awaitable[T]], fail_write: bool = False
+) -> T:
+    async def main() -> T:
+        env = OrderingEnv(tmp_path, fail_write)
+        await env.start()
+        try:
+            return await scenario(env)
+        finally:
+            await env.close()
+
+    return asyncio.run(main())
+
+
+def test_ki043_renewal_before_a_cancel_is_renewed(tmp_path: Path) -> None:
+    async def scenario(env: OrderingEnv) -> tuple[tuple[int, str], list[TurnEvent]]:
+        before = env.renew()
+        env.turn.cancel()
+        return before, await env.finish()
+
+    before, events = run_ordering(tmp_path, scenario)
+    assert before == (200, "ok") and events[-1] == TurnFailed(ErrorCode.CANCELLED)
+
+
+def test_ki043_renewal_after_a_cancel_request_before_the_irreversible_point_is_refused(
+    tmp_path: Path,
+) -> None:
+    """Same event-loop step as the cancel (the turn task has not resumed): not yet irreversible, so the
+    existing refusal (404), never 200 and never ``turn_ended``."""
+
+    async def scenario(env: OrderingEnv) -> tuple[tuple[int, str], object, list[TurnEvent]]:
+        env.turn.cancel()
+        same_step, committed = env.renew(), env.turn.committed_terminal
+        return same_step, committed, await env.finish()
+
+    same_step, committed, events = run_ordering(tmp_path, scenario)
+    assert committed is None
+    assert same_step == (404, "not_found")
+    assert events[-1] == TurnFailed(ErrorCode.CANCELLED)
+
+
+def test_ki043_renewal_after_the_irreversible_point_says_turn_ended_without_extending(tmp_path: Path) -> None:
+    async def scenario(env: OrderingEnv) -> tuple[tuple[int, str], float | None, list[TurnEvent]]:
+        env.turn.cancel()
+        await env.held()  # committed, persistence held
+        answer, left = env.renew(), env.leases.remaining(env.turn.id)
+        return answer, left, await env.finish()
+
+    answer, left, events = run_ordering(tmp_path, scenario)
+    assert answer == (409, "turn_ended")
+    assert left == pytest.approx(20.0), "the lease was extended after the terminal was committed"
+    assert events[-1] == TurnFailed(ErrorCode.CANCELLED)
+
+
+def test_ki043_renewal_after_the_turn_ended_answers_from_the_record(tmp_path: Path) -> None:
+    async def scenario(env: OrderingEnv) -> tuple[list[TurnEvent], tuple[int, str]]:
+        env.turn.cancel()
+        events = await env.finish()
+        return events, env.renew()
+
+    events, answer = run_ordering(tmp_path, scenario)
+    assert events[-1] == TurnFailed(ErrorCode.CANCELLED)
+    assert answer == (409, "turn_ended")
+
+
+def test_ki043_a_cancel_after_the_completion_was_committed_is_not_applied(tmp_path: Path) -> None:
+    """A3 X1 under the approved contract: the completion is committed first; a cancel landing during
+    persistence is not applied (False, reason unchanged), cannot replace the terminal, and the lease
+    can no longer be renewed (409 ``turn_ended``, no extension, even without a cancel reason)."""
+
+    async def scenario(
+        env: OrderingEnv,
+    ) -> tuple[bool, ErrorCode | None, tuple[int, str], float | None, list[TurnEvent], list[MessageRow]]:
+        env.adapter.q.put_nowait(TextDelta("Synthetic reply"))
+        env.adapter.q.put_nowait(Completed("stop"))
+        await env.held()
+        accepted = env.turn.cancel()
+        answer, left = env.renew(), env.leases.remaining(env.turn.id)
+        return (
+            accepted,
+            env.turn.cancel_code,
+            answer,
+            left,
+            await env.finish(),
+            await messages_of(env.turns, env.cid),
+        )
+
+    accepted, code, answer, left, events, rows = run_ordering(tmp_path, scenario)
+    assert accepted is False and code is None
+    assert isinstance(events[-1], TurnCompleted)
+    assert rows[-1].status == "complete" and rows[-1].content == "Synthetic reply"
+    assert answer == (409, "turn_ended") and left == pytest.approx(20.0)
+
+
+def test_ki043_output_ready_when_cancelled_is_never_delivered(tmp_path: Path) -> None:
+    async def scenario(env: OrderingEnv) -> tuple[list[TurnEvent], int]:
+        env.adapter.q.put_nowait(TextDelta("LATE"))
+        env.adapter.q.put_nowait(Completed("stop"))
+        env.turn.cancel()  # same step: the upstream's next item is ready but the task has not resumed
+        return await env.finish(), env.adapter.closed
+
+    events, closed = run_ordering(tmp_path, scenario)
+    assert events[-1] == TurnFailed(ErrorCode.CANCELLED)
+    assert not any(isinstance(e, Delta) for e in events)
+    assert closed == 1
+
+
+def test_ki043_cancel_then_revocation_keeps_the_reason_and_records_nothing(tmp_path: Path) -> None:
+    async def scenario(env: OrderingEnv) -> tuple[ErrorCode | None, list[TurnEvent], EndedOutcome | None]:
+        env.turn.cancel()
+        await env.held()
+        env.valid["d"] = False
+        env.turns.cancel_device("d", ErrorCode.UNAUTHORIZED)
+        events = await env.finish()
+        env.valid["d"] = True  # even with a valid token afterwards: nothing was recorded
+        return env.turn.cancel_code, events, env.turns.ended(env.turn.id, env.cid, "d")
+
+    code, events, ended = run_ordering(tmp_path, scenario)
+    assert code is ErrorCode.CANCELLED and events[-1] == TurnFailed(ErrorCode.CANCELLED)
+    assert ended is None
+    # HTTP: a revoked token gets 401 from the middleware before any of these decisions.
+
+
+def test_ki043_cancel_then_the_lease_deadline_answers_lease_expired(tmp_path: Path) -> None:
+    async def scenario(env: OrderingEnv) -> tuple[tuple[int, str], ErrorCode | None, list[TurnEvent]]:
+        env.turn.cancel()
+        await env.held()
+        env.now[0] += 20.0  # exactly the deadline
+        return env.renew(), env.turn.cancel_code, await env.finish()
+
+    answer, code, events = run_ordering(tmp_path, scenario)
+    assert answer == (409, "lease_expired")  # the security refusal stays authoritative
+    assert code is ErrorCode.CANCELLED and events[-1] == TurnFailed(ErrorCode.CANCELLED)
+
+
+def test_ki043_lease_deadline_then_cancel_stays_lease_expired(tmp_path: Path) -> None:
+    async def scenario(
+        env: OrderingEnv,
+    ) -> tuple[tuple[int, str], tuple[int, str], list[TurnEvent], tuple[int, str]]:
+        env.now[0] += 20.0
+        first = env.renew()  # KI-045: stops the turn with lease_expired synchronously
+        env.turn.cancel()  # a user cancel afterwards does not replace it
+        second = env.renew()
+        events = await env.finish()
+        return first, second, events, env.renew()
+
+    first, second, events, after = run_ordering(tmp_path, scenario)
+    assert first == second == after == (409, "lease_expired")
+    assert events[-1] == TurnFailed(ErrorCode.LEASE_EXPIRED)
+
+
+def test_ki043_lease_expiry_after_the_commit_is_answered_consistently(tmp_path: Path) -> None:
+    """The watcher's expiry after the irreversible point is recorded without replacing the committed
+    completion: renewals answer ``lease_expired`` both before and after the release (no ``turn_ended``
+    once the lease lapsed), while the stored and delivered outcome stays the committed one."""
+
+    async def scenario(env: OrderingEnv) -> tuple[bool, tuple[int, str], list[TurnEvent], tuple[int, str]]:
+        env.adapter.q.put_nowait(Completed("stop"))
+        await env.held()
+        accepted = env.turn.cancel(ErrorCode.LEASE_EXPIRED)  # what the watcher does at the deadline
+        env.now[0] += 20.0
+        before = env.renew()
+        events = await env.finish()
+        return accepted, before, events, env.renew()
+
+    accepted, before, events, after = run_ordering(tmp_path, scenario)
+    assert accepted is False
+    assert isinstance(events[-1], TurnCompleted)
+    assert before == after == (409, "lease_expired")
+
+
+def test_ki043_committed_terminal_does_not_mean_persisted(tmp_path: Path) -> None:
+    """The flag is set before persistence; when the write then fails, the terminal event reports the
+    storage failure (never a false completion) and the end is still recorded as legitimate."""
+
+    async def scenario(env: OrderingEnv) -> tuple[object, list[TurnEvent], tuple[int, str]]:
+        env.adapter.q.put_nowait(TextDelta("Synthetic reply"))
+        env.adapter.q.put_nowait(Completed("stop"))
+        await env.held()
+        committed = env.turn.committed_terminal
+        return committed, await env.finish(), env.renew()
+
+    committed, events, answer = run_ordering(tmp_path, scenario, fail_write=True)
+    assert isinstance(committed, TurnCompleted)
+    assert events[-1] == TurnFailed(ErrorCode.STORAGE_UNAVAILABLE)
+    assert not any(isinstance(e, TurnCompleted) for e in events)
+    assert answer == (409, "turn_ended")
+
+
+def test_ki043_cleanup_after_the_commit_is_bounded_and_idempotent(tmp_path: Path) -> None:
+    """Repeated stop requests of every kind after the commit change nothing and the turn still ends
+    exactly once, released, with its lease watcher gone."""
+
+    async def scenario(env: OrderingEnv) -> tuple[list[bool], list[TurnEvent], bool, float | None]:
+        env.adapter.q.put_nowait(Completed("stop"))
+        await env.held()
+        answers = [env.turn.cancel(code) for code in (ErrorCode.CANCELLED, ErrorCode.CANCELLED)]
+        events = await env.finish()
+        answers.append(env.turn.cancel())  # after the end
+        await env.leases.close()
+        return answers, events, env.turns.busy(env.cid), env.leases.remaining(env.turn.id)
+
+    answers, events, busy, left = run_ordering(tmp_path, scenario)
+    assert answers == [False, False, False]
+    assert len(_terminals(list(events))) == 1 and isinstance(events[-1], TurnCompleted)
+    assert busy is False and left is None
+
+
+# --- KI-043 ended-turn records: limits, privacy and invalidation (B2 round 4) ---
+
+STALL_SCRIPT = FakeScript(deltas=(), failure=FakeFailure.STALL)
+
+
+def _record(turns: TurnManager, n: int, device: str) -> ActiveTurn:
+    """Records a synthetic ended turn through the production insertion point."""
+    turn = ActiveTurn(f"{device}-{n}", f"c-{device}-{n}", device)
+    turns._record_ended(turn, TurnCompleted("stop", 1))
+    return turn
+
+
+def _bare_manager(tmp_path: Path, **kwargs: Any) -> tuple[AsyncDatabase, TurnManager]:
+    database = AsyncDatabase(tmp_path / "aura.db")
+    database.open_sync()
+    return database, TurnManager(database, **kwargs)
+
+
+def test_ki043_per_device_cap_evicts_that_devices_oldest_record_first(tmp_path: Path) -> None:
+    database, turns = _bare_manager(tmp_path)
+    try:
+        ended = [_record(turns, n, "d") for n in range(ENDED_TURN_MAX_PER_DEVICE + 1)]
+        other = _record(turns, 0, "e")
+        assert turns.ended(ended[0].id, ended[0].conversation_id, "d") is None  # evicted before its TTL
+        assert turns.ended(ended[1].id, ended[1].conversation_id, "d") is EndedOutcome.ENDED
+        assert turns.ended(ended[-1].id, ended[-1].conversation_id, "d") is EndedOutcome.ENDED
+        assert turns.ended(other.id, other.conversation_id, "e") is EndedOutcome.ENDED
+        assert len(turns._ended_by_device["d"]) == ENDED_TURN_MAX_PER_DEVICE == 128
+    finally:
+        database.close()
+
+
+def test_ki043_global_cap_evicts_the_globally_oldest_record_first(tmp_path: Path) -> None:
+    database, turns = _bare_manager(tmp_path)
+    try:
+        ended = [_record(turns, n, f"dev{n // 100}") for n in range(ENDED_TURN_MAX + 1)]
+        assert len(turns._ended) == ENDED_TURN_MAX == 1024
+        assert sum(len(v) for v in turns._ended_by_device.values()) == ENDED_TURN_MAX
+        first, second, last = ended[0], ended[1], ended[-1]
+        assert turns.ended(first.id, first.conversation_id, first.device_id) is None
+        assert turns.ended(second.id, second.conversation_id, second.device_id) is EndedOutcome.ENDED
+        assert turns.ended(last.id, last.conversation_id, last.device_id) is EndedOutcome.ENDED
+    finally:
+        database.close()
+
+
+def test_ki043_ttl_boundary_on_the_monotonic_clock_purges_the_record(tmp_path: Path) -> None:
+    now = [500.0]
+    database, turns = _bare_manager(tmp_path, clock=lambda: now[0])
+    try:
+        turn = _record(turns, 0, "d")
+        now[0] = 500.0 + ENDED_TURN_TTL - 0.001
+        assert turns.ended(turn.id, turn.conversation_id, "d") is EndedOutcome.ENDED
+        now[0] = 500.0 + ENDED_TURN_TTL
+        assert ENDED_TURN_TTL == 60.0
+        assert turns.ended(turn.id, turn.conversation_id, "d") is None
+        assert not turns._ended and not turns._ended_by_device  # purged, not just hidden
+    finally:
+        database.close()
+
+
+def test_ki043_record_is_bound_to_device_and_conversation(tmp_path: Path) -> None:
+    database, turns = _bare_manager(tmp_path)
+    try:
+        turn = _record(turns, 0, "d")
+        assert turns.ended(turn.id, turn.conversation_id, "e") is None
+        assert turns.ended(turn.id, "another-conversation", "d") is None
+        assert turns.ended("unknown", turn.conversation_id, "d") is None
+    finally:
+        database.close()
+
+
+@pytest.mark.parametrize("earlier", [None, ErrorCode.CANCELLED, ErrorCode.LEASE_EXPIRED])
+def test_ki043_revocation_purges_records_and_a_later_end_is_not_recorded(
+    tmp_path: Path, earlier: ErrorCode | None
+) -> None:
+    valid = {"d": True}
+    database, turns = _bare_manager(tmp_path, device_valid=lambda d: valid[d])
+
+    async def scenario() -> None:
+        cid1 = (await database.run(lambda db: repository.create_conversation(db, None))).id
+        cid2 = (await database.run(lambda db: repository.create_conversation(db, None))).id
+        done = await turns.start(cid1, "d", "x", FakeAdapter(), ORDER_TIMEOUTS)
+        await settle(done)
+        assert turns.ended(done.id, cid1, "d") is EndedOutcome.ENDED
+        live = await turns.start(cid2, "d", "x", FakeAdapter(scripts=(STALL_SCRIPT,)), ORDER_TIMEOUTS)
+        await asyncio.sleep(0.01)
+        if earlier is not None:
+            live.cancel(earlier)  # the earlier reason is kept by cancel_device
+        valid["d"] = False
+        turns.cancel_device("d", ErrorCode.UNAUTHORIZED)
+        assert turns.ended(done.id, cid1, "d") is None  # purged
+        await settle(live)
+        valid["d"] = True  # even with a valid token afterwards: nothing was recorded or resurrected
+        assert turns.ended(live.id, cid2, "d") is None
+        assert turns.ended(done.id, cid1, "d") is None
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        database.close()
+
+
+def test_ki043_no_record_or_answer_for_an_invalid_device(tmp_path: Path) -> None:
+    valid = {"d": False}
+    database, turns = _bare_manager(tmp_path, device_valid=lambda d: valid[d])
+
+    async def scenario() -> None:
+        cid = (await database.run(lambda db: repository.create_conversation(db, None))).id
+        turn = await turns.start(cid, "d", "x", FakeAdapter(), ORDER_TIMEOUTS)
+        await settle(turn)
+        valid["d"] = True
+        assert turns.ended(turn.id, cid, "d") is None
+        turn2 = await turns.start(cid, "d", "x", FakeAdapter(), ORDER_TIMEOUTS)
+        await settle(turn2)
+        assert turns.ended(turn2.id, cid, "d") is EndedOutcome.ENDED
+        valid["d"] = False
+        assert turns.ended(turn2.id, cid, "d") is None
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        database.close()
+
+
+def test_ki043_an_unreadable_token_store_fails_closed(tmp_path: Path) -> None:
+    def broken(_: str) -> bool:
+        raise OSError("synthetic")
+
+    database, turns = _bare_manager(tmp_path, device_valid=broken)
+
+    async def scenario() -> None:
+        cid = (await database.run(lambda db: repository.create_conversation(db, None))).id
+        turn = await turns.start(cid, "d", "x", FakeAdapter(), ORDER_TIMEOUTS)
+        assert isinstance(_terminals(await settle(turn))[-1], TurnCompleted)  # the turn still ends
+        assert turns.ended(turn.id, cid, "d") is None and not turns.busy(cid)
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        database.close()
+
+
+def test_ki043_a_turn_stopped_as_unauthorized_is_never_recorded(tmp_path: Path) -> None:
+    database, turns = _bare_manager(tmp_path)
+
+    async def scenario() -> None:
+        cid = (await database.run(lambda db: repository.create_conversation(db, None))).id
+        turn = await turns.start(cid, "d", "x", FakeAdapter(scripts=(STALL_SCRIPT,)), ORDER_TIMEOUTS)
+        await asyncio.sleep(0.01)
+        turn.cancel(ErrorCode.UNAUTHORIZED)  # without cancel_device: still never recorded
+        assert _terminals(await settle(turn)) == [TurnFailed(ErrorCode.UNAUTHORIZED)]
+        assert turns.ended(turn.id, cid, "d") is None
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        database.close()
+
+
+def test_ki043_lease_expired_outranks_a_completed_terminal() -> None:
+    turn = ActiveTurn("t", "c", "d", cancel_code=ErrorCode.LEASE_EXPIRED)
+    assert ended_outcome(turn, TurnCompleted("stop", 1)) is EndedOutcome.LEASE_EXPIRED
+
+
+@pytest.mark.parametrize("code", sorted(c for c in ErrorCode if c not in ENDED_FAILURE_CODES))
+def test_ki043_every_code_outside_the_allow_list_is_not_an_ordinary_end(code: ErrorCode) -> None:
+    """``lease_expired`` is answered only from the turn's own lease reason, never from a terminal code;
+    ``unauthorized`` and every other or future code fail closed."""
+    assert ended_outcome(ActiveTurn("t", "c", "d"), TurnFailed(code)) is None
+
+
+def test_ki043_the_allow_list_is_exactly_the_approved_one() -> None:
+    assert {c.value for c in ENDED_FAILURE_CODES} == {
+        "cancelled",
+        "turn_deadline",
+        "provider_unavailable",
+        "provider_timeout",
+        "provider_auth",
+        "provider_misconfigured",
+        "stream_interrupted",
+        "storage_full",
+        "storage_unavailable",
+    }
+
+
+def test_ki043_the_record_holds_ids_outcome_and_end_time_only() -> None:
+    assert [f.name for f in dataclasses.fields(EndedTurn)] == [
+        "turn_id",
+        "conversation_id",
+        "device_id",
+        "outcome",
+        "ended_at",
+    ]
+    assert not hasattr(EndedTurn("t", "c", "d", EndedOutcome.ENDED, 0.0), "__dict__")  # slots: no extras
+
+
+def test_ki043_records_do_not_survive_a_restart(tmp_path: Path) -> None:
+    database, turns = _bare_manager(tmp_path)
+
+    async def scenario() -> tuple[str, str]:
+        cid = (await database.run(lambda db: repository.create_conversation(db, None))).id
+        turn = await turns.start(cid, "d", "x", FakeAdapter(), ORDER_TIMEOUTS)
+        await settle(turn)
+        assert turns.ended(turn.id, cid, "d") is EndedOutcome.ENDED
+        return turn.id, cid
+
+    try:
+        turn_id, cid = asyncio.run(scenario())
+        assert TurnManager(database).ended(turn_id, cid, "d") is None  # same database, new process state
+    finally:
+        database.close()
+
+
+def test_ki043_record_is_written_in_the_same_step_as_the_release(tmp_path: Path) -> None:
+    """No instant at which the turn is neither active nor recorded (no await between the two)."""
+    database, turns = _bare_manager(tmp_path)
+    seen: list[tuple[bool, bool]] = []
+    original = turns._release
+
+    def spy(turn: ActiveTurn) -> None:
+        seen.append((turns.get(turn.id) is not None, turn.id in turns._ended))
+        original(turn)
+
+    turns._release = spy  # type: ignore[method-assign]
+
+    async def scenario() -> None:
+        cid = (await database.run(lambda db: repository.create_conversation(db, None))).id
+        turn = await turns.start(cid, "d", "x", FakeAdapter(), ORDER_TIMEOUTS)
+        await settle(turn)
+        assert seen == [(True, True)]
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        database.close()

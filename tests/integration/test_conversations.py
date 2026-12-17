@@ -29,6 +29,7 @@ from aura_server.app import create_app
 from aura_server.auth import TokenStore
 from aura_server.config import Settings
 from aura_server.harness import repository
+from aura_server.harness import turns as turns_module
 from aura_server.harness.turns import Limits
 from aura_server.inference import Capabilities, Event, InferenceRequest, TextDelta, ToolCallRequested
 from aura_server.inference.fake import FakeAdapter, FakeScript, named_script
@@ -1188,3 +1189,122 @@ def test_ki046_exception_text_reaches_no_client_store_or_log(
         assert KI046_CANARY not in record.getMessage()
         assert record.exc_info is None or KI046_CANARY not in str(record.exc_info[1])
     assert ended, "KI-046: the stream did not end (heartbeats until the client gives up)"
+
+
+# --- KI-043 ended-turn records over HTTP (B2 round 4): ownership, revocation, lease state ---
+
+
+async def raw_renew(client: support.RawClient, cid: str, turn_id: str) -> tuple[int, bytes, str]:
+    r = await client.request("POST", f"/api/conversations/{cid}/turns/{turn_id}/lease", {})
+    return r.status, await r.body(), r.headers.get("content-type", "")
+
+
+def test_ki043_foreign_device_and_other_conversation_are_byte_identical_to_unknown(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> list[tuple[int, bytes, str]]:
+        cid, turn_id, _ = await finished_turn(env)
+        other_cid = await new_conversation(env)
+        return [
+            await raw_renew(env.client, cid, repository.new_id()),
+            await raw_renew(second_device(env), cid, turn_id),
+            await raw_renew(env.client, other_cid, turn_id),
+        ]
+
+    unknown, foreign, other = run(tmp_path, scenario)
+    assert unknown[0] == 404
+    assert foreign == unknown and other == unknown
+
+
+@pytest.mark.parametrize("script", ["default", "stall"], ids=["completed", "lease-expired"])
+def test_ki043_a_revoked_token_gets_401_never_409(tmp_path: Path, script: str) -> None:
+    async def scenario(env: Env) -> tuple[int, str | None]:
+        if script == "stall":
+            env.app.state.leases.lease = 0.4
+            env.app.state.leases.tick = 0.05
+        cid, turn_id, _ = await finished_turn(env)
+        env.store.revoke(env.client.device_id, env.app.state.device_auth)
+        return await renew(env.client, cid, turn_id)
+
+    assert run(tmp_path, scenario, script=script)[0] == 401
+
+
+def test_ki043_lease_expired_is_409_lease_expired_in_flight_and_after_the_end(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> list[tuple[int, str | None]]:
+        now = fake_lease_clock(env)
+        cid, turn_id, stream, deadline = await stalled_turn(env)
+        now[0] = deadline
+        first = await renew(env.client, cid, turn_id)  # this renewal stops the turn (KI-045)
+        second = await renew(env.client, cid, turn_id)
+        events = await rest_of(stream)
+        assert events is not None and events[-1][1]["error"]["code"] == "lease_expired"
+        return [first, second, await renew(env.client, cid, turn_id)]
+
+    assert run(tmp_path, scenario, script="stall") == [(409, "lease_expired")] * 3
+
+
+def test_ki043_an_evicted_record_answers_404_over_http(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[tuple[int, str | None], tuple[int, str | None]]:
+        cid, turn_id, _ = await finished_turn(env)
+        before = await renew(env.client, cid, turn_id)
+        turns = env.app.state.turns
+        for n in range(turns_module.ENDED_TURN_MAX_PER_DEVICE):
+            synthetic = turns_module.ActiveTurn(f"t{n}", f"c{n}", env.client.device_id)
+            turns._record_ended(synthetic, turns_module.TurnCompleted("stop", 1))
+        return before, await renew(env.client, cid, turn_id)
+
+    before, after = run(tmp_path, scenario)
+    assert before == (409, "turn_ended") and after == (404, "not_found")
+
+
+def test_ki043_a_turn_ended_answer_never_touches_lease_state(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> list[Any]:
+        leases = env.app.state.leases
+        leases.tick = 0.05
+        cid, turn_id, _ = await finished_turn(env)
+        for _ in range(40):  # bounded: the watcher pops the ended turn's lease on its next tick
+            if leases.remaining(turn_id) is None:
+                break
+            await asyncio.sleep(0.05)
+        before = (dict(leases._leases), leases.remaining(turn_id))
+        answers = [await renew(env.client, cid, turn_id) for _ in range(3)]
+        after = (dict(leases._leases), leases.remaining(turn_id))
+        return [before, answers, after, env.app.state.turns.get(turn_id)]
+
+    before, answers, after, active = run(tmp_path, scenario)
+    assert answers == [(409, "turn_ended")] * 3
+    assert before == after == ({}, None) and active is None
+
+
+def test_ki043_records_and_logs_carry_no_conversation_content(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    canary = "AURA-SYNTHETIC-KI043-CANARY-3e1f"
+
+    async def scenario(env: Env) -> str:
+        cid = await new_conversation(env)
+        stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": canary})
+        events = stream.events()
+        turn_id = (await anext(events))[1]["turn_id"]
+        async for _ in events:
+            pass
+        assert await renew(env.client, cid, turn_id) == (409, "turn_ended")
+        return repr(list(env.app.state.turns._ended.values()))
+
+    with caplog.at_level(logging.DEBUG, logger="aura_server"):
+        records = run(tmp_path, scenario)
+    assert canary not in records and canary not in caplog.text
+    assert "synthetic" not in records.lower()
+
+
+def test_ki043_a_late_renewal_from_another_device_does_not_touch_the_owners_turn(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[tuple[int, str | None], Any, bool]:
+        now = fake_lease_clock(env)
+        cid, turn_id, _, deadline = await stalled_turn(env)
+        now[0] = deadline + 1.0
+        other = await renew(second_device(env), cid, turn_id)
+        turn = env.app.state.turns.get(turn_id)
+        cancel_code = turn.cancel_code if turn else "gone"
+        now[0] = deadline - 1.0  # the owner is still entitled to its live lease
+        return other, cancel_code, env.app.state.turns.busy(cid)
+
+    other, cancel_code, busy = run(tmp_path, scenario, script="stall")
+    assert other == (404, "not_found") and cancel_code is None and busy

@@ -9,6 +9,14 @@ Turn states: started → streaming ⇄ tool round → exactly one terminal outco
 ``cancelled`` (``TurnFailed`` with ``cancelled``, ``lease_expired`` or ``unauthorized``). The outcome is
 persisted (shielded from cancellation) **before** the terminal event is queued.
 
+**Committed terminal (KI-043, ADR-0014 §4 rev. 2.3).** Once the turn's loop has ended (the adapter is
+closed, so no further output can be produced) the terminal outcome is fixed synchronously in
+``ActiveTurn.committed_terminal``, before the outcome is persisted. From then on an ordinary cancellation
+is not applied and cannot replace the selected reason, and the lease can no longer be renewed. The flag
+does **not** mean the outcome was stored: if persisting fails, the terminal event reports the storage
+failure instead. Security stops after that point are still recorded (``lease_expired``, revocation) and
+stay authoritative for renewal answers.
+
 Limits: message size, context budget, reply size, whole-turn deadline, one in-flight turn per
 conversation (``turn_in_progress``), per-device turn rate (``rate_limited``), ≤ 3 tool rounds × ≤ 4
 calls per round, tools offered only to adapters with structured tool support (ADR-0016 §7).
@@ -21,9 +29,10 @@ import asyncio
 import dataclasses
 import logging
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from ..errors import ErrorCode
 from ..inference.base import (
@@ -56,6 +65,64 @@ from . import repository
 from .context import assemble
 
 log = logging.getLogger("aura_server.turns")
+
+#: Ended-turn records (KI-043, ADR-0014 §4 rev. 2.2): a renewal or cancel that races a turn's end is
+#: answered ``turn_ended`` / ``lease_expired`` instead of ``not_found``. Monotonic TTL, read from
+#: ``TurnManager.clock`` at call time; strict caps with oldest-first eviction (eviction may happen before
+#: the TTL); an expired or evicted record answers the existing ``not_found``. Ids, outcome and end time
+#: only, never content or credentials. A record never holds, extends or resurrects a lease.
+ENDED_TURN_TTL = 60.0
+ENDED_TURN_MAX_PER_DEVICE = 128
+ENDED_TURN_MAX = 1024
+
+
+class EndedOutcome(StrEnum):
+    ENDED = "turn_ended"
+    LEASE_EXPIRED = "lease_expired"
+
+
+@dataclass(frozen=True, slots=True)
+class EndedTurn:
+    turn_id: str
+    conversation_id: str
+    device_id: str
+    outcome: EndedOutcome
+    ended_at: float
+
+
+#: Allow-list of terminal failure codes that count as a legitimate end (``turn_ended``; ADR-0014 §4
+#: rev. 2.2): ``cancelled`` (cancel route or client disconnect), ``turn_deadline``, ``provider_*``,
+#: ``stream_interrupted`` and ``storage_*``. ``unauthorized`` is never an ordinary end, ``lease_expired``
+#: has its own answer, and any other or future code is not allow-listed (fail closed → ``not_found``).
+ENDED_FAILURE_CODES = frozenset(
+    {
+        ErrorCode.CANCELLED,
+        ErrorCode.TURN_DEADLINE,
+        ErrorCode.PROVIDER_UNAVAILABLE,
+        ErrorCode.PROVIDER_TIMEOUT,
+        ErrorCode.PROVIDER_AUTH,
+        ErrorCode.PROVIDER_MISCONFIGURED,
+        ErrorCode.STREAM_INTERRUPTED,  # also the server-detected KI-046 path
+        ErrorCode.STORAGE_FULL,
+        ErrorCode.STORAGE_UNAVAILABLE,
+    }
+)
+#: Stops that stay authoritative after the terminal is committed (recorded, never turned into an end).
+SECURITY_STOP_CODES = frozenset({ErrorCode.LEASE_EXPIRED, ErrorCode.UNAUTHORIZED})
+
+
+def ended_outcome(turn: ActiveTurn, terminal: TurnCompleted | TurnFailed | None) -> EndedOutcome | None:
+    """How a renewal or cancel for the device's own turn that has passed the irreversible point is
+    answered: security stops first, then the allow-list; None = the existing ``not_found`` refusal."""
+    if turn.revoked or turn.cancel_code == ErrorCode.UNAUTHORIZED:
+        return None
+    if turn.cancel_code == ErrorCode.LEASE_EXPIRED:
+        return EndedOutcome.LEASE_EXPIRED
+    if isinstance(terminal, TurnCompleted):
+        return EndedOutcome.ENDED
+    if isinstance(terminal, TurnFailed) and terminal.code in ENDED_FAILURE_CODES:
+        return EndedOutcome.ENDED
+    return None
 
 
 @dataclass(frozen=True)
@@ -138,14 +205,25 @@ class ActiveTurn:
     #: Set on the task's first step. A task cancelled before that never runs its body (asyncio), so
     #: an early cancel only records the reason and ``_run`` honours it on entry.
     started: bool = False
+    #: The terminal outcome fixed at the irreversible point (see the module docstring). Set
+    #: synchronously after the adapter closed and before persistence; it does NOT mean "persisted".
+    committed_terminal: TurnCompleted | TurnFailed | None = None
+    #: Set by ``TurnManager.cancel_device`` (revocation): such a turn is never recorded as ended.
+    revoked: bool = False
 
     @property
     def done(self) -> bool:
         return self.outcome is not None
 
     def cancel(self, code: ErrorCode = ErrorCode.CANCELLED) -> bool:
-        """Stops the turn task (upstream included). Returns False if it already ended."""
+        """Stops the turn task (upstream included). Returns False if it already ended or its terminal
+        is already committed: an ordinary cancellation then changes nothing, while a security stop
+        (``lease_expired``, ``unauthorized``) is still recorded without replacing the terminal."""
         if self.done or self.task is None or self.task.done():
+            return False
+        if self.committed_terminal is not None:
+            if code in SECURITY_STOP_CODES and self.cancel_code is None:
+                self.cancel_code = code
             return False
         if self.cancel_code is None:
             self.cancel_code = code
@@ -163,9 +241,13 @@ class TurnManager:
     hot: HotStore = field(default_factory=HotStore)
     limits: Limits = field(default_factory=Limits)
     clock: Callable[[], float] = time.monotonic
+    #: True while the device's token is valid (KI-043: no ended-turn answer for an invalid device).
+    device_valid: Callable[[str], bool] = lambda _: True
     _by_conversation: dict[str, ActiveTurn] = field(default_factory=dict)
     _by_id: dict[str, ActiveTurn] = field(default_factory=dict)
     _rate: RateLimiter | None = None
+    _ended: OrderedDict[str, EndedTurn] = field(default_factory=OrderedDict)
+    _ended_by_device: dict[str, OrderedDict[str, None]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self._rate = RateLimiter(self.limits.turns_per_minute, self.clock)
@@ -177,6 +259,15 @@ class TurnManager:
 
     def get_by_conversation(self, conversation_id: str) -> ActiveTurn | None:
         return self._by_conversation.get(conversation_id)
+
+    def ended(self, turn_id: str, conversation_id: str, device_id: str) -> EndedOutcome | None:
+        """The outcome of the device's own recently ended turn, else None (unknown, other device or
+        conversation, expired, evicted, revoked or invalid device)."""
+        self._expire_ended(self.clock())
+        record = self._ended.get(turn_id)
+        if record is None or record.conversation_id != conversation_id or record.device_id != device_id:
+            return None
+        return record.outcome if self._device_ok(device_id) else None
 
     def busy(self, conversation_id: str | None = None) -> bool:
         if conversation_id is None:
@@ -193,7 +284,9 @@ class TurnManager:
         """Revocation: stop every turn of a device and purge its hot state."""
         turns = [t for t in self._by_id.values() if t.device_id == device_id]
         for turn in turns:
+            turn.revoked = True
             turn.cancel(code)
+        self._forget_device_records(device_id)
         self.hot.purge_namespace(f"device:{device_id}")
         return len(turns)
 
@@ -261,6 +354,49 @@ class TurnManager:
         )
         log.info("turn %s started (conversation %s, device %s)", turn.id, conversation_id, device_id)
         return turn
+
+    # --- ended-turn records (KI-043) ---
+
+    def _device_ok(self, device_id: str) -> bool:
+        try:
+            return self.device_valid(device_id)
+        except Exception:  # an unreadable token store fails closed (no record, no answer)
+            return False
+
+    def _forget_record(self, turn_id: str) -> None:
+        record = self._ended.pop(turn_id, None)
+        if record is None:
+            return
+        own = self._ended_by_device.get(record.device_id)
+        if own is not None:
+            own.pop(turn_id, None)
+            if not own:
+                del self._ended_by_device[record.device_id]
+
+    def _forget_device_records(self, device_id: str) -> None:
+        for turn_id in list(self._ended_by_device.get(device_id, ())):
+            self._forget_record(turn_id)
+
+    def _expire_ended(self, now: float) -> None:
+        while self._ended:
+            oldest = next(iter(self._ended.values()))
+            if now - oldest.ended_at < ENDED_TURN_TTL:
+                return
+            self._forget_record(oldest.turn_id)
+
+    def _record_ended(self, turn: ActiveTurn, terminal: TurnCompleted | TurnFailed) -> None:
+        """Synchronous; called in the same step as ``outcome``/``_release`` (no await in between)."""
+        outcome = ended_outcome(turn, terminal)
+        if outcome is None or not self._device_ok(turn.device_id):
+            return
+        now = self.clock()
+        self._expire_ended(now)
+        while len(self._ended_by_device.get(turn.device_id, ())) >= ENDED_TURN_MAX_PER_DEVICE:
+            self._forget_record(next(iter(self._ended_by_device[turn.device_id])))
+        while len(self._ended) >= ENDED_TURN_MAX:
+            self._forget_record(next(iter(self._ended)))
+        self._ended[turn.id] = EndedTurn(turn.id, turn.conversation_id, turn.device_id, outcome, now)
+        self._ended_by_device.setdefault(turn.device_id, OrderedDict())[turn.id] = None
 
     def _release(self, turn: ActiveTurn) -> None:
         if self._by_conversation.get(turn.conversation_id) is turn:
@@ -355,6 +491,9 @@ class TurnManager:
             latency = int((self.clock() - started) * 1000)
             status, terminal = "complete", TurnCompleted(finish or "stop", latency, usage)
         error = failure.value if failure is not None else None
+        # The irreversible point (KI-043): synchronous, the adapter is closed, nothing was awaited since
+        # the loop ended. Not "persisted": a storage failure below still replaces the terminal event.
+        turn.committed_terminal = terminal
         try:
             await asyncio.shield(
                 self.database.run(
@@ -381,6 +520,7 @@ class TurnManager:
                 ErrorCode.STORAGE_FULL if is_storage_full(err) else ErrorCode.STORAGE_UNAVAILABLE
             )
         turn.outcome = status
+        self._record_ended(turn, terminal)
         self._release(turn)
         log.info("turn %s ended: %s %s", turn.id, status, error or finish or "")
         turn.events.put_nowait(terminal)

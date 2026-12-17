@@ -25,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..errors import ErrorCode
-from .turns import ActiveTurn, TurnManager
+from .turns import ActiveTurn, EndedOutcome, TurnManager, ended_outcome
 
 log = logging.getLogger("aura_server.leases")
 
@@ -63,12 +63,14 @@ class LeaseManager:
         return lease.expires_at - self.clock()
 
     def renew(self, turn_id: str, anchor: float) -> float | None:
-        """Extends a live lease; returns the remaining seconds. Returns None if the turn is not active, is
-        already being cancelled, or its lease has expired (KI-045): an expired lease is never renewed; the
-        renewal stops the turn with ``lease_expired`` itself, in the same synchronous step (an existing
-        cancel reason is kept by ``ActiveTurn.cancel``)."""
+        """Extends a live lease; returns the remaining seconds. Returns None if the turn is not active,
+        is already being cancelled, its terminal is committed (KI-043), or its lease has expired
+        (KI-045): an expired lease is never renewed; the renewal stops the turn with ``lease_expired``
+        itself, in the same synchronous step (an existing cancel reason is kept by ``ActiveTurn.cancel``)."""
         lease = self._leases.get(turn_id)
         if lease is None or lease.turn.done or lease.turn.cancel_code is not None:
+            return None
+        if lease.turn.committed_terminal is not None:  # KI-043: the outcome is irreversible
             return None
         if self.clock() >= lease.expires_at:  # the watcher's own predicate
             log.info("turn %s: lease expired (renewal refused)", turn_id)
@@ -117,3 +119,19 @@ class LeaseManager:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+
+
+def refusal_for(turn: ActiveTurn, remaining: float | None) -> ErrorCode:
+    """The answer to a refused renewal of the device's own **active** turn (KI-043, ADR-0014 §4 rev. 2.3).
+
+    Security stops first: revoked → ``not_found`` (the middleware normally answers 401 before this);
+    deadline reached or ``lease_expired`` → ``lease_expired`` (it outranks a user cancel). Then, only
+    once the terminal is committed (irreversible), an allow-listed end → ``turn_ended``. Anything else,
+    including a cancellation still in progress before the irreversible point → ``not_found``."""
+    if turn.revoked or turn.cancel_code == ErrorCode.UNAUTHORIZED:
+        return ErrorCode.NOT_FOUND
+    if turn.cancel_code == ErrorCode.LEASE_EXPIRED or (remaining is not None and remaining <= 0):
+        return ErrorCode.LEASE_EXPIRED
+    if ended_outcome(turn, turn.committed_terminal) is EndedOutcome.ENDED:
+        return ErrorCode.TURN_ENDED
+    return ErrorCode.NOT_FOUND

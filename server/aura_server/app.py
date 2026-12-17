@@ -105,6 +105,7 @@ def create_app(
             tools=tools,
             hot=HotStore(),
             limits=limits or Limits(),
+            device_valid=tokens.exists,
         )
         leases = LeaseManager(turns, tokens.exists)
 
