@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable
+import logging
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ import pytest
 from aura_server.errors import ErrorCode
 from aura_server.harness import repository
 from aura_server.harness.context import SYSTEM_PROMPT, assemble
+from aura_server.harness.leases import LeaseManager
 from aura_server.harness.repository import MessageRow
 from aura_server.harness.turns import (
     ActiveTurn,
@@ -32,7 +34,15 @@ from aura_server.harness.turns import (
     TurnRejectedError,
     TurnStarted,
 )
-from aura_server.inference import Timeouts, ToolCallRequested
+from aura_server.inference import (
+    Capabilities,
+    Completed,
+    Event,
+    InferenceRequest,
+    TextDelta,
+    Timeouts,
+    ToolCallRequested,
+)
 from aura_server.inference.fake import FakeAdapter, FakeFailure, FakeScript, named_script
 from aura_server.memory import FakeMemoryProvider, MemoryItem
 from aura_server.storage import AsyncDatabase
@@ -512,3 +522,410 @@ def test_native_tool_round_trip_and_confirmation_in_a_turn(tmp_path: Path) -> No
     assert results == {"native": "ok", "change": "ok"}
     tool_messages = [m for m in adapter.requests[1].messages if m.role == "tool"]
     assert json.loads(tool_messages[0].content)["untrusted_data"] == "native ok"
+
+
+# --- KI-046 failing-first checkpoint: an adapter that raises an unexpected exception ---
+#
+# Each test is labelled GUARD (holds on the current code and must keep holding after the fix) or
+# REGRESSION (fails on the current code with an AssertionError on the KI-046 behaviour). The failing
+# adapter implements the existing ``InferenceAdapter`` protocol and raises a synthetic ``RuntimeError``
+# whose message carries a canary; nothing real is called. Every wait is bounded and a timeout becomes
+# an AssertionError, never a hang. Expected code after the correction: the existing
+# ``stream_interrupted`` (owner decision 2026-12-17: reuse it if it fits the documented contract).
+
+KI046_CANARY = "AURA-KI046-EXCEPTION-CANARY-e5b2"
+KI046_WAIT = 2.0
+
+
+class RaisingAdapter:
+    """Synthetic adapter: yields ``deltas``, then raises ``RuntimeError`` (canary in the message).
+
+    ``on_cancel`` instead stalls after the deltas and turns the task's ``CancelledError`` into a
+    ``RuntimeError`` (an adapter that wraps cancellation). ``capabilities_ok`` limits how many
+    ``capabilities()`` calls succeed (``TurnManager.start`` makes the first one, ``_run`` the second).
+    """
+
+    def __init__(
+        self, deltas: tuple[str, ...] = (), *, on_cancel: bool = False, capabilities_ok: int | None = None
+    ) -> None:
+        self.deltas = deltas
+        self.on_cancel = on_cancel
+        self.capabilities_ok = capabilities_ok
+        self.capability_calls = 0
+        self.opened = 0
+        self.closed = 0
+
+    def capabilities(self) -> Capabilities:
+        self.capability_calls += 1
+        if self.capabilities_ok is not None and self.capability_calls > self.capabilities_ok:
+            raise RuntimeError(f"synthetic capabilities failure {KI046_CANARY}")
+        return Capabilities()
+
+    def stream_chat(self, request: InferenceRequest) -> AsyncGenerator[Event]:
+        self.opened += 1
+        return self._stream()
+
+    async def _stream(self) -> AsyncGenerator[Event]:
+        try:
+            for text in self.deltas:
+                yield TextDelta(text)
+            if self.on_cancel:
+                try:
+                    await asyncio.Event().wait()  # until cancelled
+                except asyncio.CancelledError as err:
+                    raise RuntimeError(f"synthetic wrapped cancellation {KI046_CANARY}") from err
+            raise RuntimeError(f"synthetic adapter failure {KI046_CANARY}")
+        finally:
+            self.closed += 1
+
+
+async def settle(turn: ActiveTurn) -> list[TurnEvent | None]:
+    """Waits (bounded) for the turn task to end, then returns everything it queued, sentinel included."""
+    assert turn.task is not None
+    done, _ = await asyncio.wait({turn.task}, timeout=KI046_WAIT)
+    if not done:
+        raise AssertionError(f"KI-046: the turn task did not end within {KI046_WAIT} s")
+    items: list[TurnEvent | None] = []
+    while not turn.events.empty():
+        items.append(turn.events.get_nowait())
+    return items
+
+
+async def until_delta(turn: ActiveTurn) -> list[TurnEvent]:
+    events: list[TurnEvent] = []
+
+    async def read() -> None:
+        while not any(isinstance(e, Delta) for e in events):
+            item = await turn.events.get()
+            assert item is not None, "the turn ended before its first delta"
+            events.append(item)
+
+    try:
+        await asyncio.wait_for(read(), KI046_WAIT)
+    except TimeoutError:
+        raise AssertionError(f"no delta within {KI046_WAIT} s: {events!r}") from None
+    return events
+
+
+def _terminals(items: list[TurnEvent | None]) -> list[TurnEvent]:
+    return [e for e in items if isinstance(e, (TurnCompleted, TurnFailed))]
+
+
+@pytest.mark.parametrize("deltas", [(), ("Synthetic ", "partial ")], ids=["before-output", "after-output"])
+def test_ki046_unexpected_adapter_exception_ends_the_turn_with_one_terminal_event(
+    tmp_path: Path, deltas: tuple[str, ...]
+) -> None:
+    """REGRESSION (KI-046): TurnStarted first, the deltas, exactly one ``turn.failed``
+    (``stream_interrupted``), then the end sentinel; the turn task itself ends without an exception."""
+    adapter = RaisingAdapter(deltas)
+
+    async def scenario(turns: TurnManager) -> tuple[list[TurnEvent | None], BaseException | None]:
+        cid = await new_conversation(turns)
+        turn = await turns.start(cid, "d", "synthetic", adapter, TIMEOUTS)
+        items = await settle(turn)
+        assert turn.task is not None
+        return items, turn.task.exception()
+
+    items, escaped = run(tmp_path, scenario)
+    assert items and isinstance(items[0], TurnStarted)
+    assert items[-1] is None, f"KI-046: no end-of-stream sentinel was queued: {items!r}"
+    terminals = _terminals(items)
+    assert terminals == [TurnFailed(ErrorCode.STREAM_INTERRUPTED)], f"KI-046: terminals {terminals!r}"
+    assert items[-2] == terminals[0] and None not in items[:-1]
+    assert [e.text for e in items if isinstance(e, Delta)] == list(deltas)
+    assert escaped is None, f"KI-046: {type(escaped).__name__} escaped the turn task"
+
+
+def test_ki046_adapter_cleanup_runs_when_it_raises(tmp_path: Path) -> None:
+    """GUARD: the failing adapter's generator ``finally`` ran (upstream closed) exactly once."""
+    adapter = RaisingAdapter(("Synthetic ",))
+
+    async def scenario(turns: TurnManager) -> None:
+        cid = await new_conversation(turns)
+        await settle(await turns.start(cid, "d", "synthetic", adapter, TIMEOUTS))
+
+    run(tmp_path, scenario)
+    assert adapter.opened == adapter.closed == 1
+
+
+@pytest.mark.parametrize("deltas", [(), ("Synthetic ", "partial ")], ids=["before-output", "after-output"])
+def test_ki046_failed_turn_releases_the_conversation_and_lets_the_next_turn_run(
+    tmp_path: Path, deltas: tuple[str, ...]
+) -> None:
+    """REGRESSION (KI-046): the turn is released (not busy, not findable, hot state gone, ``done``) and a
+    subsequent turn on the same conversation completes."""
+
+    async def scenario(turns: TurnManager) -> list[TurnEvent]:
+        cid = await new_conversation(turns)
+        turn = await turns.start(cid, "d", "synthetic", RaisingAdapter(deltas), TIMEOUTS)
+        await settle(turn)
+        assert not turns.busy(cid), "KI-046: the conversation stays busy after the adapter raised"
+        assert not turns.busy()
+        assert turns.get(turn.id) is None and turns.get_by_conversation(cid) is None
+        assert turns.hot.get("device:d", turn.id) is None
+        assert turn.done and turn.outcome in ("failed", "partial")
+        assert not turns.cancel(turn.id)  # nothing left to cancel
+        try:
+            nxt = await turns.start(cid, "d", "again", FakeAdapter(), TIMEOUTS)
+        except TurnRejectedError as err:
+            raise AssertionError(f"KI-046: the next turn was refused with {err.code.value}") from err
+        events = await settle(nxt)
+        return [e for e in events if e is not None]
+
+    events = run(tmp_path, scenario)
+    assert isinstance(events[-1], TurnCompleted)
+
+
+@pytest.mark.parametrize(
+    ("deltas", "status"),
+    [((), "failed"), (("Synthetic ", "partial ", "text"), "partial")],
+    ids=["before-output", "after-output"],
+)
+def test_ki046_failed_turn_persists_failed_or_the_exact_partial_text(
+    tmp_path: Path, deltas: tuple[str, ...], status: str
+) -> None:
+    """REGRESSION (KI-046): the assistant row is stored — ``failed`` with no content before output,
+    ``partial`` with exactly the streamed text after output — with ``error_code`` ``stream_interrupted``."""
+
+    async def scenario(turns: TurnManager) -> tuple[list[TurnEvent | None], list[MessageRow]]:
+        cid = await new_conversation(turns)
+        turn = await turns.start(cid, "d", "synthetic", RaisingAdapter(deltas), TIMEOUTS)
+        return await settle(turn), await messages_of(turns, cid)
+
+    items, rows = run(tmp_path, scenario)
+    assert [r.role for r in rows] == ["user", "assistant"], f"KI-046: stored rows {[r.role for r in rows]}"
+    assistant = rows[-1]
+    assert (assistant.status, assistant.error_code) == (status, "stream_interrupted")
+    assert assistant.content == "".join(deltas) == text_of([e for e in items if e is not None])
+    assert assistant.finish_reason is None
+
+
+def test_ki046_lease_watcher_ends_and_renewal_is_refused_after_the_failure(tmp_path: Path) -> None:
+    """REGRESSION (KI-046): with a frozen (injected) clock the lease never expires, so only the turn's
+    end can stop its watcher; after the adapter raised, renewal is refused and the watcher ends."""
+
+    async def scenario(turns: TurnManager) -> None:
+        leases = LeaseManager(turns, lambda _: True, clock=lambda: 1_000.0, tick=0.01)
+        try:
+            cid = await new_conversation(turns)
+            turn = await turns.start(cid, "d", "synthetic", RaisingAdapter(("Synthetic ",)), TIMEOUTS)
+            assert leases.attach(turn, anchor=1_000.0) == pytest.approx(leases.lease)
+            await settle(turn)
+            assert leases.renew(turn.id, anchor=1_000.0) is None, "KI-046: the failed turn's lease renews"
+            for _ in range(int(KI046_WAIT / leases.tick)):
+                if leases.remaining(turn.id) is None:
+                    break
+                await asyncio.sleep(leases.tick)
+            assert leases.remaining(turn.id) is None, "KI-046: the lease watcher outlived the failed turn"
+        finally:
+            await leases.close()
+
+    run(tmp_path, scenario)
+
+
+def test_ki046_setup_failure_in_the_turn_task_still_ends_the_turn(tmp_path: Path) -> None:
+    """REGRESSION (KI-046): ``capabilities()`` raising inside the turn task (its setup, before the
+    current ``try``) still yields TurnStarted, one ``turn.failed`` and a released conversation."""
+    adapter = RaisingAdapter(capabilities_ok=1)  # start() succeeds, the turn task's call raises
+
+    async def scenario(turns: TurnManager) -> tuple[list[TurnEvent | None], bool, list[MessageRow]]:
+        cid = await new_conversation(turns)
+        turn = await turns.start(cid, "d", "synthetic", adapter, TIMEOUTS)
+        items = await settle(turn)
+        return items, turns.busy(cid), await messages_of(turns, cid)
+
+    items, busy, rows = run(tmp_path, scenario)
+    assert adapter.capability_calls == 2 and adapter.opened == 0
+    assert items and items[-1] is None, f"KI-046: no end-of-stream sentinel was queued: {items!r}"
+    assert isinstance(items[0], TurnStarted)
+    assert _terminals(items) == [TurnFailed(ErrorCode.STREAM_INTERRUPTED)]
+    assert not busy
+    assert (rows[-1].role, rows[-1].status, rows[-1].error_code) == (
+        "assistant",
+        "failed",
+        "stream_interrupted",
+    )
+
+
+@pytest.mark.parametrize("code", [ErrorCode.CANCELLED, ErrorCode.UNAUTHORIZED, ErrorCode.LEASE_EXPIRED])
+def test_ki046_cancellation_wrapped_in_runtime_error_keeps_its_reason(
+    tmp_path: Path, code: ErrorCode
+) -> None:
+    """REGRESSION (KI-046): an adapter that turns the task's CancelledError into a RuntimeError while the
+    turn is being cancelled (cancel route, revocation, lease expiry) still ends with that reason and
+    status ``cancelled`` — never ``stream_interrupted``."""
+    adapter = RaisingAdapter(("Synthetic ",), on_cancel=True)
+
+    async def scenario(turns: TurnManager) -> tuple[list[TurnEvent], list[TurnEvent | None], MessageRow]:
+        cid = await new_conversation(turns)
+        turn = await turns.start(cid, "d", "synthetic", adapter, TIMEOUTS)
+        head = await until_delta(turn)
+        assert turn.cancel(code)
+        tail = await settle(turn)
+        return head, tail, (await messages_of(turns, cid))[-1]
+
+    head, tail, row = run(tmp_path, scenario)
+    assert tail and tail[-1] is None, f"KI-046: no end-of-stream sentinel was queued: {tail!r}"
+    assert _terminals(tail) == [TurnFailed(code)]
+    assert (row.role, row.status, row.error_code) == ("assistant", "cancelled", code.value)
+    assert row.content == text_of(head)
+    assert adapter.opened == adapter.closed == 1
+
+
+@pytest.mark.parametrize("code", [ErrorCode.CANCELLED, ErrorCode.UNAUTHORIZED, ErrorCode.LEASE_EXPIRED])
+def test_ki046_genuine_cancellation_still_ends_with_its_reason(tmp_path: Path, code: ErrorCode) -> None:
+    """GUARD: an adapter that lets CancelledError propagate keeps today's behaviour (reason preserved,
+    status ``cancelled``, upstream closed); the correction must not catch cancellation as a failure."""
+    adapter = FakeAdapter(
+        scripts=(FakeScript(deltas=("Synthetic ",), failure=FakeFailure.STALL, fail_after=1),)
+    )
+
+    async def scenario(
+        turns: TurnManager,
+    ) -> tuple[list[TurnEvent], list[TurnEvent | None], MessageRow, bool]:
+        cid = await new_conversation(turns)
+        turn = await turns.start(cid, "d", "synthetic", adapter, TIMEOUTS)
+        head = await until_delta(turn)
+        assert turn.cancel(code)
+        tail = await settle(turn)
+        assert turn.task is not None and not turn.task.cancelled()
+        return head, tail, (await messages_of(turns, cid))[-1], turns.busy(cid)
+
+    head, tail, row, busy = run(tmp_path, scenario)
+    assert tail[-1] is None and _terminals(tail) == [TurnFailed(code)]
+    assert (row.status, row.error_code, row.content) == ("cancelled", code.value, text_of(head))
+    assert not busy and adapter.opened == adapter.closed == 1
+
+
+def test_ki046_exception_text_reaches_no_event_row_or_log(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """GUARD: the exception's message (canary) is in no queued event, no database byte and no log record
+    (logs may carry the turn id and the exception type name only). Holds today because nothing is
+    stored or logged; the correction must keep it (log ``type(exc).__name__``, never ``str(exc)``)."""
+    adapter = RaisingAdapter(("Synthetic ",))
+
+    async def scenario(turns: TurnManager) -> list[TurnEvent | None]:
+        cid = await new_conversation(turns)
+        return await settle(await turns.start(cid, "d", "synthetic", adapter, TIMEOUTS))
+
+    with caplog.at_level(logging.DEBUG):
+        items = run(tmp_path, scenario)
+    assert KI046_CANARY not in repr(items)
+    for path in tmp_path.glob("aura.db*"):
+        assert KI046_CANARY.encode() not in path.read_bytes(), path.name
+    assert KI046_CANARY not in caplog.text
+    for record in caplog.records:
+        assert KI046_CANARY not in record.getMessage()
+        assert record.exc_info is None or KI046_CANARY not in str(record.exc_info[1])
+
+
+class DeadlineWrappingAdapter:
+    """Synthetic (T5): yields ``deltas``, then stalls; the CancelledError that the turn deadline
+    (``asyncio.timeout``) raises inside it is turned into a RuntimeError (canary in the message)."""
+
+    def __init__(self, deltas: tuple[str, ...]) -> None:
+        self.deltas = deltas
+        self.opened = 0
+        self.closed = 0
+
+    def capabilities(self) -> Capabilities:
+        return Capabilities()
+
+    def stream_chat(self, request: InferenceRequest) -> AsyncGenerator[Event]:
+        self.opened += 1
+        return self._stream()
+
+    async def _stream(self) -> AsyncGenerator[Event]:
+        try:
+            for text in self.deltas:
+                yield TextDelta(text)
+            try:
+                await asyncio.Event().wait()  # until the deadline cancels the task
+            except asyncio.CancelledError as err:
+                raise RuntimeError(f"synthetic wrapped deadline {KI046_CANARY}") from err
+            yield Completed("stop")  # not reached
+        finally:
+            self.closed += 1
+
+
+class CleanupRaisingAdapter:
+    """Synthetic (T13): yields ``deltas`` and ``Completed``; its cleanup (``finally``, run by ``aclose``)
+    then raises a RuntimeError (canary in the message)."""
+
+    def __init__(self, deltas: tuple[str, ...]) -> None:
+        self.deltas = deltas
+        self.opened = 0
+        self.cleanup_ran = 0
+
+    def capabilities(self) -> Capabilities:
+        return Capabilities()
+
+    def stream_chat(self, request: InferenceRequest) -> AsyncGenerator[Event]:
+        self.opened += 1
+        return self._stream()
+
+    async def _stream(self) -> AsyncGenerator[Event]:
+        try:
+            for text in self.deltas:
+                yield TextDelta(text)
+            yield Completed("stop")
+        finally:
+            self.cleanup_ran += 1
+            raise RuntimeError(f"synthetic cleanup failure {KI046_CANARY}")
+
+
+@pytest.mark.parametrize(
+    ("deltas", "status"),
+    [((), "failed"), (("Synthetic ", "partial "), "partial")],
+    ids=["before-output", "after-output"],
+)
+def test_ki046_deadline_wrapped_in_runtime_error_stays_turn_deadline(
+    tmp_path: Path, deltas: tuple[str, ...], status: str
+) -> None:
+    """REGRESSION (KI-046, T5): the adapter turns the turn deadline's CancelledError into a RuntimeError;
+    the turn still ends with exactly one TurnFailed(turn_deadline) — never stream_interrupted — is stored
+    as failed/partial with the exact streamed text, and is released."""
+    adapter = DeadlineWrappingAdapter(deltas)
+
+    async def scenario(turns: TurnManager) -> tuple[list[TurnEvent | None], MessageRow, bool]:
+        cid = await new_conversation(turns)
+        turn = await turns.start(cid, "d", "synthetic", adapter, TIMEOUTS)
+        items = await settle(turn)
+        return items, (await messages_of(turns, cid))[-1], turns.busy(cid)
+
+    items, row, busy = run(tmp_path, scenario, limits=Limits(turn_deadline=0.2))
+    assert items and items[-1] is None, f"KI-046: no end-of-stream sentinel was queued: {items!r}"
+    assert isinstance(items[0], TurnStarted)
+    assert _terminals(items) == [TurnFailed(ErrorCode.TURN_DEADLINE)], f"KI-046: {_terminals(items)!r}"
+    assert (row.role, row.status, row.error_code) == ("assistant", status, "turn_deadline")
+    assert row.content == "".join(deltas) == text_of([e for e in items if e is not None])
+    assert not busy and adapter.opened == adapter.closed == 1
+
+
+def test_ki046_adapter_cleanup_raising_after_completed_ends_the_turn_once(tmp_path: Path) -> None:
+    """REGRESSION (KI-046, T13): the adapter yields Completed, then its cleanup raises. The turn ends
+    with exactly one terminal: TurnFailed(stream_interrupted), stored ``partial`` with exactly the
+    streamed text (the upstream did not end cleanly, so completion is not claimed), and is released."""
+    adapter = CleanupRaisingAdapter(("Synthetic ", "complete ", "text"))
+
+    async def scenario(turns: TurnManager) -> tuple[list[TurnEvent | None], MessageRow, bool]:
+        cid = await new_conversation(turns)
+        turn = await turns.start(cid, "d", "synthetic", adapter, TIMEOUTS)
+        items = await settle(turn)
+        assert turn.task is not None and turn.task.exception() is None, "KI-046: exception escaped"
+        return items, (await messages_of(turns, cid))[-1], turns.busy(cid)
+
+    items, row, busy = run(tmp_path, scenario)
+    assert items and items[-1] is None, f"KI-046: no end-of-stream sentinel was queued: {items!r}"
+    assert isinstance(items[0], TurnStarted)
+    assert _terminals(items) == [TurnFailed(ErrorCode.STREAM_INTERRUPTED)], f"KI-046: {_terminals(items)!r}"
+    streamed = text_of([e for e in items if e is not None])
+    assert (row.role, row.status, row.error_code, row.finish_reason) == (
+        "assistant",
+        "partial",
+        "stream_interrupted",
+        None,
+    )
+    assert row.content == streamed == "Synthetic complete text"
+    assert not busy and adapter.opened == adapter.cleanup_ran == 1

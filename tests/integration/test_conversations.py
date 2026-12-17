@@ -13,7 +13,7 @@ import json
 import logging
 import os
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,7 +30,7 @@ from aura_server.auth import TokenStore
 from aura_server.config import Settings
 from aura_server.harness import repository
 from aura_server.harness.turns import Limits
-from aura_server.inference import ToolCallRequested
+from aura_server.inference import Capabilities, Event, InferenceRequest, TextDelta, ToolCallRequested
 from aura_server.inference.fake import FakeAdapter, FakeScript, named_script
 from aura_server.inference.providers import ProviderProfile
 
@@ -983,3 +983,207 @@ def test_cancel_route_persists_exactly_the_streamed_partial_text_and_keeps_earli
     assert after["messages"][2]["content"] == "two"
     assert after["active_turn_id"] is None
     assert len(built) == 2
+
+
+# --- KI-046 failing-first checkpoint (HTTP): an adapter that raises an unexpected exception ---
+#
+# GUARD / REGRESSION labels as in tests/unit/test_turns.py. The adapter implements the existing
+# InferenceAdapter protocol and is injected through the same build_adapter seam as the tests above; its
+# synthetic RuntimeError carries a canary. Every stream read is bounded; a stream that does not end
+# becomes an AssertionError (then the stream is disconnected), never a hang.
+
+KI046_CANARY = "AURA-KI046-HTTP-EXCEPTION-CANARY-0c4d"
+KI046_WAIT = 3.0
+
+
+class RaisingAdapter:
+    """Synthetic: yields ``deltas``, then raises RuntimeError with the canary in its message."""
+
+    def __init__(self, deltas: tuple[str, ...]) -> None:
+        self.deltas = deltas
+        self.opened = 0
+        self.closed = 0
+
+    def capabilities(self) -> Capabilities:
+        return Capabilities()
+
+    def stream_chat(self, request: InferenceRequest) -> AsyncGenerator[Event]:
+        self.opened += 1
+        return self._stream()
+
+    async def _stream(self) -> AsyncGenerator[Event]:
+        try:
+            for text in self.deltas:
+                yield TextDelta(text)
+            raise RuntimeError(f"synthetic adapter failure {KI046_CANARY}")
+        finally:
+            self.closed += 1
+
+
+def _raising_first_turn(monkeypatch: pytest.MonkeyPatch, deltas: tuple[str, ...]) -> list[RaisingAdapter]:
+    """The first turn gets the raising adapter, later turns the default fake script."""
+    raising: list[RaisingAdapter] = []
+
+    def build(profile: ProviderProfile) -> RaisingAdapter | FakeAdapter:
+        if not raising:
+            raising.append(RaisingAdapter(deltas))
+            return raising[0]
+        return FakeAdapter(scripts=(named_script("default"),))
+
+    monkeypatch.setattr(conversation_api, "build_adapter", build)
+    return raising
+
+
+def _parse_sse(raw: bytes) -> list[tuple[str, Any]]:
+    events: list[tuple[str, Any]] = []
+    for block in raw.decode("utf-8").split("\n\n"):
+        if not block:
+            continue
+        if block.startswith(":"):
+            events.append((":", block[1:].strip()))
+            continue
+        name = data = ""
+        for line in block.split("\n"):
+            if line.startswith("event: "):
+                name = line[7:]
+            elif line.startswith("data: "):
+                data = line[6:]
+        events.append((name, json.loads(data)))
+    return events
+
+
+async def bounded_stream(response: support.RawResponse, seconds: float = KI046_WAIT) -> tuple[bytes, bool]:
+    """Reads the SSE body until the server ends it, at most ``seconds``. Returns (raw bytes, ended);
+    a stream still open at the limit is disconnected (as a client giving up would)."""
+    raw = bytearray()
+
+    async def read() -> None:
+        async for chunk in response.chunks():
+            raw.extend(chunk)
+
+    try:
+        await asyncio.wait_for(read(), seconds)
+    except TimeoutError:
+        await response.close()
+        return bytes(raw), False
+    return bytes(raw), True
+
+
+@pytest.mark.parametrize("deltas", [(), ("Synthetic ", "partial ")], ids=["before-output", "after-output"])
+def test_ki046_adapter_exception_ends_the_stream_with_one_turn_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, deltas: tuple[str, ...]
+) -> None:
+    """REGRESSION (KI-046): with a short heartbeat the stream ends within a bounded wait with
+    ``turn.started``, the deltas, exactly one ``turn.failed`` (``stream_interrupted``, the fixed
+    502-class body) — no endless heartbeats."""
+    raising = _raising_first_turn(monkeypatch, deltas)
+
+    async def scenario(env: Env) -> tuple[bytes, bool]:
+        cid = await new_conversation(env)
+        stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "synthetic"})
+        assert stream.status == 200
+        return await bounded_stream(stream)
+
+    raw, ended = run(tmp_path, scenario, heartbeat=0.05)
+    events = _parse_sse(raw)
+    heartbeats = names(events).count(":")
+    assert ended, f"KI-046: the stream was still open after {KI046_WAIT} s ({heartbeats} heartbeats)"
+    real = [e for e in events if e[0] != ":"]
+    assert names(real)[0] == "turn.started"
+    assert [d["text"] for n, d in real if n == "delta"] == list(deltas)
+    assert sum(n in ("turn.completed", "turn.failed") for n in names(real)) == 1
+    assert real[-1] == (
+        "turn.failed",
+        {"error": {"code": "stream_interrupted", "message": "The reply was interrupted.", "retryable": True}},
+    )
+    assert raising[0].opened == raising[0].closed == 1
+
+
+def test_ki046_failed_turn_frees_the_conversation_for_turns_and_deletes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REGRESSION (KI-046): after the adapter raised mid-reply, the conversation is not busy
+    (``active_turn_id`` None), the lease watcher is gone, the partial reply is stored exactly as
+    streamed with ``stream_interrupted``, a new turn on the same conversation completes, and DELETE
+    of one conversation and delete-all are not refused with ``turn_in_progress``."""
+    _raising_first_turn(monkeypatch, ("Synthetic ", "partial ", "text"))
+
+    async def scenario(env: Env) -> dict[str, Any]:
+        env.app.state.leases.tick = 0.02
+        facts: dict[str, Any] = {}
+        cid = await new_conversation(env)
+        stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "synthetic"})
+        raw, facts["ended"] = await bounded_stream(stream)
+        events = _parse_sse(raw)
+        turn_id = events[0][1]["turn_id"]
+        facts["streamed"] = "".join(d["text"] for n, d in events if n == "delta")
+        for _ in range(int(KI046_WAIT / 0.02)):
+            if env.app.state.leases.remaining(turn_id) is None:
+                break
+            await asyncio.sleep(0.02)
+        facts["lease_remaining"] = env.app.state.leases.remaining(turn_id)
+        facts["conversation"] = await (await env.client.request("GET", f"/api/conversations/{cid}")).json()
+        again = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "again"})
+        if again.status == 200:
+            raw2, ended2 = await bounded_stream(again)
+            facts["again"] = (200, ended2, [n for n, _ in _parse_sse(raw2) if n != ":"][-1:])
+        else:
+            facts["again"] = (again.status, (await again.json())["error"]["code"])
+        r = await env.client.request("DELETE", f"/api/conversations/{cid}")
+        facts["delete_one"] = (r.status, (await r.body()).decode())
+        await new_conversation(env)  # delete-all has something to delete
+        challenge = (await (await env.client.request("GET", "/api/auth/challenge?op=delete_all")).json())[
+            "challenge"
+        ]
+        r = await env.client.request("DELETE", "/api/conversations", presence=True, challenge=challenge)
+        facts["delete_all"] = (r.status, await r.json())
+        return facts
+
+    facts = run(tmp_path, scenario, heartbeat=0.05)
+    conversation = facts["conversation"]
+    assert conversation["active_turn_id"] is None, f"KI-046: conversation still busy; facts {facts!r}"
+    assert facts["ended"], "KI-046: the stream did not end"
+    assert facts["lease_remaining"] is None, "KI-046: the lease watcher outlived the failed turn"
+    assistant = conversation["messages"][-1]
+    assert (assistant["role"], assistant["status"], assistant["error_code"]) == (
+        "assistant",
+        "partial",
+        "stream_interrupted",
+    )
+    assert assistant["content"] == facts["streamed"] == "Synthetic partial text"
+    assert facts["again"] == (200, True, ["turn.completed"]), f"KI-046: next turn {facts['again']!r}"
+    assert facts["delete_one"] == (204, ""), f"KI-046: DELETE answered {facts['delete_one']!r}"
+    assert facts["delete_all"] == (200, {"deleted": 1}), (
+        f"KI-046: delete-all answered {facts['delete_all']!r}"
+    )
+
+
+def test_ki046_exception_text_reaches_no_client_store_or_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """REGRESSION (KI-046) with a privacy GUARD part: the stream ends (bounded) and the exception's
+    message (canary) is in no SSE byte, no HTTP body, no database byte and no log record (logs may carry
+    the turn id and the exception type name only)."""
+    _raising_first_turn(monkeypatch, ("Synthetic ",))
+
+    async def scenario(env: Env) -> tuple[bool, str]:
+        seen: list[str] = []
+        cid = await new_conversation(env)
+        stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "synthetic"})
+        raw, ended = await bounded_stream(stream)
+        seen.append(raw.decode("utf-8", "replace"))
+        for method, path in (("GET", f"/api/conversations/{cid}"), ("GET", "/api/conversations")):
+            r = await env.client.request(method, path)
+            seen.append(json.dumps(r.headers) + (await r.body()).decode())
+        return ended, "".join(seen)
+
+    with caplog.at_level(logging.DEBUG):
+        ended, everything = run(tmp_path, scenario, heartbeat=0.05)
+    assert KI046_CANARY not in everything
+    for path in (tmp_path / "data").glob("aura.db*"):
+        assert KI046_CANARY.encode() not in path.read_bytes(), path.name
+    assert KI046_CANARY not in caplog.text
+    for record in caplog.records:
+        assert KI046_CANARY not in record.getMessage()
+        assert record.exc_info is None or KI046_CANARY not in str(record.exc_info[1])
+    assert ended, "KI-046: the stream did not end (heartbeats until the client gives up)"
