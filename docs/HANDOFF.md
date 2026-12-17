@@ -1,8 +1,51 @@
 # Handoff
 
-_Last updated: 2026-12-16, M1A step 11 device acceptance in progress on candidate `54cb67e` (owner-guided, one step
+_Last updated: 2026-12-17, Stage R-2 production corrections (see first section); earlier: M1A step 11 device acceptance in progress on candidate `54cb67e` (owner-guided, one step
 at a time): D-A1(a), D-A1(b) and D-A2 PASS with recorded limitations; G-1 different-version condition OPEN;
 M1-1 onward not authorised. All step 11 records below are local commits (not pushed)._
+
+## Stage R-2 (2026-12-17): owner-authorised production corrections — implemented, independently reviewed
+
+Owner *R-1B Acceptance and R-2 Production Correction Authorization*: R-1B failing-first checkpoint `089e8bf` accepted
+(not a green or M1A acceptance); eight proposed corrections plus items 9, 10, C, D, E and the committed-terminal
+contract authorised; no deployment change; stop after the R-3 report.
+
+**Preflight (VERIFIED):** local `1ee30cc` = remote `089e8bf` + 1 docs commit (ahead 1 / behind 0), clean tree, no
+stash on this host; R-1B runs 50052221903 / 50052222009 / 50052222029 and all earlier failing-first runs attempt 1,
+not re-run (re-read via `gh api`; table in `REFERENCE-VERIFICATION.md`). Baseline reproduced locally: 37 failed /
+345 passed, identical inventory.
+
+**Agents:** one independent auditor subagent at two review gates (isolated `--no-hardlinks` clone + own venv in
+the session scratchpad, read-only on this checkout); the lead was the sole writer. The eight round-4 investigations,
+scratch patches and reviews in the previous session's scratchpad were reused (B2 KI-045/KI-043 record, A3 ordering
+tests and committed-terminal design, B3 write-wait, A4 KI-046 structure and swallow hardening, B4 watcher triage,
+A1 native findings, B1 A-6 patch sha256 `14197999…2408`, A2 evidence data). No investigation was repeated.
+
+**Commits (local):** `193c543` KI-045 · `b553948`/`7c8fb4e` item 9 (KI-047) · `a32c9ab` KI-043 server ·
+`16c7364` KI-046 · `646a3bd`/`c61f431` item C (KI-049) · `698fc86`/`6844ac3` item B (KI-048) · `b92e2ad`/`bc6c738`
+item E server · `d9fd57f` KI-044 · `e5f1942`/`1f4a688` item D server · `c25fab8` item E native · `1e52e97` KI-043
+native · `2fe29e7` item D native · `20ce8f6` A-6 safeguards · gate-1 findings `6256b95` tests + `1fb0911` fix ·
+this documentation commit.
+
+**Failing-first evidence:** existing R-1/R-1B tests (GitHub Actions-measured) for KI-043/044/045/046. New findings,
+MEASURED locally against the uncorrected code before each fix: item 9 4/4 failed; item C 6 + adapter-closure 1
+failed (guard passed); item B 4/20 failed (raw task cancel — the `ActiveTurn.cancel` sources are already refused by
+the committed terminal, B3 measured them failing on `089e8bf`); item E 1 failed; item D server 3 failed (2 guards
+passed); auditor F1/F2 2 failed. New-API tests (records, ordering, three-way renewal) cannot run on the old code.
+Swift: no toolchain here — the new XCTests and production Swift are compiled first by the iOS workflow (UNVERIFIED
+locally).
+
+**Local results (MEASURED, Python 3.14.6):** pytest **556 passed, 0 failed, 0 skipped**; ruff, ruff format, mypy (59
+files) exit 0; `check-transport-security.sh` exit 0; Vitest 53/53, ESLint, tsc, prettier ✓; log-check self-test ✓;
+`bash -n` on all 24 iOS workflow run blocks ✓. Not run locally: Playwright, Android, Swift, actionlint/shellcheck.
+
+**Independent audit:** gate 1 (server, `1f4a688`): no blocker; KI-045, item 9, KI-043, KI-046, B, E, KI-044, D PASS;
+F1 (swallowed turn deadline stored complete, item C) and F2 (lease lapse after commit answered `lease_expired`
+then `turn_ended`) reproduced and fixed in `1fb0911`; N1 (default `stream_interrupted` without a stored row if
+`_drive` raised after its try) hypothesis only, unreachable. Gate 2 (F1/F2, native, A-6): no blocker, no should-fix: F1/F2 fixes PASS (reproductions now pass; 556 passed in the auditor's clone); native Swift PASS on source review only (overloads unambiguous, `#if` branches well formed, only 409 **and** `turn_ended` keeps reading, lock/resign observers survive `turn_ended`, no system text crosses the bridge); A-6 PASS (fail-closed withholding, no console log, no temp-copy bypass, job result preserved). Nit F2b recorded as KI-052 (7) for the owner. Reports: session scratchpad `auditor/REVIEW-GATE1.md`, `REVIEW-GATE2.md`.
+
+**Deployment:** untouched — no restart, rebuild or redeploy of the Mac backend, no iPhone action, provider
+configuration (`synthetic-slow`) not restored, no physical testing. M1-1 stays accepted, M1-2 on hold.
 
 ## Stage R-1B verification (2026-12-17): failing-first evidence MEASURED in GitHub Actions — stopped for R-2 authorisation
 

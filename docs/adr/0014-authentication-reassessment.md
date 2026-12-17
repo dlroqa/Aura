@@ -122,12 +122,14 @@ Every `sensitive` request carries `Aura-Proof: v1;<key-id>;<timestamp>;<nonce>;<
   client — lease (≤ 20 s) + class-key grace (≈ 10 s) — **claimed only after M1-9 measures it**. Text
   already delivered is not recalled (KNOWN LIMITATION).
 
-- **Rev. 2.2 note — renewal answers after a turn ends (APPROVED by the owner 2026-12-17; NOT implemented; KI-043).**
+- **Rev. 2.2 note — renewal answers after a turn ends (APPROVED by the owner 2026-12-17; IMPLEMENTED in Stage R-2, local commits; GitHub Actions verification: see `HANDOFF.md`; KI-043).**
   The server releases a turn before its terminal event is delivered, so a renewal can arrive for a turn that
   has already ended; today it is answered with the same `404 not_found` as an unknown or foreign turn. Approved
   contract: the server keeps an in-memory record of recently ended turns — monotonic clock, 60 s TTL, explicit
-  capacity (128 per device, 1024 in total; corrected 2026-12-17 from 64/device: with 20 turn starts/min per
-  device and the 300 s turn deadline, up to ≈120 turns of one device can end within one 60 s TTL window), bound to (device, conversation, turn), holding ids and the end category only (no content, tokens,
+  capacity (128 per device, 1024 in total; corrected 2026-12-17 from 64/device. Worst case ≈140 per device can
+  end inside one TTL window (20 turn starts per sliding 60 s window, turn lifetime 300–360 s; each further 60 s of
+  storage stall adds ≈20), so oldest-first eviction **can occur before the 60 s TTL**; an evicted record answers
+  `404 not_found`, which the client treats as refused (fail closed)), bound to (device, conversation, turn), holding ids and the end category only (no content, tokens,
   proofs) and cleared on revocation and other credential-invalidating operations. Renewal answers: own active
   turn → 200 (unchanged); own **legitimately ended** turn → `409 turn_ended`; own **lease-expired** turn →
   `409 lease_expired`; unknown, other-conversation, other-device or no-longer-recorded turn → `404 not_found`
@@ -139,8 +141,24 @@ Every `sensitive` request carries `Aura-Proof: v1;<key-id>;<timestamp>;<nonce>;<
   resurrect a lease; eviction or expiry of a record yields 404, which the client treats as refused. The client
   stops renewing on `409 turn_ended` only, keeps the lock and resign-active observers until the terminal event
   or end of stream, and the wait stays bounded by the server's terminal/stream close and the streaming
-  session's request timeout. An expired lease must also be refused even before the lease timer runs
-  (under investigation 2026-12-17; any correction needs separate approval).
+  session's request timeout. An expired lease is also refused before the lease timer runs: a renewal at or after
+  the monotonic deadline stops the turn with `lease_expired` itself (KI-045, implemented in R-2). Records of a
+  revoked device are purged when the server observes the revocation and are never answered meanwhile (the
+  middleware answers 401 and the lookup re-checks the token).
+- **Rev. 2.3 note — committed terminal and Stop after it (APPROVED by the owner 2026-12-17, R-2 §4 and §5 D;
+  IMPLEMENTED in Stage R-2; KI-043).** Once a turn's stream loop has ended (the adapter is closed through
+  `aclosing`, so no further output can be produced) its terminal outcome is fixed synchronously
+  (`ActiveTurn.committed_terminal`) **before** the outcome is persisted. From then on an ordinary cancellation
+  is not applied and cannot replace the selected reason, and the lease cannot be renewed. The flag does not mean
+  "stored": if persisting fails, the terminal event reports `storage_full`/`storage_unavailable`, never a false
+  completion. Security stops stay authoritative: a lease deadline reached after the commit is recorded as
+  `lease_expired` (without replacing the stored outcome) and renewals then answer `409 lease_expired` before and
+  after the end; revocation is never recorded as an end (middleware 401 first). Renewal of an owned active turn
+  that is refused: revoked → 404; deadline or `lease_expired` → 409 `lease_expired`; committed allow-listed
+  outcome → 409 `turn_ended`; otherwise (a cancellation still before the irreversible point) → 404. Cancel route:
+  a genuinely active turn → 202 (unchanged); the device's own committed or recorded allow-listed turn → `409
+  turn_ended` (the client keeps reading the authoritative terminal event); every other case, including security
+  stops → 404. The client treats only 409 **and** `turn_ended` as "already ended"; any 404 stays a refusal.
 
 ### 5. Privileged operations and fresh user presence (T4)
 - A privileged operation first fetches a **single-use challenge** (`GET /api/auth/challenge?op=…`,

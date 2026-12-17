@@ -440,3 +440,53 @@ Branch `milestone/m01-conversation` from `main` @ `d32a6dd`. Labels per `ENGINEE
   (`__main__.py`), after `uvicorn.Config` has configured uvicorn's handlers.
 - asyncio: a task cancelled before its first step never executes its coroutine body (no `try/finally`
   runs). MEASURED in `test_turns.py` (hang before the fix in `harness/turns.py`).
+
+## R-2 facts and failing-first evidence record (2026-12-17)
+
+Facts relied on by the R-2 corrections (VERIFIED from the installed sources or MEASURED locally, Python 3.14.6):
+- CPython: an `async for` that leaves an async generator early (`break` or an exception) does **not** close it;
+  the event loop's async-generator finalizer schedules `aclose()` later. MEASURED: an adapter with a 5-step
+  asynchronous cleanup was still open when the turn's terminal was committed
+  (`test_ki043_the_adapter_is_closed_before_the_terminal_is_committed` failed before `contextlib.aclosing` was used).
+- asyncio `Timeout.__aexit__` converts only a `CancelledError` to `TimeoutError`; an adapter that swallows the
+  deadline's cancellation and completes leaves the block without an exception, so `deadline.expired()` must be
+  checked explicitly (gate-1 auditor finding F1, MEASURED).
+- uvicorn 0.56.0: a response `Connection: close` header disables keep-alive for that connection in all three HTTP
+  implementations (auditor, source review); hop-by-hop, so Tailscale Serve's reverse proxy does not forward it
+  (upstream `ae1087cf`, R-0). The native URLSession cause of KI-044 remains UNVERIFIED.
+
+### Preserved failing-first evidence (all attempt 1; none re-run or cancelled; re-read 2026-12-17 via `gh api`)
+
+| Run | Workflow | Head | Conclusion | Key counts / expected failures |
+| --- | --- | --- | --- | --- |
+| [49699946715](https://github.com/dlroqa/Aura/actions/runs/49699946715) / [49699946657](https://github.com/dlroqa/Aura/actions/runs/49699946657) / [49699946751](https://github.com/dlroqa/Aura/actions/runs/49699946751) | CI / Security / iOS | `54cb67e` (deployed candidate) | success ×3 | pytest 330; 109 XCTest + 4 XCUITest |
+| [49962866970](https://github.com/dlroqa/Aura/actions/runs/49962866970) | iOS | `ee54363` | failure | KI-044 A-6 second-turn transport failure |
+| [49981614861](https://github.com/dlroqa/Aura/actions/runs/49981614861) | CI | `81dbb30` (R-1) | failure (intended) | 340 collected, 7 failed: 6 KI-043 contract + `test_only_the_turn_stream_asks_the_client_to_close_the_connection` |
+| [49981614833](https://github.com/dlroqa/Aura/actions/runs/49981614833) | Security | `81dbb30` | success | gitleaks 168 commits |
+| [49981614918](https://github.com/dlroqa/Aura/actions/runs/49981614918) | iOS | `81dbb30` (R-1) | failure (intended) | 122 total, 3 failed: `testATurnEndedRenewalBeforeTheCompletionStillDeliversTheReply`, `testATurnEndedRenewalAfterAConfirmedCancelStillDeliversTheCancelledOutcome`, `testAStreamEndingWithoutTerminalAfterATurnEndedRenewalIsInterrupted` |
+| [50052221903](https://github.com/dlroqa/Aura/actions/runs/50052221903) | CI | `089e8bf` (R-1B) | failure (intended) | 382 tests, 37 failed (7 R-1 + 12 KI-045 + 18 KI-046), all `AssertionError` |
+| [50052222009](https://github.com/dlroqa/Aura/actions/runs/50052222009) | Security | `089e8bf` | success | gitleaks 174 commits |
+| [50052222029](https://github.com/dlroqa/Aura/actions/runs/50052222029) | iOS | `089e8bf` (R-1B) | failure (intended) | 122 total, the same 3 R-1 XCTests failed |
+
+GitHub artifact digests (SHA-256 of the artifact zip as reported by GitHub; decisive test-result artifacts only —
+simulator apps, APKs and screenshots are rebuildable from the SHA):
+
+| Run | Artifact (name prefix) | Expires (UTC) | Digest |
+| --- | --- | --- | --- |
+| 49699946751 | `ios-test-results-54cb67e` | 2027-03-16T02:15:53Z | `sha256:7a94394384fd5ce46d86ae82711d3e0123c63764ec3a81158873657a5c2c8e1a` |
+| 49962866970 | `ios-test-results-ee54363` | 2027-03-17T02:52:15Z | `sha256:51249b7d7118642d70c3effef8c1cf04eb8172ae35fb6e1777fdeffb23be6b9c` |
+| 49981614861 | `backend-test-results-81dbb30` | 2027-03-17T05:11:19Z | `sha256:8b04f1fb2b870a4a9242ada5c6f023bca8f1444996fb93ab154faee9af5c7b12` |
+| 49981614918 | `ios-test-results-81dbb30` | 2027-03-17T05:11:19Z | `sha256:64af0a8d7fa6acd500f0cca40197c865d347d658ffbb09d49e2751e90da76aee` |
+| 49981614833 | `dependency-audit-81dbb30` | 2027-03-17T05:11:19Z | `sha256:5714d424372457872effa70b3fa7e659a1679ba9d0986a3d4590cddd3ea54468` |
+| 50052221903 | `backend-test-results-089e8bf` | 2027-03-17T12:24:45Z | `sha256:54e62e5abde2fcb9bf02141503872b8f02f9a706f6a9e272b537bab7fa50c073` |
+| 50052222029 | `ios-test-results-089e8bf` | 2027-03-17T12:24:45Z | `sha256:2bf015f63b501382957352dd20481dbfce668fe54a6111189913d4747a79b009` |
+| 50052222009 | `dependency-audit-089e8bf` | 2027-03-17T12:24:45Z | `sha256:f5ab06fe9d23f0aba610f96074b984c7dcc2b6187d420912aea29119de198cb8` |
+
+Retention is already at GitHub's 90-day maximum. **Optional owner-held private copies (owner decision; act before
+≈ 2027-03-01):** on a trusted machine with `gh` signed in, outside any repository, one command per run, for example
+`gh run download 50052222029 -n ios-test-results-089e8bf301182cdc9b2b4f6d9fe6dfeb6e2211f8 -D aura-evidence/50052222029`
+(full artifact names: `gh run view <run> --json artifacts`); then compare `shasum -a 256` of the downloaded zip
+(`gh api repos/dlroqa/Aura/actions/artifacts/<id>/zip > a.zip`) with the digest above and keep the copies in
+owner-controlled private storage. Do not copy artifact contents, crash reports, server or job logs into the
+repository or a chat. No external service is introduced and nothing is transferred automatically. The historical
+KI-039 artifact exposure stays a separate owner decision.

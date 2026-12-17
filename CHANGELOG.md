@@ -2,6 +2,15 @@
 
 ## [Unreleased] — M1 text conversation harness (M1A automated validation complete, device acceptance pending; target 0.1.0)
 ### M1A implementation (branch `milestone/m01-conversation`; synthetic data and fake providers only)
+- **Stage R-2 production corrections (2026-12-17, owner-authorised; GitHub Actions verification in `HANDOFF.md`):**
+  KI-045 lease expiry enforced on renewal; lease watcher survives token-store read errors (KI-047); KI-043 committed
+  terminal, bounded ended-turn records and three-way renewal (`409 turn_ended` / `409 lease_expired` / 404) on the
+  server and in the native client; KI-046 exception recovery; suppressed adapter cancellation and turn deadline never
+  stored as complete (KI-049); second stop during the final write ordered (KI-048); Stop after commit answers
+  `409 turn_ended` and the app keeps the authoritative terminal (KI-050); fixed transport message and type-only
+  storage-failure log (KI-051); KI-044 mitigation `Connection: close` on the turn stream only (not a resolution);
+  A-6 backend-log safeguards in the iOS workflow (pattern-based, fail closed). Local: pytest 556 passed / 0 failed,
+  Vitest 53, ruff/format/mypy clean; Swift not compiled locally. Independent audit at two gates. No deployment change.
 - **Stage R-1B failing-first checkpoint `089e8bf` (2026-12-17, tests only; CI 37 intended failures, iOS 3, Security ✓):** KI-045 (renewal at/after the
   lease deadline must fail closed; 12 regression + 7 guard tests) and KI-046 (unexpected adapter exception must end
   the turn; 18 regression + 5 guard tests); GitHub Actions 37 failed / 345 passed as intended. No production change.
