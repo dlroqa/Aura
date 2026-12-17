@@ -414,17 +414,20 @@ final class ConversationService {
                 guard let self, let prepared else { return false }
                 return await self.diagnosticRenew(prepared, conversationId: conversationId, turnId: turnId)
             }
-            #else
-            let renew: @MainActor () async -> Bool = { [weak self] in
-                await self?.renew(conversationId: conversationId, turnId: turnId) ?? false
-            }
             #endif
-            active[conversationId]?.keeper.start(
-                interval: interval,
-                renew: renew,
-                // Bound to this stream: a stale keeper can never stop a newer turn (KI-038).
-                onStop: { [weak self] in self?.stopStream(conversationId, stream: stream, notice: "locked") }
-            )
+            // Bound to this stream: a stale keeper can never stop a newer turn (KI-038).
+            let onStop: @MainActor () -> Void = { [weak self] in
+                self?.stopStream(conversationId, stream: stream, notice: "locked")
+            }
+            #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
+            active[conversationId]?.keeper.start(interval: interval, renew: renew, onStop: onStop)
+            #else
+            // KI-043: three-way renewal; `turn_ended` stops renewing without stopping the stream.
+            let renewal: @MainActor () async -> LeaseRenewal = { [weak self] in
+                await self?.renew(conversationId: conversationId, turnId: turnId) ?? .refused
+            }
+            active[conversationId]?.keeper.start(interval: interval, renewal: renewal, onStop: onStop)
+            #endif
             #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL
             DiagnosticLeaseLog.shared.record(prepared == nil ? "renewal key NOT loaded" : "renewal key loaded (unlocked)")
             #endif
@@ -476,12 +479,12 @@ final class ConversationService {
         return false
     }
 
-    private func renew(conversationId: String, turnId: String) async -> Bool {
-        guard Self.validId(conversationId), Self.validId(turnId) else { return false }
-        let response = try? await proofs.sensitive(
+    private func renew(conversationId: String, turnId: String) async -> LeaseRenewal {
+        guard Self.validId(conversationId), Self.validId(turnId) else { return .refused }
+        guard let response = try? await proofs.sensitive(
             method: "POST", path: "/api/conversations/\(conversationId)/turns/\(turnId)/lease", body: Data("{}".utf8)
-        )
-        return response?.status == 200
+        ) else { return .refused }
+        return LeaseRenewal.classify(status: response.status, errorCode: response.errorCode)
     }
 
     #if AURA_DIAGNOSTIC_NO_LOCK_CANCEL

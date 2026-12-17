@@ -606,6 +606,21 @@ final class ProofSession {
 
 // MARK: - Lease keeping and lock/resign cancellation (ADR-0014 §4)
 
+/// The answer to one lease renewal (KI-043, ADR-0014 §4 rev. 2.2). Only HTTP 409 **and** the code
+/// `turn_ended` mean "the turn already ended: stop renewing, keep reading"; everything else that is not a
+/// 200 is a refusal (unknown, foreign, evicted, lease expired, locked, revoked, transport error).
+enum LeaseRenewal: Equatable {
+    case renewed
+    case turnEnded
+    case refused
+
+    static func classify(status: Int, errorCode: String?) -> LeaseRenewal {
+        if status == 200 { return .renewed }
+        if status == 409, errorCode == "turn_ended" { return .turnEnded }
+        return .refused
+    }
+}
+
 /// Renews a streamed turn's lease while the app is active and the device unlocked, and cancels the
 /// turn as soon as protected data becomes unavailable (lock) or the app resigns active. The server's
 /// lease timer is the backstop when this cooperation does not happen (M1-9 measures that bound).
@@ -625,6 +640,16 @@ final class LeaseKeeper {
     /// `renew` returns false when the lease could not be renewed (the turn ended or was refused).
     func start(
         interval: Duration, renew: @escaping @MainActor () async -> Bool, onStop: @escaping @MainActor () -> Void
+    ) {
+        start(interval: interval, renewal: { await renew() ? .renewed : .refused }, onStop: onStop)
+    }
+
+    /// Three-way renewal (KI-043): `.turnEnded` stops renewing only. The lock and resign-active
+    /// observers and `onStop` stay in place until `stop` is called (terminal event or end of stream),
+    /// so a lock before the terminal event still stops the turn.
+    func start(
+        interval: Duration, renewal: @escaping @MainActor () async -> LeaseRenewal,
+        onStop: @escaping @MainActor () -> Void
     ) {
         stop(reason: nil)
         stoppedReason = nil
@@ -648,7 +673,14 @@ final class LeaseKeeper {
             while !Task.isCancelled {
                 try? await Task.sleep(for: interval)
                 guard !Task.isCancelled, let self else { return }
-                if !(await renew()) {
+                switch await renewal() {
+                case .renewed:
+                    continue
+                case .turnEnded:
+                    // KI-043: the server already ended the turn; its terminal event follows on the
+                    // stream. Stop renewing only; lock/resign-active handling stays until `stop`.
+                    return
+                case .refused:
                     // KI-038 P1: the keeper may have been stopped while this renewal was in flight (the
                     // turn completed or was stopped); a refusal that returns afterwards is stale and must
                     // not act. A genuine refusal of a live turn still stops it below.
