@@ -4,6 +4,25 @@ _Last updated: 2026-12-16, M1A step 11 device acceptance in progress on candidat
 at a time): D-A1(a), D-A1(b) and D-A2 PASS with recorded limitations; G-1 different-version condition OPEN;
 M1-1 onward not authorised. All step 11 records below are local commits (not pushed)._
 
+## Stage R-1 authorisation (owner, 2026-12-17): contract approved, failing-first checkpoint authorised
+
+Owner *Stage R-1 Contract Approval and GitHub Actions Failing-First Verification*: the renewal contract is
+**APPROVED, not implemented** (recorded in ADR-0014 §4 rev. 2.2 note and M1.md §11 with the `turn_ended` outcome
+allow-list, 60 s monotonic TTL and capacity 64/device, 1024 total). Checkpoint = `e0c0c0b` (docs) + this
+contract-documentation commit + the test-only commit; one fast-forward push authorised; no production correction
+until Stage R-2 authorisation. Pre-push checks (lead): remote `ee54363`; `e0c0c0b` = CHANGELOG, HANDOFF,
+KNOWN-ISSUES, PROJECT-STATE only; working tree = the two test files only; patch SHA-256
+`45caeba2ecbbb4742451babc380acbb1c57be5c8e22d4be9de7653bbbac69b5e` unchanged.
+
+**Environment deviation (recorded per owner):** in round 1, agent B4 reported that fetching tailscale's pinned Go
+toolchain (1.27.5) while reading tailscale's source put it into `~/go/pkg/mod` (326 MB, `golang.org/toolchain@v0.0.1-go1.27.5.linux-amd64`), outside the scratch area. Not deleted (owner: do not delete unrelated caches or change system tooling without approval). Round-2
+agents run under a no-download rule.
+
+**Round-2 investigations (isolated, running):** lease expiry vs the lease watcher (A3, B2, B4 independently,
+injected-clock tests); unexpected turn exceptions (A4, B4); renewal/keep-alive timing (A1, isolated repro, no
+mitigation authorised); sanitized A-6 failure-log proposal (B1, workflow not modified); reset-on-reuse server
+(B3, scratch only). Results go to the Stage R-1 verification report.
+
 ## Path B resolution — Stage R-0/R-1 (2026-12-17; stopped at the R-1 checkpoint proposal)
 
 Owner authorisation *Path B Resolution Authorization*: corrections 1 (three-way renewal result, subject to an

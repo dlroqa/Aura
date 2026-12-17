@@ -122,6 +122,26 @@ Every `sensitive` request carries `Aura-Proof: v1;<key-id>;<timestamp>;<nonce>;<
   client — lease (≤ 20 s) + class-key grace (≈ 10 s) — **claimed only after M1-9 measures it**. Text
   already delivered is not recalled (KNOWN LIMITATION).
 
+- **Rev. 2.2 note — renewal answers after a turn ends (APPROVED by the owner 2026-12-17; NOT implemented; KI-043).**
+  The server releases a turn before its terminal event is delivered, so a renewal can arrive for a turn that
+  has already ended; today it is answered with the same `404 not_found` as an unknown or foreign turn. Approved
+  contract: the server keeps an in-memory record of recently ended turns — monotonic clock, 60 s TTL, explicit
+  capacity (64 per device, 1024 in total; at most ≈20 turns/min per device reach it under the existing rate
+  limit), bound to (device, conversation, turn), holding ids and the end category only (no content, tokens,
+  proofs) and cleared on revocation and other credential-invalidating operations. Renewal answers: own active
+  turn → 200 (unchanged); own **legitimately ended** turn → `409 turn_ended`; own **lease-expired** turn →
+  `409 lease_expired`; unknown, other-conversation, other-device or no-longer-recorded turn → `404 not_found`
+  (unchanged). *Legitimately ended* is an allow-list: `complete` (any finish reason); `cancelled` with code
+  `cancelled` (cancel route or client disconnect); `failed`/`partial` with `turn_deadline`, `provider_*`,
+  `stream_interrupted` (upstream provider stream) or `storage_*`. Security stops are never `turn_ended`: `lease_expired` answers as above; `unauthorized`
+  (revocation) is never recorded (and the middleware answers 401 first); any other or future end cause is
+  not recorded (fail closed → 404). A `turn_ended` answer never calls the lease timer, so it cannot renew or
+  resurrect a lease; eviction or expiry of a record yields 404, which the client treats as refused. The client
+  stops renewing on `409 turn_ended` only, keeps the lock and resign-active observers until the terminal event
+  or end of stream, and the wait stays bounded by the server's terminal/stream close and the streaming
+  session's request timeout. An expired lease must also be refused even before the lease timer runs
+  (under investigation 2026-12-17; any correction needs separate approval).
+
 ### 5. Privileged operations and fresh user presence (T4)
 - A privileged operation first fetches a **single-use challenge** (`GET /api/auth/challenge?op=…`,
   K_unlock proof): 128 random bits, bound to the token and the operation name, valid 60 s.
