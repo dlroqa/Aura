@@ -4,6 +4,47 @@ _Last updated: 2026-12-16, M1A step 11 device acceptance in progress on candidat
 at a time): D-A1(a), D-A1(b) and D-A2 PASS with recorded limitations; G-1 different-version condition OPEN;
 M1-1 onward not authorised. All step 11 records below are local commits (not pushed)._
 
+## Stage R-1B preparation (2026-12-17): KI-045/KI-046 failing-first checkpoint prepared locally — stopped for push authorisation
+
+Owner *Stage R-2 Authorization, Additional Security Regressions and GitHub Actions Recovery*: R-1 evidence on
+`81dbb30` accepted; KI-043 server/client contract, KI-044 `Connection: close`, sanitized diagnostics, KI-045
+correction and KI-046 recovery (each after additional failing-first verification) and a narrow A-6 artifact
+correction approved in principle; renewal/POST retries, renew-interval and keep-alive changes, new public error
+codes and the reset-on-reuse server in the shared workflow NOT approved. Immediate scope: R-1B test-only checkpoint,
+stop before push.
+
+**Baseline (VERIFIED):** `milestone/m01-conversation`; remote `81dbb3002d4daed073468338fdbdab460f9f278b`; local
+`8c319f2` ahead 1 / behind 0; clean tree; single author. Runs 49962866970, 49981614861, 49981614833, 49981614918
+preserved (all attempt 1, not re-run; artifacts expire 2027-03-16/17 — evidence-preservation risk, agent A2).
+
+**Agents:** 8 real subagents (A1–A4, B1–B4), plus 4 follow-up rounds (B3 ×1, A2 review, B4 review). Each worked in
+its own `git clone --no-hardlinks` + own `uv sync --frozen --offline` venv in the session scratchpad (recipe verified
+by the lead first); the shared `.venv` was never used by an agent (editable `.pth` SHA-256 `31d59f2b…` unchanged at
+start and end) — the round-2 shared-venv deviation did not recur. No downloads; `~/go/pkg/mod` 326 MB and
+`~/.cache/uv` 297 MB untouched; scratch ≈ 0.9 GB. actionlint, shellcheck and Swift are not installed here.
+
+**Checkpoint commits (local, not pushed):** `00e926d` KI-045 tests (B2; 12 REGRESSION + 7 GUARD), `976aa10` KI-046
+tests (B3; 18 REGRESSION + 5 GUARD), `fe7cf80` / `fdd75b3` review nits (B4: assert one terminal before indexing;
+storage privacy check must find the database file). Tests only, existing API only; every R-1 top-level definition
+byte-identical (B4, AST comparison, 119/119).
+
+**Local results (MEASURED, this host, Python 3.14.6):** baseline `8c319f2` 7 failed / 333 passed; checkpoint
+`fdd75b3` **37 failed / 345 passed** = 7 R-1 + 12 KI-045 + 18 KI-046, each an `AssertionError` on the behaviour
+(junit: 0 errors); 5 repeats and reversed order identical (B4). ruff, ruff format, mypy (57 files) exit 0. With both
+scratch validation fixes (`leases.py` +9/−2, `turns.py` +17/−3; NOT committed): **7 failed / 375 passed** (R-1
+only), reproduced by B4 and the lead.
+
+**Findings this round (no change made):** AppIntentsLiveEntityService crash reports = Apple simulator-runtime service
+fault, not Aura (same crash before Aura was installed in run 49962866970; A2). Out of scope, for owner triage
+(A4/B2/A1): `router.py:147` lets a `ValueError` from huge integer tool arguments escape (tools empty in M1A); the lease
+watcher dies if `device_valid` raises (fail-open); `turns.py:379` `log.exception` logs exception text; an adapter that
+swallows cancellation can be stored `complete`; a second cancel during the shielded write lets the terminal event
+precede the commit (`turns.py:376`); native `localizedDescription` (may contain the host) crosses into the WebView
+(`AuraSecurity.swift:297`, `AuraProofs.swift:389`, `AuraConversationPlugin.swift:331`; not displayed); a native
+cancel between `turn_ended` and the terminal event may drop the terminal (HYPOTHESIS). Capacity: worst case 140
+records/device can be live in one TTL window (B4; ADR-0014 "≈120" is low); 128 with oldest-first eviction only
+evicts records within ≈ 60 s of expiry.
+
 ## Stage R-1 verification (2026-12-17): failing-first evidence MEASURED in GitHub Actions — stopped for Stage R-2 authorisation
 
 Pushed (one fast-forward, owner-authorised): `ee54363..81dbb30` = `e0c0c0b` (docs), `1d5b390` (approved-contract
