@@ -1085,6 +1085,7 @@ def test_lease_watcher_still_stops_a_revoked_device_after_a_device_check_error(t
 # the ended-turn record). Every wait is bounded; a timeout fails the test.
 
 ORDER_TIMEOUTS = Timeouts(first_event=600, idle=600, total=600)
+STORAGE_CANARY = "/synthetic/AURA-STORAGE-CANARY-5d2e/aura.db"
 ORDER_WAIT = 2.0
 
 
@@ -1129,7 +1130,7 @@ class HeldWrite:
             self.entered.set()
             await self.release.wait()
             if self.fail:
-                raise OSError("synthetic storage failure")
+                raise OSError(28, "synthetic storage failure", STORAGE_CANARY)
         return await self.real(fn)
 
 
@@ -1817,3 +1818,25 @@ def test_after_a_second_stop_the_stored_row_matches_the_delivered_terminal(
     assert (
         rows[-1].role == "assistant" and rows[-1].status == "cancelled" and rows[-1].error_code == "cancelled"
     )
+
+
+# --- R-2 item E: sanitized storage-failure logging ---
+
+
+def test_a_storage_failure_is_logged_by_exception_type_only(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """REGRESSION (R-2 item E, B4 F2): the failed final write is logged with the turn id and the
+    exception type, never the exception text or a traceback (which may carry paths or content)."""
+
+    async def scenario(env: OrderingEnv) -> list[TurnEvent]:
+        env.adapter.q.put_nowait(Completed("stop"))
+        return await env.finish()
+
+    with caplog.at_level(logging.DEBUG, logger="aura_server"):
+        events = run_ordering(tmp_path, scenario, fail_write=True)
+    assert events[-1] == TurnFailed(ErrorCode.STORAGE_UNAVAILABLE)
+    assert "persisting the outcome failed" in caplog.text and "OSError" in caplog.text
+    assert STORAGE_CANARY not in caplog.text and "synthetic storage failure" not in caplog.text
+    assert "Traceback" not in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
