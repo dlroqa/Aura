@@ -757,6 +757,23 @@ awk exit 0` — the dev log since TR was retrieved and contains no non-health AP
 retrieval, not continuous backend availability (KI-042). **Step 3 preflight closed**; T2 `00:20:48Z`, freshness
 deadline `00:35:48Z` (rerun 3-0 if Send would be later).
 
+**3-1 physical streaming test (owner-run, one attempt, iPhone, dev backend, `synthetic-slow`, new conversation,
+"Synthetic check two"): phone-side incremental-streaming criterion PASS.** Owner-reported timings (recording-relative,
+not frame-accurate): Send 00:24.96, first reply text 00:26.06, last text 00:46.37 → first-text latency 1.10 s,
+first-to-last 20.31 s, total 21.41 s. Sampled frames reviewed by the owner with ChatGPT (third-party review of the
+uploaded recording; the recording itself is not in the repository): reply grew through ≈ sentences 5 → 11 → 17 →
+23 → 29 → 35 → 40 (≥ 6 distinct growing partial states); no all-at-once delivery; Stop visible during generation,
+Send restored after; sentence 40 and `(context: 2 messages, 1 from the user)` visible; no failure or incomplete label
+in the sampled final frames. An earlier owner note of zero partial states was an observation-recording error,
+corrected by the frame review. Owner-reported: History shows two conversations; "Synthetic check two" holds both
+messages; no unexpected system prompt or error; no disruptive recording interruption; a brief notification banner
+during streaming with no apparent interruption (content not recorded); Mac awake; *Voice activation while locked*
+OFF; no retry, no additional conversation. **Limitations:** sampled frames, not a character-by-character audit of
+the reply; timings owner-reported; the UTC time of Send is not recorded on the phone side (server turn start in 3-2
+fixes it and checks the T2 freshness deadline). **Overall M1-1 pending** server-side checks 3-2…3-8; T2 stays
+`2026-12-17T00:20:48Z`.
+
+
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
