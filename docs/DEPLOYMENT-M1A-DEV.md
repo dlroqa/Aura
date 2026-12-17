@@ -135,6 +135,10 @@ comparisons are done by the owner on the Mac and reported as "match" / "no match
 | M1-9 | Server-enforced bound | Diagnostic build, `synthetic-lease-probe`, §4.3 | §4.3 pass conditions |
 | M1-7 | Revocation (last) | Mac: `… tokens revoke <id>` during a slow reply (normal build) | Reply ends (`unauthorized`); app returns to pairing; history not visible |
 
+**Progress (2026-12-17; details `HANDOFF.md`):** D-A1(a), D-A1(b), D-A2 PASS with recorded limitations; **M1-1
+ACCEPTED by the owner** (M1-1 only). M1-2 procedure PROPOSED, not authorised. M1-3, M1-6, M1-4, M1-5/M1-10, M1-9,
+M1-7 and the G-1 upgrade test remain; the matrix as a whole is **not** PASS.
+
 ### 4.1 Order (prerequisites first, destructive and revoking steps last)
 1. D-A1(a) on the stable server → §3.1 confirmation → D-A1(b) on the development backend.
 2. D-A2, M1-1, M1-2, M1-3, M1-6, M1-4 with the normal build (they need an enrolled device and history).
@@ -150,6 +154,10 @@ M1-1, M1-2, M1-3, M1-6, M1-7) and `synthetic-lease-probe` (≈ 120 s: M1-9 only)
 picker: change `default = "…"` in the dev clone's file, then restart **only** the dev project
 (`docker compose -p aura-m1a-dev -f docker-compose.dev.yml restart`) and start a **new** conversation
 (a conversation keeps the profile it was created with). Restore `default = "synthetic"` afterwards.
+**Current state (owner decision 2026-12-17):** the dev clone runs `synthetic-slow` (uncommitted local override next to
+the local signing change; this repository's documentation checkout does not contain it). Restoration (R2) is
+deferred until after the remaining slow-profile tests and needs separate authorisation; its expected counts,
+statuses and content checks are taken from a fresh pre-R2 baseline.
 Production timeouts and limits are unchanged (idle 60 s, total 300 s, turn deadline 300 s, reply cap
 64 000 characters); the probe stays within them.
 

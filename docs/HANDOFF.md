@@ -699,7 +699,7 @@ isolation results (0 non-health API, 0 non-API, 0 other lines) hold only for the
 running and logging. Recorded as **KI-042** (temporary-host availability limitation, relevant to the permanent-host
 plan). Scheduled 2d checks 1–10 stay PASS.
 
-### M1-1 Step 2 consolidated closure report (2026-12-17) — submitted for owner review; closure not yet accepted
+### M1-1 Step 2 consolidated closure report (2026-12-17) — submitted for owner review; **closure CONFIRMED by the owner 2026-12-17** (see *M1-1 owner acceptance and Step 2 closure*)
 | Stage | Result | Key evidence |
 | --- | --- | --- |
 | 2a-1 checkout, environment, origin | PASS | HEAD `54cb67e…`; only `project.pbxproj`; `AURA_DEV_ORIGIN` exported session-only from the running container; Compose `MATCH` |
@@ -733,7 +733,7 @@ window; private diagnostic directory `aura-m1-1.wOSP6T` kept (deletion needs app
 duplicated the 2a-4 command 3 and Step 2a records later written in `4cbdaf6`. On the owner's instruction the two
 were consolidated into one record above (new documentation-only commit; both originals kept in history; no revert,
 rebase, reset or amend), and its unsupported "running process read this file" statement was corrected to INFERRED.
-This agent session is the sole authorised writer; any further foreign commit stops repository writes.
+This agent session is the sole authorised writer; any further foreign commit stops repository writes. Note (2026-12-17): identical author identities do not establish single-writer provenance (`fbe262f` carries the same identity).
 
 **M1-1 Step 3 — PROPOSED, not authorised.** Read-only pre-check and window start T2 on the Mac; on the iPhone,
 screen recording, a **new** conversation, "Synthetic check two", stay on the chat until the reply ends, History; then
@@ -767,7 +767,7 @@ Send restored after; sentence 40 and `(context: 2 messages, 1 from the user)` vi
 in the sampled final frames. An earlier owner note of zero partial states was an observation-recording error,
 corrected by the frame review. Owner-reported: History shows two conversations; "Synthetic check two" holds both
 messages; no unexpected system prompt or error; no disruptive recording interruption; a brief notification banner
-during streaming with no apparent interruption (content not recorded); Mac awake; *Voice activation while locked*
+during streaming with no apparent interruption (content not recorded; the recording was therefore not synthetic-only — correction 2026-12-17); Mac awake; *Voice activation while locked*
 OFF; no retry, no additional conversation. **Limitations:** sampled frames, not a character-by-character audit of
 the reply; timings owner-reported; the UTC time of Send is not recorded on the phone side (server turn start in 3-2
 fixes it and checks the T2 freshness deadline). **Overall M1-1 pending** server-side checks 3-2…3-8; T2 stays
@@ -866,15 +866,174 @@ availability (that rests on 3-0b, 3-2, 3-3/3-4 and 3-7 log evidence). KI-042 rem
 result is not generalised to permanent-host readiness. **All scheduled M1-1 Step 3 stages (3-0…3-8) PASS;** M1-1
 technical verification complete, formal M1-1 acceptance pending owner review.
 
+### M1-1 owner acceptance and Step 2 closure (2026-12-17)
+**Owner decision (2026-12-17, after reviewing the consolidated M1-1 closure report with ChatGPT):** M1-1 incremental
+streaming **ACCEPTED**; M1-1 **Step 2 closure CONFIRMED**; both subject to every evidence limitation recorded above.
+**Scope:** M1-1 only. This is **not** M1A acceptance, not security-gate completion, not production readiness and
+not authorisation to begin M1B. The M1A physical acceptance matrix (`DEPLOYMENT-M1A-DEV.md` §4) is **not** PASS as a
+whole: D-A1(a), D-A1(b), D-A2 and M1-1 are recorded; M1-2, M1-3, M1-6, M1-4, M1-5/M1-10, M1-9, M1-7 and the G-1
+version-upgrade test remain.
 
+| M1-1 result | Value | Provenance |
+| --- | --- | --- |
+| Phone-side incremental rendering | ≥ 6 growing partial states; first text 1.10 s after Send; first→last text 20.31 s | OWNER-REPORTED (recording-relative timings, sampled frames reviewed with ChatGPT; recording not in the repository) |
+| Server turn | 1 turn, `complete stop`, 20.677 s (00:29:07.066Z → 00:29:27.743Z) | MEASURED (owner-run read-only log filter, 3-2) |
+| HTTP / authentication | 17 API requests: 12 × 2xx, 5 × 403 = §4.4 stale-epoch refusals, each recovered by one `unlock` retry (92.6–172.2 ms); 3 lease renewals (200); 0 × 3xx/5xx | MEASURED (3-3, 3-4) |
+| Persistence | 2 conversations, 4 complete messages; 19/19 exact content and association checks MATCH; D-A2 conversation unchanged | MEASURED (3-5a…c, read-only `mode=ro`) |
+| Credentials | `tokens.json`, `device-auth.json` full SHA-256 MATCH the 2a-4 baseline | MEASURED (3-6, compared privately) |
+| Stable isolation | 0 non-health API, 0 non-API, 0 other lines T1→T2 and since T2 | MEASURED, log-based (3-7) |
+| Host sleep | 0 power events 23:39:51Z → 01:15:35Z | MEASURED (3-8, `pmset -g log`) |
 
+**Corrections to the M1-1 record (owner, 2026-12-17):**
+- **Recording content.** The 3-1 screen recording contained a brief **notification banner**, so it is **not**
+  characterised as containing synthetic content only. The banner's content is not reproduced or retained in the
+  repository; only its presence and that it did not visibly interrupt the stream are recorded.
+- **Two checkouts.** This repository's documentation checkout (branch `milestone/m01-conversation`, documentation-only
+  commits on top of `54cb67e`, clean working tree) is **not** the Mac deployment checkout. The Mac development clone
+  `~/aura-m1a-dev` is at `54cb67e` and keeps two uncommitted local changes: the local signing change in
+  `apps/mobile/ios/App/App.xcodeproj/project.pbxproj` and the owner-approved provider override
+  (`deploy/dev/providers.toml` line 7 `default = "synthetic-slow"`). The stable checkout keeps its own signing change
+  and `stash@{0}`. Nothing in either Mac checkout is reflected in, or changed by, documentation commits here.
+- **Provenance.** Identical commit author identities do **not** establish single-writer provenance: all commits here
+  carry the same author identity, including `fbe262f`, which this session did not make. The sole-authorised-writer
+  rule stands (this agent session); if another unexpected commit appears, repository writes stop and the owner is
+  told before anything else.
+- **Host sleep vs availability.** 3-8's absence of recorded sleep events is kept distinct from proof of continuous
+  backend availability (KI-042); availability evidence is the log evidence of 3-0b, 3-2, 3-3/3-4 and 3-7 only.
+- **Leases.** The three successful lease renewals show renewal only. They do not demonstrate lease expiry, lock
+  enforcement, presence authentication (no K_presence operation was exercised) or revocation (M1-6, M1-9, M1-5/M1-10,
+  M1-7 remain).
 
+**Carried open (unchanged):** G-1 version-upgrade condition OPEN; KI-034; KI-040 (tailnet IPv4-only exception; step
+6 INCOMPLETE); KI-041; KI-042; storage advisory; stable recovery limitation (original stable token potentially
+unavailable); D-A1(a) Xcode dialog history UNKNOWN; D-A1(b) T0 / `enroll` exit code MISSING and additional prompt
+unconfirmed.
 
+**Provider and deployment decisions (owner, 2026-12-17):**
+1. R2 (restore `default = "synthetic"` + dev-only restart) is **deferred** until after the remaining slow-profile
+   tests, at the point the authoritative sequence (`DEPLOYMENT-M1A-DEV.md` §4.1/§4.2) calls for it.
+2. `synthetic-slow` stays active for M1-2.
+3. The private diagnostic directory `aura-m1-1.wOSP6T` and all existing evidence are preserved.
+4. Unchanged: both backends, the iPhone enrollment, credentials, the development database, Tailscale configuration,
+   local signing changes, the original `stash@{0}` and the Hermes environment.
+5. When R2 runs, its expected database counts, statuses and content checks come from a **fresh pre-R2 baseline**,
+   not from the M1-1 state (2 conversations, 4 messages), which later tests will change.
+6. R2 execution, provider switches, restarts and deletion of the diagnostic directory each need separate
+   authorisation.
 
+### GitHub Actions reconciliation of the deployed candidate (agent, read-only, 2026-12-17)
+Method: `gh run view` (run metadata, job and step conclusions), full job logs, and the iOS `ios-test-results`
+artifact's `logs/e2e.log` (downloaded to a scratch directory, inspected, deleted). Nothing re-run or dispatched.
 
+| Workflow | Run | Commit (`headSha`) | Event / attempt | Conclusion | Required jobs |
+| --- | --- | --- | --- | --- | --- |
+| CI | [49699946715](https://github.com/dlroqa/Aura/actions/runs/49699946715) | `54cb67ed360208571d20f8581e75087ecf7cf812` | push, attempt 1 | success | 5/5 ✓: Web (Vitest 53 passed, 5 files); Backend (pytest **330 passed**, incl. `test_ordering.py` 15/15, `test_migration_v2.py` 7/7, `test_conversations.py` 32/32); Browser e2e (Playwright 138 passed, 2 skipped); Android (build, unit, lint; G-6 "no cleartext or mixed-content allowance" on debug + release APKs); Backend container (phase 1, phase 2 passed) |
+| Security | [49699946657](https://github.com/dlroqa/Aura/actions/runs/49699946657) | same | push, attempt 1 | success | 3/3 ✓: gitleaks full history "89 commits scanned, no leaks found"; actionlint + shellcheck; npm "found 0 vulnerabilities", pip-audit "No known vulnerabilities found" |
+| iOS | [49699946751](https://github.com/dlroqa/Aura/actions/runs/49699946751) | same | push, attempt 1 | success | iOS job ✓ (every step; *Simulator diagnostics on test failure* skipped = no failure); XCTest **109/109**, XCUITest **4/4**, 0 failures; `AURA_TLS_REJECTION code=-1202`; A-6 `testSyntheticConversationStreamsEndToEnd` passed (89.3 s) with `server turn outcomes: complete=2 other=0` and stored `user:complete,assistant:complete,user:complete,assistant:complete`; all **11 KI-038 regression tests passed**; redaction self-test passed; `ARCHIVE SUCCEEDED`, *Verify archive contents* ✓; diagnostic build (M1-9 positive control) ✓. TestFlight job **skipped** (not authorised) |
 
+**KI-038 / KI-039 reconciliation.** The statements "final-candidate CI/Security/iOS pending" (`PROJECT-STATE.md`,
+`KNOWN-ISSUES.md` KI-038, `REQUIREMENTS-TRACEABILITY.md` A-6) predate these runs and are superseded: `54cb67e` is the
+final (deployed) candidate and all three workflows passed on it. KI-038's recorded close criterion (CI/Security/iOS
+✓ on the final candidate) is met; formal closure is left to the owner, and the native cancel path has not yet been
+exercised on the iPhone (M1-2 will). KI-039 future-run fix verified on `54cb67e`: the health JSON line is
+newline-terminated; `::add-mask::` appears in the console only inside echoed script source (no unprocessed mask
+command); the uploaded `logs/e2e.log` shows `<redacted>` for the pairing-token and enrollment-code fields.
+**Limitation:** the artifact check covered the typed-credential fields of `logs/e2e.log`, not a byte scan of every
+artifact file; the historical exposure in the eight runs listed under KI-039 remains (owner decision).
 
+**Deployed candidate vs documentation head.** The CI status above belongs to the deployed application candidate
+`54cb67e` (= `origin/milestone/m01-conversation`). The local documentation head is ahead by documentation-only
+commits (`git diff 54cb67e..HEAD` touches only `docs/` and `CHANGELOG.md`), is **not pushed**, and has **no**
+GitHub Actions runs; its documentation preflight is local only. A push would trigger CI/Security/iOS on the
+documentation head (application code identical to `54cb67e`); those runs would be documentation-head evidence, not
+new evidence about the deployed build.
 
+### M1-2 — cancel mid-reply: PROPOSED procedure (2026-12-17; NOT authorised)
+**Requirement** (`milestones/M1.md` §9.2, `DEPLOYMENT-M1A-DEV.md` §4): *Stop* during a slow reply → the reply stops
+and is marked "Stopped". Device check only; the automated evidence already exists (`54cb67e`: pytest
+`test_cancel_route_stops_the_reply_and_persists_cancelled`, `test_client_disconnect_cancels_the_turn`,
+`test_cancel_mid_reply_persists_cancelled_and_closes_upstream`; Vitest "cancel by the server or the native layer is
+marked stopped"; XCTest `testANewTurnCanFollowAServerConfirmedCancel`, `testAfterAnUnconfirmedCancelANewTurnRuns`,
+`testStopAfterTheReplyCompletedChangesNothing`). Never yet exercised on a device.
+
+**Implementation facts the expectations are derived from (VERIFIED FACT, source at `54cb67e`):**
+- *Stop* (`Chat.tsx`, shown while a reply is in progress) → native `cancel` (`AuraConversationPlugin.swift`
+  `cancel(_:)`): one K_unlock-signed `POST /api/conversations/{id}/turns/{turn_id}/cancel`. On any result other than
+  `202` the native layer instead closes the stream (`stopStream`, notice `cancelled`).
+- Server cancel route (`conversation_api.py`): `202 {"cancelled": true}`, cancels the turn task with code `cancelled`.
+  A closed stream without a terminal event also cancels with `cancelled` (`_stream` `finally`). The turn log line is
+  the same for both (`turn <id> ended: cancelled cancelled`); only the access log's `POST …/cancel 202` shows that the
+  route was used.
+- Persistence (`turns.py` `_run`): before the terminal event, one assistant row: `status` `cancelled`, `content` =
+  every delta emitted before cancellation (possibly empty), `finish_reason` NULL, `error_code` `cancelled`, same
+  `turn_id` as the user row, profile = conversation profile, device = the enrolled device. The user row is stored
+  `complete` at turn start.
+- `slow` script (`fake.py`): delta *k* = `Synthetic sentence k. ` after a 0.5 s sleep, *k* = 1…40, then the
+  context suffix. A reply cancelled at sentence *N* (1 ≤ *N* ≤ 39) is stored as exactly sentences 1…*N*, without the
+  suffix.
+- Client (`conversation.ts`): `turn.failed` with `cancelled` → the partial text stays, labelled **"Stopped"**; alert
+  **"Reply stopped."**; no *Try again* (`cancelled` is not retryable); *Send* replaces *Stop*. History loads the
+  server row: same partial text, "Stopped".
+- Leases (`leases.py`): no log line on a normal end or cancel; a renewal arriving after the turn ended gets `404`.
+
+**Stages** (one single-line command at a time during execution; commands supplied stage by stage, with filters
+tested here first, as in M1-1; `docker exec`/`docker logs` by container name, so `AURA_DEV_ORIGIN` is not needed):
+
+| Stage | What | Expected |
+| --- | --- | --- |
+| 4-0a | Preflight: T3; dev health; dev and stable container identity/start/restarts/health; mounted line 7 | dev `started=2026-12-16T19:40:46.997950674Z`, restarts 0, healthy, `synthetic-slow`; stable unchanged since Step 1; else STOP |
+| 4-0b | Dev log since the last M1-1 request (00:41:18Z) to T3: counts with docker exit code | 0 non-health API requests (phone not used since M1-1); otherwise STOP and explain before continuing |
+| 4-0c | Private directory present; snapshot script checksum | `MATCH` (if missing or different, STOP: no re-creation without approval) |
+| 4-0d | Fresh pre-test snapshot → baseline **B3** (counts as measured, not assumed) | `SNAPSHOT-OK`; loader `synthetic-slow` |
+| 4-0e | Credential hashes vs the 2a-4 baseline | both `MATCH` (fixes attribution of any later change) |
+| 4-0f | Tailscale Serve/Funnel status | 443/8444/8735 unchanged, no Funnel |
+| 4-1 | iPhone, one attempt (below) | owner report |
+| 4-2 | Turn lifecycle since T3 | 1 started, 1 ended `cancelled cancelled`; turn start ≤ T3 + 15 min; 0 lease lines |
+| 4-3 | HTTP + authentication audit since T3 (3-4 allow-list filter; `cancel` named) | `POST /api/conversations` 201 ×1; `POST …/turns` 200 ×1; `POST …/cancel` **202 ×1**, phase STREAM, `unlock`; turn end ≤ 1 s after the 202; lease renewals 200 before the cancel, none after; 403 only as §4.4 pairs; 0 3xx/5xx; 0 non-API |
+| 4-4 | Snapshot counts vs B3 | conversations +1; messages +2 (`user`/`complete` +1, `assistant`/`cancelled` +1); `synthetic-slow` +1 |
+| 4-5 | Exact content and association (`mode=ro`, labels + MATCH/MISMATCH + *N* only) | previous conversations unchanged (their checks against B3); new: 2 rows, user then assistant, same turn, user `Synthetic check three` `complete`; assistant `cancelled`, `error_code` `cancelled`, `finish_reason` NULL, content = sentences 1…*N*, 1 ≤ *N* ≤ 39, no suffix; profile `synthetic-slow`; enrolled device |
+| 4-6 | Credential hashes vs 2a-4 | both `MATCH` |
+| 4-7 | Stable isolation since T3 (+ identity) | 0 non-health API, 0 non-API, 0 other lines |
+| 4-8 | `pmset` T3 → after 4-1 | 0 Sleep events in the window (absence of sleep ≠ proof of availability) |
+
+**4-1 iPhone (owner; one attempt):** Mac awake and on power, lid open. iPhone unlocked, Aura in the foreground,
+*Voice activation while locked* OFF; a Focus mode that silences notifications is recommended so no banner enters the
+recording (if one appears, record only that it appeared). Start screen recording. *New* → `Synthetic check three` →
+*Send*. **Tap *Stop* once when "Synthetic sentence 15." appears** (≈ 8–9 s after the first text; window: sentences
+12–25), which is after the first lease renewal (≈ 5.5 s) and well before completion (≈ 20.5 s). Do not tap again.
+Then, without leaving the chat: the text stops growing within ≈ 1 s; note the last visible sentence number
+*N*<sub>phone</sub>; "Stopped" under the partial text; "Reply stopped." shown; no *Try again*; *Send* back. Wait 10 s
+(no further growth). Open History: three conversations; open `Synthetic check three`: your message and the same
+partial reply ending at sentence *N*<sub>phone</sub>, labelled "Stopped". Stop the recording. Report recording-relative
+times (Send, Stop tap, last growth), *N*<sub>phone</sub>, labels, any prompt or error, and whether a banner appeared
+(no content). No second attempt without approval.
+
+**PASS (all required):** phone: growth stopped after *Stop*, partial text kept with "Stopped", "Reply stopped.", no
+*Try again*, *Send* restored, History shows the same partial reply with "Stopped"; server: one turn `cancelled
+cancelled`, one `POST …/cancel` `202` in phase STREAM with the end ≤ 1 s later; exact stored content 1…*N* with
+*N*<sub>db</sub> = *N*<sub>phone</sub>; associations, statuses and codes as in 4-5; previous conversations unchanged;
+authentication only §4.4; credentials MATCH; stable isolation; no host sleep in the window.
+
+**FAIL — stop, fail closed, report (no retry):** the reply keeps growing for > 2 s after an accepted *Stop*, or
+completes after a `202` cancel; stored status other than `cancelled`, wrong `error_code`, a `finish_reason`, content
+that is not exactly sentences 1…*N*, or a row on another turn or conversation; the phone or History shows the full
+reply or no "Stopped" label for a cancelled row; more than one turn, a duplicate create or a duplicate cancel effect;
+any change to a previous conversation; a credential MISMATCH; any authentication refusal outside §4.4, any other
+4xx/5xx; a stable API request; an unexpected container restart.
+
+**INCONCLUSIVE — never reported as PASS; a second attempt needs approval and a fresh baseline:** *Stop* tapped
+outside the window or the reply completed first (the turn ends `complete stop`); no `202` but the turn ended
+`cancelled cancelled` (fallback stream close used, not the cancel route); a lease renewal `404` just after the turn
+end (race allowed by the source, but not distinguishable from a defect in the logs); *N*<sub>phone</sub> ≠
+*N*<sub>db</sub>; a host sleep event, call or other system interruption in the window; any log retrieval failure.
+
+**Stop conditions before 4-1:** any preflight mismatch (container restarted, profile not `synthetic-slow`,
+private directory or checksum missing, credential MISMATCH, unexplained development API traffic since M1-1, Serve
+change); anything that would need a configuration, infrastructure or application change.
+
+**Consequences recorded in advance:** M1-2 adds a third conversation (2 messages, one `cancelled`), so later
+expectations (M1-3 onward, R2) start from fresh baselines. `synthetic-slow` stays active afterwards (owner decision
+2 above).
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
