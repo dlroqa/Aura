@@ -780,6 +780,19 @@ other turn lines 0 | lease lines 0`; docker exit 0, awk exit 0. Turn start withi
 support that the running process used `synthetic-slow` (persisted profile still to be verified in the snapshot);
 it corroborates the phone-side observation. Exact turn timestamps kept for the remaining checks.
 
+**3-3 HTTP access since T2 (owner-run, read-only): non-authentication criteria PASS; CONDITIONAL pending 3-4.**
+`POST /api/conversations 201 ×1`; `POST /api/conversations/<id>/turns 200 ×1`; `POST
+/api/conversations/<id>/turns/<id>/<id> 200 ×3`; `GET /api/conversations 200 ×3`, `403 ×3`; `GET
+/api/conversations/<id> 200 ×3`, `403 ×2`; `GET /api/session 200 ×1`; totals: 17 API requests (12 × 2xx, 5 × 4xx, 0
+× 3xx, 0 × 5xx); health 75, non-200 health 0; non-API requests 0; docker exit 0, awk exit 0. Five 403s, all after the
+turn ended (00:29:27.743Z): `GET /api/conversations` 00:29:48.313965882Z, 00:40:03.268957805Z, 00:41:18.049046256Z;
+`GET /api/conversations/<id>` 00:39:49.826155924Z, 00:40:28.052325970Z — **not** accepted as §4.4 refusals until 3-4
+identifies each in the audit. The longer route: the 3-3 filter's route-word list lacked `lease` and `tool-results`,
+so that segment was shown as `<id>`; at `54cb67e` the only POST routes of that shape are `…/turns/{turn_id}/lease`,
+`…/cancel` and `…/tool-results/{call_id}` (`conversation_api.py`), and `RENEW_INTERVAL = 5.0` s (`leases.py:35`)
+makes 3–4 renewals plausible for a ≈ 20.7 s turn — identification left to 3-4 (not assumed).
+
+
 
 
 
