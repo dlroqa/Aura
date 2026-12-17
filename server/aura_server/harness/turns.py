@@ -575,7 +575,8 @@ class TurnManager:
             log.warning("turn %s: persisting the outcome was cancelled", turn.id)
             terminal = TurnFailed(ErrorCode.STORAGE_UNAVAILABLE)
         except Exception as err:
-            log.exception("turn %s: persisting the outcome failed", turn.id)
+            # R-2 item E: type only; an exception's text (and a traceback) may carry paths or content.
+            log.error("turn %s: persisting the outcome failed (%s)", turn.id, type(err).__name__)
             terminal = TurnFailed(
                 ErrorCode.STORAGE_FULL if is_storage_full(err) else ErrorCode.STORAGE_UNAVAILABLE
             )
