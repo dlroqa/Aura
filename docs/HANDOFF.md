@@ -4,6 +4,58 @@ _Last updated: 2026-12-16, M1A step 11 device acceptance in progress on candidat
 at a time): D-A1(a), D-A1(b) and D-A2 PASS with recorded limitations; G-1 different-version condition OPEN;
 M1-1 onward not authorised. All step 11 records below are local commits (not pushed)._
 
+## Stage R-1B verification (2026-12-17): failing-first evidence MEASURED in GitHub Actions — stopped for R-2 authorisation
+
+Owner *R-1B Checkpoint Push Authorization*: the lead re-verified all 9 preconditions (remote `81dbb30`; 6 ahead / 0
+behind; clean; inventory as approved; docs + tests only; 113/113 pre-existing test definitions identical, AppTests
+unchanged; single author; `git diff --check` clean; preserved runs attempt 1), then pushed one fast-forward
+`81dbb30..089e8bf301182cdc9b2b4f6d9fe6dfeb6e2211f8`. Runs on that SHA, all attempt 1, none re-run or cancelled
+(verified by the lead and independently by agents A2 and B1):
+- **CI [50052221903](https://github.com/dlroqa/Aura/actions/runs/50052221903) ✗ — intended.** Backend junit: 382
+  tests, **37 failed, 0 errors, 0 skipped**, all 37 `AssertionError`; failure set identical to the local run = 7 R-1
+  + 12 KI-045 + 18 KI-046, nothing else. ruff, format, mypy ✓. Web (Vitest 53), Playwright (138 passed / 2 skipped,
+  same 2 as before), Android (build, unit, lint), container ✓.
+- **Security [50052222009](https://github.com/dlroqa/Aura/actions/runs/50052222009) ✓** — gitleaks 174 commits no
+  leaks; npm audit 0, pip-audit none; actionlint 1.7.12 + shellcheck ✓.
+- **iOS [50052222029](https://github.com/dlroqa/Aura/actions/runs/50052222029) ✗ — intended.** `TEST BUILD
+  SUCCEEDED`; xcresult 122 total, 119 passed, 3 failed, 0 skipped = exactly the 3 R-1 `ConversationStreamTests`
+  (behaviour assertions, not compilation/simulator). A-6 ✓ (63.3 s; server outcomes complete=2, other=0; 4 complete
+  rows). Redaction self-test, sanitization, `ARCHIVE SUCCEEDED`, archive verification (no `NSAppTransportSecurity`),
+  diagnostic-build positive control (not uploaded), uploads (`include-hidden-files: false`) ✓; TestFlight skipped.
+  4 AppIntentsLiveEntityService crash reports, Apple-only; two before Aura was installed → simulator service.
+- **Artifact expiry (90-day maximum already set):** 49699946751 2027-03-16T02:15Z; 49962866970 2027-03-17T02:52Z;
+  R-1 runs 2027-03-17T05:11Z; R-1B runs 2027-03-17T12:24Z. Preservation proposal (A2, not applied): docs table of
+  run ids/attempts/counts/failing names + GitHub artifact SHA-256 digests; optional owner-held private copies of the
+  iOS/CI test-result artifacts and job logs outside the repo; act before ≈ 2027-03-01; no new service.
+
+**Interruption:** at ≈ 04:20 PST all eight round-4 agents stopped on the account's 5-hour usage limit (only fresh
+clones existed). Owner *Supplemental Agent Revival*: the same eight sessions were resumed (none replaced); owner
+*Multi-Agent Resource Optimization* then capped active agents at four (B1 and B3 narrowed; no new agent launched).
+
+**Round-4 findings (scratch only; no production change):**
+- Cancellation in progress (A3, B2, B4): a cancel request is NOT irreversible — MEASURED, a cancel accepted while a
+  computed completion is being persisted still ends `turn.completed`. Irreversible point = where `_run` computes
+  status/terminal (`turns.py:349-357`). Recommended: a committed-terminal flag set there; renewal of an owned refused
+  turn → `unauthorized` 404; deadline or `lease_expired` → 409 `lease_expired`; committed allow-listed terminal → 409
+  `turn_ended`; else 404. 9 ordering tests (scratch) pass. Gap cancel→outcome MEASURED 32–45 ms.
+- KI-045 fix ready (B2): 19/19 KI-045 tests pass on `089e8bf`; invariants cited. KI-043 record (B2, scratch): R-1
+  KI-043 server tests 6/6 and 42 security tests pass; eviction can occur before TTL (B2 corrected its earlier claim).
+- KI-046: completed-then-cleanup-fails — nothing authoritative is committed before cleanup (A4 MEASURED, B4 VERIFIED);
+  current `partial`/`stream_interrupted` expectation stands; no test change proposed. Recommended structure: A4r3
+  (outer try/finally); B2 fix + A4r3 → 7 failed / 375 passed (B4).
+- Lease watcher fails open if `device_valid` raises (B4 MEASURED: turn outlives its lease, bounded only by the 300 s
+  deadline or stream end; needs host-side file fault). Not covered by any approved correction.
+- Adapter swallowing cancellation (A4 MEASURED): stored `complete` with post-cancel text; not reachable in M1A.
+- Second cancel during the final persist (B3, A3): row is never observed missing when the write succeeds (single DB
+  worker); when it fails, the reply is lost, unlogged, and the client gets the wrong code. Reachable in M1A.
+- Native Stop after the server ended the turn (A1, source): UI shows `cancelled` while the server stored `complete`.
+- `localizedDescription` reaches the WebView and is shown on the pairing screen (A1, source); no written requirement
+  violated (origin already known to JS); defence-in-depth.
+- Exception text: `turns.py:379` traceback; SQLite messages fixed strings, no content (B4 MEASURED).
+- Oversized tool arguments (B3): 4301-digit int passes the 8 KiB bound and orphans the turn; contained by the KI-046
+  fix (`stream_interrupted`); tools empty in M1A.
+- A-6 R-2D patch finalized with C1 (staging outside `logs/`) and C2 (B1): 67 original + 8 new tests ✓ (scratch).
+
 ## Stage R-1B preparation (2026-12-17): KI-045/KI-046 failing-first checkpoint prepared locally — stopped for push authorisation
 
 Owner *Stage R-2 Authorization, Additional Security Regressions and GitHub Actions Recovery*: R-1 evidence on

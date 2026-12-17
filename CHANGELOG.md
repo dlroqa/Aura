@@ -2,9 +2,9 @@
 
 ## [Unreleased] — M1 text conversation harness (M1A automated validation complete, device acceptance pending; target 0.1.0)
 ### M1A implementation (branch `milestone/m01-conversation`; synthetic data and fake providers only)
-- **Stage R-1B failing-first checkpoint (2026-12-17, tests only, local, not pushed):** KI-045 (renewal at/after the
+- **Stage R-1B failing-first checkpoint `089e8bf` (2026-12-17, tests only; CI 37 intended failures, iOS 3, Security ✓):** KI-045 (renewal at/after the
   lease deadline must fail closed; 12 regression + 7 guard tests) and KI-046 (unexpected adapter exception must end
-  the turn; 18 regression + 5 guard tests); locally 37 failed / 345 passed as intended. No production change.
+  the turn; 18 regression + 5 guard tests); GitHub Actions 37 failed / 345 passed as intended. No production change.
 - **Stage R-1 failing-first checkpoint `81dbb30` (2026-12-17, tests only):** KI-043/KI-044 regression tests fail as
   intended in GitHub Actions (CI 7 pytest failures, iOS 3 XCTest failures; Security ✓). Renewal contract
   (`turn_ended` / `lease_expired`) approved and documented, not implemented. KI-045 and KI-046 recorded.

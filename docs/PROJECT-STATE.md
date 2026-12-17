@@ -154,6 +154,14 @@ distribution; KI-025 diagnostics → removed or restricted before external distr
 KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 hardening).
 
 ## Immediate next action
+Agent (2026-12-17, Stage R-1B verified): checkpoint `089e8bf` pushed (owner-authorised fast-forward). CI
+[50052221903](https://github.com/dlroqa/Aura/actions/runs/50052221903) ✗ exactly the 37 intended pytest failures
+(382 tests, 0 errors); Security [50052222009](https://github.com/dlroqa/Aura/actions/runs/50052222009) ✓; iOS
+[50052222029](https://github.com/dlroqa/Aura/actions/runs/50052222029) ✗ exactly the 3 intended XCTest failures
+(122/119/3; A-6 ✓). **Waiting for the owner:** R-2 authorisation and the decisions in `HANDOFF.md` → *Stage R-1B
+verification*. No production correction, deployment, Mac/iPhone change, M1-2 or M1B is authorised.
+
+Previous next action (superseded 2026-12-17 by Stage R-1B verification):
 Agent (2026-12-17, Stage R-1B prepared): KI-045 and KI-046 failing-first tests committed locally (`00e926d`,
 `976aa10`, review nits `fe7cf80`, `fdd75b3`; tests only); local full suite 37 failed / 345 passed (7 R-1 + 12
 KI-045 + 18 KI-046), 7 / 375 with the scratch validation fixes. Proposed push = `8c319f2` + these four commits +
