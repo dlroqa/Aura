@@ -1094,6 +1094,7 @@ class QueueAdapter:
     def __init__(self) -> None:
         self.q: asyncio.Queue[Event] = asyncio.Queue()
         self.closed = 0
+        self.cleanup_steps = 0
 
     def capabilities(self) -> Capabilities:
         return Capabilities()
@@ -1109,6 +1110,8 @@ class QueueAdapter:
                 if isinstance(event, Completed):
                     return
         finally:
+            for _ in range(self.cleanup_steps):
+                await asyncio.sleep(0)
             self.closed += 1
 
 
@@ -1624,3 +1627,101 @@ def test_ki043_record_is_written_in_the_same_step_as_the_release(tmp_path: Path)
         asyncio.run(scenario())
     finally:
         database.close()
+
+
+# --- R-2 item C: an adapter that suppresses cancellation (A4 round 4) ---
+
+SWALLOW_CANARY = "AURA-SWALLOW-POST-CANCEL-CANARY-04aa"
+
+
+class SwallowingAdapter:
+    """Synthetic adapter that violates the contract: it catches the turn's ``CancelledError`` and goes
+    on producing output. ``then`` = what it does after swallowing: ``"yield"`` (more text, then
+    ``Completed``) or ``"complete"`` (``Completed`` only)."""
+
+    def __init__(self, then: str) -> None:
+        self.then = then
+        self.waiting = asyncio.Event()
+        self.closed = 0
+
+    def capabilities(self) -> Capabilities:
+        return Capabilities()
+
+    def stream_chat(self, request: InferenceRequest) -> AsyncGenerator[Event]:
+        return self._gen()
+
+    async def _gen(self) -> AsyncGenerator[Event]:
+        try:
+            yield TextDelta("Synthetic before cancel. ")
+            try:
+                self.waiting.set()
+                await asyncio.Event().wait()  # until cancelled
+            except asyncio.CancelledError:
+                pass  # contract violation: the cancellation is suppressed
+            if self.then == "yield":
+                yield TextDelta(SWALLOW_CANARY)
+                yield TextDelta(SWALLOW_CANARY)
+            yield Completed("stop")
+        finally:
+            self.closed += 1
+
+
+@pytest.mark.parametrize("then", ["yield", "complete"])
+@pytest.mark.parametrize("code", [ErrorCode.CANCELLED, ErrorCode.LEASE_EXPIRED, ErrorCode.UNAUTHORIZED])
+def test_a_swallowed_cancellation_is_never_stored_as_complete(
+    tmp_path: Path, code: ErrorCode, then: str
+) -> None:
+    """REGRESSION (R-2 item C): a cancelled, expired or revoked turn whose adapter suppresses the
+    cancellation ends with that reason: exactly one ``TurnFailed(code)``, no output produced after the
+    cancel is delivered or stored, the row is ``cancelled`` with the code, and the adapter is closed."""
+    adapter = SwallowingAdapter(then)
+
+    async def scenario(turns: TurnManager) -> tuple[list[TurnEvent | None], list[MessageRow]]:
+        cid = await new_conversation(turns)
+        turn = await turns.start(cid, "d", "synthetic", adapter, TIMEOUTS)
+        await asyncio.wait_for(adapter.waiting.wait(), KI046_WAIT)
+        assert turn.cancel(code)
+        return await settle(turn), await messages_of(turns, cid)
+
+    items, rows = run(tmp_path, scenario)
+    assert _terminals(items) == [TurnFailed(code)], "item C: the suppressed cancellation lost its reason"
+    delivered = "".join(e.text for e in items if isinstance(e, Delta))
+    assert SWALLOW_CANARY not in delivered, "output generated after the cancel was delivered"
+    assert rows[-1].status == "cancelled" and rows[-1].error_code == code.value
+    assert SWALLOW_CANARY not in rows[-1].content
+    assert adapter.closed == 1
+
+
+def test_genuine_cancellation_through_the_fake_adapter_is_unchanged(tmp_path: Path) -> None:
+    """GUARD (R-2 item C): a cooperating adapter still ends ``cancelled`` with its partial text."""
+    adapter = FakeAdapter(scripts=(FakeScript(deltas=("Synthetic ", "slow "), delay=0.2),))
+
+    async def scenario(turns: TurnManager) -> tuple[list[TurnEvent | None], list[MessageRow]]:
+        cid = await new_conversation(turns)
+        turn = await turns.start(cid, "d", "synthetic", adapter, TIMEOUTS)
+        await until_delta(turn)
+        turn.cancel()
+        return await settle(turn), await messages_of(turns, cid)
+
+    items, rows = run(tmp_path, scenario)
+    assert _terminals(items) == [TurnFailed(ErrorCode.CANCELLED)]
+    assert rows[-1].status == "cancelled" and rows[-1].content == "Synthetic "
+
+
+def test_ki043_the_adapter_is_closed_before_the_terminal_is_committed(tmp_path: Path) -> None:
+    """REGRESSION (KI-043 committed terminal, owner condition "the adapter has closed"): when the turn
+    leaves the stream early (reply-size cap), the upstream is closed before the outcome is persisted,
+    not later by garbage collection."""
+
+    async def scenario(env: OrderingEnv) -> tuple[int, object, list[TurnEvent]]:
+        env.turns.limits = Limits(max_reply_chars=5)
+        env.adapter.cleanup_steps = 5  # asynchronous cleanup, like a real HTTP client's
+        env.adapter.q.put_nowait(TextDelta("Synthetic text longer than the cap"))
+        await env.held()  # the terminal is committed, persistence held
+        closed_at_commit = env.adapter.closed
+        return closed_at_commit, env.turn.committed_terminal, await env.finish()
+
+    closed_at_commit, committed, events = run_ordering(tmp_path, scenario)
+    assert isinstance(committed, TurnFailed | TurnCompleted)
+    assert closed_at_commit == 1, "the upstream was still open when the terminal was committed"
+    assert isinstance(events[-1], TurnCompleted) and events[-1].finish_reason == "length"
