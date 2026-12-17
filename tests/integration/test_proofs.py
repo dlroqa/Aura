@@ -11,6 +11,8 @@ import json
 import pathlib
 import threading
 import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +37,7 @@ from aura_server.device_auth import (
 from aura_server.errors import ErrorCode
 from aura_server.harness import repository
 from aura_server.harness.leases import LeaseManager
-from aura_server.harness.turns import TurnFailed, TurnManager
+from aura_server.harness.turns import ActiveTurn, Delta, TurnCompleted, TurnFailed, TurnManager, TurnStarted
 from aura_server.inference import Timeouts
 from aura_server.inference.fake import FakeAdapter, FakeFailure, FakeScript
 from aura_server.proofs import (
@@ -609,3 +611,314 @@ def test_revocation_stops_a_streaming_turn_within_one_tick(tmp_path: Path) -> No
         database.close()
     assert events[-1] == TurnFailed(ErrorCode.UNAUTHORIZED)
     assert elapsed < 0.5
+
+
+# --- KI-045: a renewal at or after the lease deadline fails closed (R-1B failing-first) -------------
+#
+# KI-045 (docs/KNOWN-ISSUES.md): ``LeaseManager.renew`` never compares ``clock()`` with ``expires_at``,
+# so a renewal processed at/after the deadline but before the watcher's next check revives the lease,
+# and a turn whose cancellation has already begun (``cancel_code`` set) can still be renewed.
+# Owner-approved semantics (2026-12-17): a renewal at/after the deadline returns None and stops the turn
+# with ``lease_expired`` in the same synchronous step (an existing cancel reason is preserved); a
+# renewal of a turn whose cancellation has begun returns None. Bounds (lease, tick, renew interval) are
+# unchanged.
+#
+# Determinism: a fake monotonic clock is injected into the LeaseManager. With ``tick=3600`` the watcher
+# sleeps ``min(tick, expires_at - clock())`` = the whole 20 s lease in real time, so it cannot run during
+# a test and the renewal is the first code that sees the deadline. Tests that need the watcher use a
+# 10 ms tick. Every wait is bounded; a timeout becomes an AssertionError naming the behaviour.
+# Labels: GUARD = passes on 8c319f2 (must keep passing); REGRESSION = fails on 8c319f2.
+
+KI045_LEASE = 20.0
+KI045_BOUND = 2.0  # seconds, upper bound for every wait
+KI045_TIMEOUTS = Timeouts(first_event=600, idle=600, total=600)
+KI045_STALL = FakeScript(deltas=(), failure=FakeFailure.STALL)
+
+
+class _FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@dataclass
+class _Ki045:
+    database: AsyncDatabase
+    turns: TurnManager
+    leases: LeaseManager
+    clock: _FakeClock
+
+    async def start(
+        self, script: FakeScript = KI045_STALL, running: bool = True
+    ) -> tuple[ActiveTurn, str, float]:
+        """Starts a turn and attaches its lease like the route does; returns (turn, conversation, deadline).
+        ``running``: wait (bounded) until the turn task has taken its first step (``TurnStarted``)."""
+        cid = (await self.database.run(lambda db: repository.create_conversation(db, None))).id
+        turn = await self.turns.start(cid, "d", "x", FakeAdapter(scripts=(script,)), KI045_TIMEOUTS)
+        remaining = self.leases.attach(turn, anchor=self.clock())
+        assert remaining == KI045_LEASE
+        if running:
+            first = await asyncio.wait_for(turn.events.get(), KI045_BOUND)
+            assert isinstance(first, TurnStarted) and turn.started
+        return turn, cid, self.clock() + KI045_LEASE
+
+    async def assistant_rows(self, cid: str) -> list[repository.MessageRow]:
+        found = await self.database.run(lambda db: repository.get_conversation(db, cid))
+        assert found is not None
+        return [m for m in found[1] if m.role == "assistant"]
+
+
+def _ki045(
+    tmp_path: Path,
+    body: Callable[[_Ki045], Awaitable[None]],
+    tick: float = 3600.0,
+    device_valid: Callable[[str], bool] = lambda _: True,
+) -> None:
+    database, turns = _lease_setup(tmp_path)
+    clock = _FakeClock()
+
+    async def main() -> None:
+        leases = LeaseManager(turns, device_valid, clock=clock, lease=KI045_LEASE, tick=tick)
+        try:
+            await body(_Ki045(database, turns, leases, clock))
+        finally:
+            await turns.cancel_all_and_wait()
+            await leases.close()
+
+    try:
+        asyncio.run(main())
+    finally:
+        database.close()
+
+
+async def _drain(turn: ActiveTurn, bound: float = KI045_BOUND) -> list[Any] | None:
+    """The turn's remaining events up to its end-of-stream marker, or None if it did not end in time."""
+    events: list[Any] = []
+
+    async def read() -> None:
+        while (event := await turn.events.get()) is not None:
+            events.append(event)
+
+    try:
+        await asyncio.wait_for(read(), bound)
+    except TimeoutError:
+        return None
+    return events
+
+
+async def _eventually(condition: Callable[[], bool], bound: float = KI045_BOUND) -> bool:
+    deadline = time.monotonic() + bound
+    while not condition():
+        if time.monotonic() >= deadline:
+            return False
+        await asyncio.sleep(0.005)
+    return True
+
+
+def _block_the_event_loop(seconds: float) -> None:
+    """Simulates event-loop lag: the watcher's timer falls due but its callback cannot run yet."""
+    time.sleep(seconds)
+
+
+def test_ki045_renewal_just_before_the_deadline_extends_the_lease(tmp_path: Path) -> None:
+    """KI-045 case 1, GUARD: a renewal 1 ms before the deadline is a normal renewal (fresh epoch)."""
+
+    async def body(k: _Ki045) -> None:
+        turn, _, deadline = await k.start()
+        k.clock.now = deadline - 0.001
+        assert k.leases.renew(turn.id, anchor=k.clock.now) == pytest.approx(KI045_LEASE)
+        assert turn.cancel_code is None and not turn.done
+        assert k.leases.remaining(turn.id) == pytest.approx(KI045_LEASE)
+
+    _ki045(tmp_path, body)
+
+
+def test_ki045_renewal_exactly_at_the_deadline_fails_closed(tmp_path: Path) -> None:
+    """KI-045 case 2, REGRESSION: ``clock() == expires_at`` is expired (the watcher's own predicate is
+    ``now >= expires_at``); the renewal must refuse and stop the turn with ``lease_expired`` at once."""
+
+    async def body(k: _Ki045) -> None:
+        turn, _, deadline = await k.start()
+        k.clock.now = deadline
+        remaining = k.leases.renew(turn.id, anchor=k.clock.now)
+        assert remaining is None, f"KI-045: a renewal at the deadline was accepted ({remaining} s granted)"
+        assert turn.cancel_code == ErrorCode.LEASE_EXPIRED  # same synchronous step
+        assert await _drain(turn) == [TurnFailed(ErrorCode.LEASE_EXPIRED)]
+
+    _ki045(tmp_path, body)
+
+
+def test_ki045_renewal_after_the_deadline_before_the_watcher_runs_fails_closed(tmp_path: Path) -> None:
+    """KI-045 case 3, REGRESSION: 1 s past the deadline, the watcher has not checked yet (it sleeps the
+    whole lease in real time); the renewal must not revive the lease."""
+
+    async def body(k: _Ki045) -> None:
+        turn, _, deadline = await k.start()
+        k.clock.now = deadline + 1.0
+        assert turn.cancel_code is None  # precondition: the watcher has not acted
+        remaining = k.leases.renew(turn.id, anchor=k.clock.now)
+        assert remaining is None, f"KI-045: an expired lease was renewed ({remaining} s granted)"
+        assert turn.cancel_code == ErrorCode.LEASE_EXPIRED
+        assert await _drain(turn) == [TurnFailed(ErrorCode.LEASE_EXPIRED)]
+
+    _ki045(tmp_path, body)
+
+
+def test_ki045_renewal_while_the_watcher_is_delayed_fails_closed(tmp_path: Path) -> None:
+    """KI-045 case 4, REGRESSION: the watcher (10 ms tick) is running, but the event loop lags: its timer
+    is due and it has not run when a renewal arrives 5 s (the measured worst-case lag) past the deadline."""
+
+    async def body(k: _Ki045) -> None:
+        turn, _, deadline = await k.start()
+        await asyncio.sleep(0.03)  # the watcher has looped a few times
+        k.clock.now = deadline + 5.0
+        _block_the_event_loop(0.05)  # its 10 ms sleep is over; its callback has not run
+        assert turn.cancel_code is None  # precondition: the watcher has not acted
+        remaining = k.leases.renew(turn.id, anchor=k.clock.now)
+        assert remaining is None, f"KI-045: a renewal during loop lag revived the lease ({remaining} s)"
+        assert await _drain(turn) == [TurnFailed(ErrorCode.LEASE_EXPIRED)]
+
+    _ki045(tmp_path, body, tick=0.01)
+
+
+@pytest.mark.parametrize("running", [True, False], ids=["task-running", "task-not-started"])
+def test_ki045_no_renewal_once_cancellation_has_begun(tmp_path: Path, running: bool) -> None:
+    """KI-045 case 5, REGRESSION: the turn is being cancelled (``cancel_code`` set, task not finished);
+    even with a live lease the renewal must be refused, and the reason stays ``cancelled``."""
+
+    async def body(k: _Ki045) -> None:
+        turn, _, deadline = await k.start(running=running)
+        assert turn.cancel(ErrorCode.CANCELLED)
+        assert turn.cancel_code == ErrorCode.CANCELLED and turn.task is not None and not turn.task.done()
+        k.clock.now = deadline - 10.0
+        remaining = k.leases.renew(turn.id, anchor=k.clock.now)
+        assert remaining is None, f"KI-045: a turn being cancelled was renewed ({remaining} s granted)"
+        events = await _drain(turn)
+        assert events is not None and events[-1] == TurnFailed(ErrorCode.CANCELLED)
+
+    _ki045(tmp_path, body)
+
+
+def test_ki045_renewal_after_the_turn_terminated_is_refused(tmp_path: Path) -> None:
+    """KI-045 case 6, GUARD: once the turn has ended (its lease entry still exists while the watcher
+    sleeps), renewals before or after the deadline are refused and change nothing."""
+
+    async def body(k: _Ki045) -> None:
+        turn, _, deadline = await k.start()
+        turn.cancel(ErrorCode.CANCELLED)
+        assert await _drain(turn) == [TurnFailed(ErrorCode.CANCELLED)]
+        assert turn.done and k.leases.remaining(turn.id) is not None
+        k.clock.now = deadline - 1.0
+        assert k.leases.renew(turn.id, anchor=k.clock.now) is None
+        k.clock.now = deadline + 1.0
+        assert k.leases.renew(turn.id, anchor=k.clock.now) is None
+        assert turn.cancel_code == ErrorCode.CANCELLED and turn.events.empty()
+
+    _ki045(tmp_path, body)
+
+
+@pytest.mark.parametrize("offset", [-10.0, 0.0], ids=["lease-live", "at-deadline"])
+def test_ki045_no_renewal_once_revocation_has_begun(tmp_path: Path, offset: float) -> None:
+    """KI-045 case 7, REGRESSION: revocation has begun (``cancel_device`` with ``unauthorized``; task not
+    finished); a renewal must be refused and must not turn ``unauthorized`` into ``lease_expired``."""
+    revoked = {"d": False}
+
+    async def body(k: _Ki045) -> None:
+        turn, _, deadline = await k.start()
+        revoked["d"] = True
+        assert k.turns.cancel_device("d", ErrorCode.UNAUTHORIZED) == 1
+        assert turn.task is not None and not turn.task.done()
+        k.clock.now = deadline + offset
+        remaining = k.leases.renew(turn.id, anchor=k.clock.now)
+        assert remaining is None, f"KI-045: a turn being revoked was renewed ({remaining} s granted)"
+        assert turn.cancel_code == ErrorCode.UNAUTHORIZED
+        assert await _drain(turn) == [TurnFailed(ErrorCode.UNAUTHORIZED)]
+
+    _ki045(tmp_path, body, device_valid=lambda device: not revoked[device])
+
+
+def test_ki045_a_late_renewal_does_not_resurrect_a_streaming_turn(tmp_path: Path) -> None:
+    """KI-045 case 8, REGRESSION: a reply is flowing and the watcher (10 ms tick) is live. A renewal
+    processed at the deadline, before the watcher's next check, must not let the turn keep streaming:
+    it ends ``lease_expired`` and no delta is produced after the renewal."""
+
+    async def body(k: _Ki045) -> None:
+        flowing = FakeScript(deltas=("a",) * 10_000, delay=0.005)
+        turn, _, deadline = await k.start(script=flowing)
+        assert isinstance(await asyncio.wait_for(turn.events.get(), KI045_BOUND), Delta)
+        k.clock.now = deadline
+        k.leases.renew(turn.id, anchor=k.clock.now)  # no await between the deadline and the renewal
+        already_queued = turn.events.qsize()
+        events = await _drain(turn, bound=1.0)
+        assert events is not None, "KI-045: the turn kept streaming after a late renewal (lease resurrected)"
+        assert events[-1] == TurnFailed(ErrorCode.LEASE_EXPIRED)
+        assert not any(isinstance(e, Delta) for e in events[already_queued:])
+
+    _ki045(tmp_path, body, tick=0.01)
+
+
+@pytest.mark.parametrize("code", [ErrorCode.CANCELLED, ErrorCode.UNAUTHORIZED])
+def test_ki045_a_late_renewal_keeps_an_earlier_cancel_reason(tmp_path: Path, code: ErrorCode) -> None:
+    """KI-045 case 9a, GUARD: a turn already stopping as ``cancelled``/``unauthorized`` keeps that reason
+    when a renewal arrives after the deadline; it never becomes ``lease_expired``."""
+
+    async def body(k: _Ki045) -> None:
+        turn, _, deadline = await k.start()
+        turn.cancel(code)
+        k.clock.now = deadline + 1.0
+        k.leases.renew(turn.id, anchor=k.clock.now)
+        assert turn.cancel_code == code
+        assert await _drain(turn) == [TurnFailed(code)]
+
+    _ki045(tmp_path, body)
+
+
+@pytest.mark.parametrize("detector", ["watcher", "renewal"])
+def test_ki045_lease_expired_is_not_overwritten_by_a_later_cancel(tmp_path: Path, detector: str) -> None:
+    """KI-045 case 9b: once the lease has expired, a later cancel (cancel route, client disconnect) must
+    not turn ``lease_expired`` into ``cancelled``. ``watcher``: GUARD. ``renewal`` (the expiry is first
+    seen by a renewal at the deadline): REGRESSION."""
+
+    async def body(k: _Ki045) -> None:
+        turn, _, deadline = await k.start()
+        k.clock.now = deadline
+        if detector == "renewal":
+            k.leases.renew(turn.id, anchor=k.clock.now)
+        else:
+            assert await _eventually(lambda: turn.cancel_code is not None), "the watcher did not act"
+        turn.cancel(ErrorCode.CANCELLED)
+        events = await _drain(turn)
+        assert events == [TurnFailed(ErrorCode.LEASE_EXPIRED)], f"KI-045: terminal events were {events}"
+
+    _ki045(tmp_path, body, tick=0.01 if detector == "watcher" else 3600.0)
+
+
+@pytest.mark.parametrize("detector", ["watcher", "renewal"])
+def test_ki045_lease_expired_terminal_records(tmp_path: Path, detector: str) -> None:
+    """KI-045 case 10: a lease-expired turn ends with exactly one terminal event,
+    ``TurnFailed(lease_expired)``, outcome ``cancelled`` and one persisted assistant row with status
+    ``cancelled`` and error code ``lease_expired`` — also when the expiry is detected by a renewal (two
+    late renewals in a row must not produce a second terminal effect). ``watcher``: GUARD.
+    ``renewal``: REGRESSION."""
+
+    async def body(k: _Ki045) -> None:
+        turn, cid, deadline = await k.start()
+        k.clock.now = deadline
+        if detector == "renewal":
+            first = k.leases.renew(turn.id, anchor=k.clock.now)
+            second = k.leases.renew(turn.id, anchor=k.clock.now)
+            assert (first, second) == (None, None), f"KI-045: late renewals granted {first}, {second}"
+        events = await _drain(turn)
+        assert events is not None, "KI-045: the lease-expired turn did not end"
+        terminals = [e for e in events if isinstance(e, (TurnCompleted, TurnFailed))]
+        assert terminals == [TurnFailed(ErrorCode.LEASE_EXPIRED)] and events[-1] == terminals[0]
+        assert turn.outcome == "cancelled"
+        rows = await k.assistant_rows(cid)
+        assert [(r.turn_id, r.status, r.error_code) for r in rows] == [
+            (turn.id, "cancelled", "lease_expired")
+        ]
+        assert k.leases.renew(turn.id, anchor=k.clock.now) is None and turn.events.empty()
+
+    _ki045(tmp_path, body, tick=0.01 if detector == "watcher" else 3600.0)

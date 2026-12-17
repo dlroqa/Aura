@@ -520,6 +520,85 @@ def test_heartbeats_flow_while_the_upstream_is_quiet(tmp_path: Path) -> None:
     assert events[-1][1]["error"]["code"] == "lease_expired"
 
 
+# --- KI-045 (route level): a renewal at or after the lease deadline fails closed (R-1B) ------------
+#
+# One fake monotonic clock drives both the lease manager and the epoch source (so the renewal's proof
+# signs a fresh epoch issued "at" the fake time). ``tick=3600``: the watcher sleeps the whole 20 s lease
+# in real time and cannot run during the test, so the renewal is the first code that sees the deadline.
+# KI-045 alone makes a late renewal non-200 (with no KI-043 change the route maps the refusal to 404);
+# the exact ``409 lease_expired`` answer belongs to the separate KI-043 change and is already asserted
+# by ``test_a_lease_expired_turn_is_not_reported_as_ended`` (R-1), so these tests only require != 200.
+
+
+def fake_lease_clock(env: Env) -> list[float]:
+    now = [time.monotonic()]
+    env.app.state.leases.clock = lambda: now[0]
+    env.app.state.leases.tick = 3600.0
+    env.app.state.proof_verifier.epochs.clock = lambda: now[0]
+    return now
+
+
+async def stalled_turn(env: Env) -> tuple[str, str, support.RawResponse, float]:
+    """Starts a stalled turn on the fake clock; returns (conversation, turn, stream, lease deadline)."""
+    cid = await new_conversation(env)
+    stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+    name, started = await anext(stream.events())
+    assert name == "turn.started" and started["lease_expires_in"] == 20.0
+    return cid, started["turn_id"], stream, env.app.state.leases.clock() + 20.0
+
+
+async def rest_of(stream: support.RawResponse, bound: float = 2.0) -> list[tuple[str, Any]] | None:
+    try:
+        return await asyncio.wait_for(collect(stream), bound)
+    except TimeoutError:
+        return None
+
+
+def test_ki045_renewal_just_before_the_deadline_answers_200(tmp_path: Path) -> None:
+    """KI-045 case 1 (route), GUARD: 0.5 s before the deadline a renewal is a normal 200."""
+
+    async def scenario(env: Env) -> tuple[int, Any, str]:
+        now = fake_lease_clock(env)
+        cid, turn_id, stream, deadline = await stalled_turn(env)
+        now[0] = deadline - 0.5
+        r = await env.client.request("POST", f"/api/conversations/{cid}/turns/{turn_id}/lease", {})
+        body = await r.json()
+        await env.client.request("POST", f"/api/conversations/{cid}/turns/{turn_id}/cancel", {})
+        events = await rest_of(stream)
+        assert events is not None
+        return r.status, body, events[-1][1]["error"]["code"]
+
+    status, body, code = run(tmp_path, scenario, script="stall")
+    assert status == 200 and body["lease_expires_in"] == 20.0
+    assert code == "cancelled"
+
+
+@pytest.mark.parametrize("late", [0.0, 1.0], ids=["at-deadline", "after-deadline"])
+def test_ki045_late_renewal_is_refused_and_the_stream_ends_lease_expired(tmp_path: Path, late: float) -> None:
+    """KI-045 cases 2, 3, 8, 10 (route), REGRESSION: a renewal processed at/after the deadline, before
+    the watcher has checked, must not be answered 200 and must not keep the turn alive: the stream ends
+    with ``lease_expired`` and the stored reply says so."""
+
+    async def scenario(env: Env) -> tuple[int, list[tuple[str, Any]] | None, dict[str, Any]]:
+        now = fake_lease_clock(env)
+        cid, turn_id, stream, deadline = await stalled_turn(env)
+        now[0] = deadline + late
+        r = await env.client.request("POST", f"/api/conversations/{cid}/turns/{turn_id}/lease", {})
+        events = await rest_of(stream)
+        conversation = await (await env.client.request("GET", f"/api/conversations/{cid}")).json()
+        return r.status, events, conversation
+
+    status, events, conversation = run(tmp_path, scenario, script="stall")
+    assert status != 200, "KI-045: a renewal at/after the lease deadline was answered 200 (lease revived)"
+    assert events is not None, "KI-045: the turn kept running after a late renewal (lease resurrected)"
+    terminal = [e for e in events if e[0] in ("turn.completed", "turn.failed")]
+    assert (
+        terminal == [("turn.failed", terminal[0][1])] and terminal[0][1]["error"]["code"] == "lease_expired"
+    )
+    assistant = conversation["messages"][-1]
+    assert assistant["status"] == "cancelled" and assistant["error_code"] == "lease_expired"
+
+
 # --- A-14: limits ---------------------------------------------------------------------------------
 
 
