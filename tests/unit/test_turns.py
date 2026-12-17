@@ -931,3 +931,139 @@ def test_ki046_adapter_cleanup_raising_after_completed_ends_the_turn_once(tmp_pa
     )
     assert row.content == streamed == "Synthetic complete text"
     assert not busy and adapter.opened == adapter.cleanup_ran == 1
+
+
+# --- R-2 item 9: lease watcher hardening (an internal token-store error never stops lease enforcement) ---
+
+WATCHER_CANARY = "/synthetic/AURA-WATCHER-CANARY-7c41/tokens.json"
+
+
+class SteppedClock:
+    """Injected monotonic clock for the lease manager; advanced only by the test."""
+
+    def __init__(self, now: float = 1_000.0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _raising_device_check(times: int | None) -> Callable[[str], bool]:
+    """``device_valid`` that raises ``PermissionError`` (canary path in the message) ``times`` times
+    (``None`` = always), then answers True (the device is valid)."""
+    calls = {"n": 0}
+
+    def check(_: str) -> bool:
+        calls["n"] += 1
+        if times is None or calls["n"] <= times:
+            raise PermissionError(13, "Permission denied", WATCHER_CANARY)
+        return True
+
+    return check
+
+
+async def _watch_until_ended(
+    turns: TurnManager, leases: LeaseManager, clock: SteppedClock, cid: str
+) -> ActiveTurn:
+    """Starts a stalled turn (no events after the first delta), attaches a 1 s lease and advances the
+    lease clock past the deadline in 0.25 s steps while the watcher runs (bounded)."""
+    adapter = FakeAdapter(scripts=(FakeScript(deltas=(), failure=FakeFailure.STALL),))
+    turn = await turns.start(
+        cid, "d", "synthetic", adapter, Timeouts(first_event=30.0, idle=30.0, total=60.0)
+    )
+    leases.attach(turn, anchor=clock.now)
+    for _ in range(int(KI046_WAIT / leases.tick)):
+        if turn.task is not None and turn.task.done():
+            break
+        clock.now += 0.25 if clock.now < 1_000.0 + leases.lease + leases.tick else 0.0
+        await asyncio.sleep(leases.tick)
+    return turn
+
+
+@pytest.mark.parametrize("times", [1, None], ids=["raises-once", "raises-always"])
+def test_lease_watcher_keeps_enforcing_expiry_when_the_device_check_raises(
+    tmp_path: Path, times: int | None, caplog: pytest.LogCaptureFixture
+) -> None:
+    """REGRESSION (R-2 item 9, B4 F1): a token-store read error in the watcher must not stop lease
+    enforcement. The stalled turn still ends ``lease_expired`` (not ``unauthorized``: an internal file
+    error is not a confirmed revocation), the watcher ends without an un-retrieved exception, and the
+    log carries the exception type only (no message, no path)."""
+
+    async def scenario(
+        turns: TurnManager,
+    ) -> tuple[list[TurnEvent | None], list[MessageRow], BaseException | None]:
+        clock = SteppedClock()
+        leases = LeaseManager(turns, _raising_device_check(times), clock=clock, lease=1.0, tick=0.01)
+        try:
+            cid = await new_conversation(turns)
+            with caplog.at_level(logging.DEBUG):
+                turn = await _watch_until_ended(turns, leases, clock, cid)
+                items = await settle(turn)
+            watcher = next(iter(leases._leases.values())).task if leases._leases else None
+            assert watcher is None, "the watcher outlived the turn"
+            return items, await messages_of(turns, cid), None
+        finally:
+            await leases.close()
+
+    items, rows, _ = run(tmp_path, scenario)
+    assert _terminals(items) == [TurnFailed(ErrorCode.LEASE_EXPIRED)], "item 9: expiry stopped being enforced"
+    assert rows[-1].status == "cancelled" and rows[-1].error_code == "lease_expired"
+    assert WATCHER_CANARY not in caplog.text and "Permission denied" not in caplog.text
+    assert "PermissionError" in caplog.text, "the sanitized exception type is not logged"
+    assert "never retrieved" not in caplog.text
+
+
+def test_lease_watcher_device_check_error_does_not_extend_or_renew_the_lease(tmp_path: Path) -> None:
+    """REGRESSION (R-2 item 9): the error neither extends the lease nor authorizes a renewal after
+    the deadline; a renewal at the deadline still fails closed (KI-045). Before the fix the dead
+    watcher removed the lease entry, so the renewal found nothing to refuse and the turn ran on."""
+
+    async def scenario(turns: TurnManager) -> tuple[float | None, float | None, ErrorCode | None]:
+        clock = SteppedClock()
+        leases = LeaseManager(turns, _raising_device_check(None), clock=clock, lease=1.0, tick=0.01)
+        try:
+            cid = await new_conversation(turns)
+            adapter = FakeAdapter(scripts=(FakeScript(deltas=(), failure=FakeFailure.STALL),))
+            turn = await turns.start(cid, "d", "synthetic", adapter, TIMEOUTS)
+            leases.attach(turn, anchor=clock.now)
+            await asyncio.sleep(0.05)  # several watcher ticks, each raising
+            before = leases.remaining(turn.id)
+            clock.now += 1.0  # exactly at the deadline, before the watcher's next tick
+            renewed = leases.renew(turn.id, anchor=clock.now)
+            await settle(turn)
+            return before, renewed, turn.cancel_code
+        finally:
+            await leases.close()
+
+    before, renewed, code = run(tmp_path, scenario)
+    assert before == pytest.approx(1.0), "the device-check error changed the lease"
+    assert renewed is None, "a renewal at the deadline was accepted"
+    assert code == ErrorCode.LEASE_EXPIRED
+
+
+def test_lease_watcher_still_stops_a_revoked_device_after_a_device_check_error(tmp_path: Path) -> None:
+    """REGRESSION (R-2 item 9): after one raising check, a later confirmed revocation (False) still
+    stops the turn with ``unauthorized`` while the lease is live (before the fix the watcher was dead)."""
+    calls = {"n": 0}
+
+    def check(_: str) -> bool:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise PermissionError(13, "Permission denied", WATCHER_CANARY)
+        return calls["n"] < 4  # valid on the 2nd and 3rd check, then revoked
+
+    async def scenario(turns: TurnManager) -> list[TurnEvent | None]:
+        clock = SteppedClock()
+        leases = LeaseManager(turns, check, clock=clock, lease=60.0, tick=0.01)
+        try:
+            cid = await new_conversation(turns)
+            adapter = FakeAdapter(scripts=(FakeScript(deltas=(), failure=FakeFailure.STALL),))
+            turn = await turns.start(
+                cid, "d", "synthetic", adapter, Timeouts(first_event=30.0, idle=30.0, total=60.0)
+            )
+            leases.attach(turn, anchor=clock.now)
+            return await settle(turn)
+        finally:
+            await leases.close()
+
+    assert _terminals(run(tmp_path, scenario)) == [TurnFailed(ErrorCode.UNAUTHORIZED)]
