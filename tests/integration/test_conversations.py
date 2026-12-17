@@ -592,9 +592,8 @@ def test_ki045_late_renewal_is_refused_and_the_stream_ends_lease_expired(tmp_pat
     assert status != 200, "KI-045: a renewal at/after the lease deadline was answered 200 (lease revived)"
     assert events is not None, "KI-045: the turn kept running after a late renewal (lease resurrected)"
     terminal = [e for e in events if e[0] in ("turn.completed", "turn.failed")]
-    assert (
-        terminal == [("turn.failed", terminal[0][1])] and terminal[0][1]["error"]["code"] == "lease_expired"
-    )
+    assert len(terminal) == 1, f"KI-045: expected exactly one terminal event, got {terminal!r}"
+    assert terminal[0][0] == "turn.failed" and terminal[0][1]["error"]["code"] == "lease_expired"
     assistant = conversation["messages"][-1]
     assert assistant["status"] == "cancelled" and assistant["error_code"] == "lease_expired"
 
