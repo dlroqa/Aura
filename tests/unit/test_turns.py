@@ -1725,3 +1725,95 @@ def test_ki043_the_adapter_is_closed_before_the_terminal_is_committed(tmp_path: 
     assert isinstance(committed, TurnFailed | TurnCompleted)
     assert closed_at_commit == 1, "the upstream was still open when the terminal was committed"
     assert isinstance(events[-1], TurnCompleted) and events[-1].finish_reason == "length"
+
+
+# --- R-2 item B: a second cancellation during the final persistence (B3 round 4) ---
+
+
+def _second_stop(env: OrderingEnv, source: str) -> None:
+    if source == "cancel-route":
+        env.turn.cancel(ErrorCode.CANCELLED)
+    elif source == "stream-disconnect":
+        env.turns.cancel(env.turn.id, ErrorCode.CANCELLED)
+    elif source == "revocation":
+        env.turns.cancel_device("d", ErrorCode.UNAUTHORIZED)
+    elif source == "lease-watcher":
+        env.turn.cancel(ErrorCode.LEASE_EXPIRED)
+    else:  # any other task cancellation (for example shutdown), bypassing ActiveTurn.cancel
+        assert env.turn.task is not None
+        env.turn.task.cancel()
+
+
+SECOND_STOPS = ["cancel-route", "stream-disconnect", "revocation", "lease-watcher", "task-cancel"]
+
+
+@pytest.mark.parametrize("first", ["cancelled", "completed"])
+@pytest.mark.parametrize("source", SECOND_STOPS)
+@pytest.mark.parametrize("write_fails", [False, True], ids=["write-ok", "write-fails"])
+def test_a_second_stop_during_the_final_write_keeps_one_ordered_terminal(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, first: str, source: str, write_fails: bool
+) -> None:
+    """REGRESSION (R-2 item B): while the outcome is being persisted, further stops of any source do
+    not release the turn or queue its terminal early: the turn stays busy with no terminal queued until
+    the write finished; then exactly one terminal follows, carrying the committed reason (or, when the
+    write failed, the authoritative storage failure with a type-only log line); nothing is orphaned."""
+
+    async def scenario(env: OrderingEnv) -> tuple[list[TurnEvent | None], bool, list[TurnEvent], bool]:
+        if first == "cancelled":
+            env.turn.cancel(ErrorCode.LEASE_EXPIRED)
+        else:
+            env.adapter.q.put_nowait(TextDelta("Synthetic reply"))
+            env.adapter.q.put_nowait(Completed("stop"))
+        await env.held()
+        _second_stop(env, source)
+        for _ in range(5):
+            await asyncio.sleep(0)
+        queued = [env.turn.events.get_nowait() for _ in range(env.turn.events.qsize())]
+        busy_during_write = env.turns.busy(env.cid) and env.turn.outcome is None
+        events = await env.finish()
+        return queued, busy_during_write, events, env.turns.busy(env.cid)
+
+    with caplog.at_level(logging.DEBUG, logger="aura_server"):
+        queued, busy_during_write, events, busy_after = run_ordering(
+            tmp_path, scenario, fail_write=write_fails
+        )
+    assert not any(isinstance(e, (TurnCompleted, TurnFailed)) or e is None for e in queued), (
+        "item B: the terminal was queued before the final write finished"
+    )
+    assert busy_during_write, "item B: the turn was released before the final write finished"
+    terminals = _terminals(list(events))
+    assert len(terminals) == 1 and not busy_after
+    if write_fails:
+        assert terminals == [TurnFailed(ErrorCode.STORAGE_UNAVAILABLE)]
+        assert "persisting the outcome failed" in caplog.text
+    elif first == "cancelled":
+        assert terminals == [TurnFailed(ErrorCode.LEASE_EXPIRED)]
+    else:
+        assert isinstance(terminals[0], TurnCompleted)
+
+
+@pytest.mark.parametrize("source", SECOND_STOPS)
+def test_after_a_second_stop_the_stored_row_matches_the_delivered_terminal(
+    tmp_path: Path, source: str
+) -> None:
+    """REGRESSION (R-2 item B): when the terminal is delivered, the row it describes is already stored."""
+
+    async def scenario(env: OrderingEnv) -> tuple[list[TurnEvent], list[MessageRow]]:
+        env.turn.cancel(ErrorCode.CANCELLED)
+        await env.held()
+        _second_stop(env, source)
+        env.gate.release.set()
+        terminal = None
+        while terminal is None:
+            event = await asyncio.wait_for(env.turn.events.get(), ORDER_WAIT)
+            if isinstance(event, (TurnCompleted, TurnFailed)):
+                terminal = event
+        rows = await env.gate.real(lambda db: repository.get_conversation(db, env.cid))
+        assert rows is not None
+        return [terminal], rows[1]
+
+    terminal, rows = run_ordering(tmp_path, scenario)
+    assert terminal == [TurnFailed(ErrorCode.CANCELLED)]
+    assert (
+        rows[-1].role == "assistant" and rows[-1].status == "cancelled" and rows[-1].error_code == "cancelled"
+    )
