@@ -848,6 +848,14 @@ character-by-character audit of the reply as rendered on the iPhone; it does not
 no hash displayed). **Limitation:** matching hashes show integrity at the measured points (2a-4, 2d-7, 3-6), not that
 no temporary change occurred between them.
 
+**3-7 stable backend isolation (owner-run, read-only): PASS.** Stable `aura-aura-1` log since T1, two windows: T1 → T2:
+`lines 292 | api requests (excl. health) 0 | health 200 292 | health non-200 0 | non-API requests 0 | other log lines
+0`; since T2 (`2026-12-17T00:20:48Z`): `lines 103 | 0 | 103 | 0 | 0 | 0`; docker exit 0, awk exit 0. Around the test
+turn: last stable health check at or before turn start `00:28:51.625344092Z`, **1** during the turn (its timestamp was
+not printed), first at or after turn end `00:29:52.464420384Z`. **Limitations:** log-based isolation limited to the
+available observations (KI-042); not continuous uptime and not network-level isolation.
+
+
 
 
 
