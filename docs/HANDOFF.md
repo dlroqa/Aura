@@ -494,31 +494,29 @@ not opened or displayed); compared after the restart in 2d (MATCH/MISMATCH only)
 **2a-4 command 2 (owner-run, 2026-12-16): PASS.** Checksum re-verified immediately before execution (`checksum
 MATCH`); `snapshot exit 0 | SNAPSHOT-OK lines 1 | stderr bytes 0`; output and stderr kept in private 0600 files.
 
-**2a-4 command 3 (owner-run, 2026-12-16): PASS.** Snapshot output displayed (counts and metadata only):
-loader default `synthetic`, kind `fake`, script `default`, available `True`; profiles
-`synthetic,synthetic-slow,synthetic-lease-probe`; providers file size 999, mtime `2026-12-16T03:05:01.931597+00:00`
-(before the dev container start `03:11:48Z`, so the running process read this file); token entries 1; enrolled
-devices (both keys) 1; conversations 1, messages 2 (`user`/`complete` 1, `assistant`/`complete` 1); conversations by
-profile `synthetic` 1; `SNAPSHOT-OK`. Owner assessment: matches the D-A2 baseline (MEASURED, owner-reported).
+**2a-4 command 3 (owner-run, 2026-12-16): PASS** — consolidated record (2026-12-17) of the duplicate entries made in
+`fbe262f` (08:53, another writer) and `4cbdaf6` (11:26, this session); both commits stay in history. The output was
+shown only because stderr was empty and exactly one `SNAPSHOT-OK` was present (counts and metadata only). Loader
+(fresh process, MEASURED): `default synthetic | kind fake | script default | available True`; profiles
+`synthetic,synthetic-slow,synthetic-lease-probe`; providers file 999 bytes, mtime `2026-12-16T03:05:01.931597Z`;
+token entries 1; enrolled devices (both keys) 1; conversations 1, messages 2 (`user`/`complete` 1,
+`assistant`/`complete` 1); conversations by profile `synthetic` 1; `SNAPSHOT-OK`. Owner assessment: matches the D-A2
+baseline (MEASURED, owner-reported). **Correction:** `fbe262f` said the mtime being before the container start
+(`03:11:48Z`) meant "the running process read this file"; that is **INFERRED**, not measured — the loader result,
+mounted-file integrity, mtime and start time support it, and physical behaviour in M1-1 Step 3 must confirm the
+running process's profile.
 
-**Step 2a overall (2a-1…2a-4): PASS (owner, 2026-12-16).** Evidence limitations preserved: 2a-1 origin comparison
-used the session variable copied from the running container (container origin checked by shape only); 2a-2 agent
-template error and owner correction; 2a-3 unused `hashlib` import; credential-file hashes are compared only in 2d
-(MATCH/MISMATCH). Nothing was changed or restarted in 2a.
+**Step 2a overall (2a-1…2a-4): PASS (owner, 2026-12-16).** Read-only for the application, deployment and database;
+temporary diagnostic files only, in the private 0700 directory; nothing changed or restarted. Limitations preserved:
+2a-1 first block lost to Terminal paste corruption (checks then run individually); origin comparison against the
+session variable copied from the running container (container origin checked by shape only); 2a-2 agent template
+error and owner correction; 2a-3 unused `hashlib` import; credential-file hashes compared only in 2d
+(MATCH/MISMATCH).
 
-**Step 2b — configuration change preview only (owner-authorised 2026-12-16).** No write to `providers.toml`, no
-restart. Planned edit (PROPOSED): line 7 `default = "synthetic"` → `default = "synthetic-slow"` (999 → 1004 bytes,
+**Step 2b — configuration change preview only (owner-authorised 2026-12-16).** No write and no restart at that
+stage. Planned edit (then PROPOSED): line 7 `default = "synthetic"` → `default = "synthetic-slow"` (999 → 1004 bytes,
 in place, same inode). Preserved throughout: credential-hash baseline, existing conversation, local signing change,
 stable backend, Tailscale handlers, Hermes environment, stash.
-
-**2a-4 command 3 (owner-run, 2026-12-16): PASS** (shown only because stderr was empty and exactly one `SNAPSHOT-OK`
-was present). Loader (fresh process, MEASURED): `default synthetic | kind fake | script default | available True`;
-profiles `synthetic,synthetic-slow,synthetic-lease-probe`; providers file 999 bytes, mtime
-`2026-12-16T03:05:01.931597Z` (before the dev container start `03:11:48Z`, so the running server read this content —
-INFERRED); token entries 1; enrolled devices (both keys) 1; conversations 1, messages 2 (user complete, assistant
-complete); conversations by profile `synthetic` 1 — matches the D-A2 record. **Step 2a: PASS** (2a-1…2a-4), with the
-recorded limitations (paste incident; origin comparison against the session variable; inspect-template correction).
-Read-only for the application, deployment and database; temporary diagnostic files only, in the private directory.
 
 **2b command 1 — preview (owner-run, 2026-12-16): PASS.** Full-file `diff` of the original against the private
 preview: only `7c7` `default = "synthetic"` → `default = "synthetic-slow"`; `sed exit 0`, `diff exit 1`; 999 → 1004
@@ -673,10 +671,11 @@ storage advisory, stable recovery limitation, D-A1(a)/(b) evidence gaps.
 = R2, separate approval); dev container restarted once; session variable `AURA_DEV_ORIGIN` set in the owner's Bash
 window; private diagnostic directory `aura-m1-1.wOSP6T` kept (deletion needs approval). Step 3 not authorised.
 
-**Repository observation (2026-12-17):** local commit `fbe262f` (08:53, "Step 2a-4 command 3 and Step 2a overall
-PASS; Step 2b preview started") was not made by this agent session; it records the same 2a-4 command 3 and Step 2a
-results as `4cbdaf6` (so both entries exist above) and states "the running process read this file" where `4cbdaf6`
-labels it INFERRED. Left unchanged pending owner direction (no history rewrite).
+**Repository observation (2026-12-17):** local commit `fbe262f` (08:53) was not made by this agent session; it
+duplicated the 2a-4 command 3 and Step 2a records later written in `4cbdaf6`. On the owner's instruction the two
+were consolidated into one record above (new documentation-only commit; both originals kept in history; no revert,
+rebase, reset or amend), and its unsupported "running process read this file" statement was corrected to INFERRED.
+This agent session is the sole authorised writer; any further foreign commit stops repository writes.
 
 **M1-1 Step 3 — PROPOSED, not authorised.** Read-only pre-check and window start T2 on the Mac; on the iPhone,
 screen recording, a **new** conversation, "Synthetic check two", stay on the chat until the reply ends, History; then
