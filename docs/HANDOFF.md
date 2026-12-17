@@ -634,6 +634,64 @@ successful health check 23 s later.
 | 11 gaps not individually listed in the owner report | **Not individually reconciled here** — kept open; not counted as matched |
 | Gap ends other than 18:03:00Z (e.g. 21:46:05Z) | wake times not reported; end correlation not assessed |
 
+*Superseded 2026-12-17 by the complete gap-by-gap reconciliation below (the owner supplied all 18 gap lines and
+all 59 power events; no diagnostic was rerun).*
+
+#### KI-042 complete gap reconciliation (agent analysis of owner-supplied output, 2026-12-17)
+**Method, fixed before classification.** All times UTC, from the two owner-run outputs (health gaps: Docker
+`-t` timestamps of the stable container's successful `/api/health` lines; power events: `pmset -g log`, each
+converted with its own logged offset). For each gap, `G0` = last successful check, `G1` = resumed check.
+- **Sleep match:** the `Sleep` event nearest `G0` within ±90 s (not restricted to events before `G0`). Signed
+  `Δs = Sleep − G0` (positive: sleep after the last check). **Strong start:** −10 s ≤ Δs ≤ +30 s (one 30 s health
+  interval after the last check, plus ±10 s for timestamping between the Docker VM and macOS).
+- **Wake match:** the last `Wake`/`DarkWake` at or before `G1` (+10 s) with **no `Sleep` event between it and
+  `G1`**; intermediate maintenance wakes inside the gap are counted, not selected. Signed `Δw = G1 − Wake` (positive:
+  wake before the resumed check). **Strong end:** −10 s ≤ Δw ≤ +60 s (the next one or two health checks after
+  resume).
+- **Classes:** STRONG (start and end strong) · START ONLY · END ONLY · AMBIGUOUS (events within ±90 s but neither
+  strong) · UNMATCHED (none). Thresholds were not changed after seeing the results; borderline values are shown.
+- **Independent validation:** all 18 gap durations recomputed from their timestamps = stated values; 59 events (29
+  Sleep, 26 DarkWake, 4 Wake); hourly counts sum to 256 = reported total; sum of gap durations 31,335 s of the
+  38,505 s window (≈ 7,170 s outside gaps).
+
+| # | Last check `G0` | Resumed `G1` | Gap (s) | Sleep event (Δs) | Wake event (Δw) | Intermediate events | Class |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 13:31:36 | 13:41:36 | 600 | Maintenance Sleep 13:31:50 (+14); also Clamshell Sleep 13:31:02 (−34) | DarkWake 13:41:21 (+15) | 0 | STRONG |
+| 2 | 13:42:06 | 13:55:11 | 785 | Maintenance Sleep 13:42:06 (0) | **Wake** 13:54:42 (+29) | 0 | STRONG |
+| 3 | 14:25:32 | 14:48:39 | 1387 | Clamshell Sleep 14:25:28 (−4) | DarkWake 14:48:12 (+27) | 2 | STRONG |
+| 4 | 14:48:39 | 15:42:35 | 3236 | Maintenance Sleep 14:48:57 (+18) | DarkWake 15:42:25 (+10) | 0 | STRONG |
+| 5 | 15:43:06 | 16:26:36 | 2610 | Maintenance Sleep 15:43:10 (+4) | DarkWake 16:26:23 (+13) | 4 | STRONG |
+| 6 | 16:27:07 | 16:31:48 | 281 | Maintenance Sleep 16:27:08 (+1) | **Wake** 16:31:21 (+27) | 0 | STRONG |
+| 7 | 16:52:32 | 18:03:00 | 4228 | Clamshell Sleep 16:52:32 (0) | DarkWake 18:02:37 (+23) | 2 | STRONG |
+| 8 | 18:03:30 | 18:54:03 | 3033 | Maintenance Sleep 18:03:22 (−8) | DarkWake 18:53:27 (+36) | 0 | STRONG |
+| 9 | 18:54:33 | 19:25:23 | 1850 | Maintenance Sleep 18:54:12 (**−21**) | **Wake** 19:24:38 (+45) | 2 | END ONLY |
+| 10 | 19:56:13 | 20:34:22 | 2289 | Clamshell Sleep 19:56:19 (+6) | DarkWake 20:34:05 (+17) | 2 | STRONG |
+| 11 | 20:34:52 | 21:46:05 | 4273 | Maintenance Sleep 20:34:50 (−2) | DarkWake 21:45:40 (+25) | 2 | STRONG |
+| 12 | 21:46:36 | 21:57:54 | 678 | Maintenance Sleep 21:46:25 (**−11**) | DarkWake 21:57:15 (+39) | 0 | END ONLY |
+| 13 | 21:57:54 | 22:30:21 | 1947 | Maintenance Sleep 21:58:00 (+6) | none: DarkWake 22:30:03 is followed by Sleep Service 22:30:05 before `G1` | 0 | START ONLY |
+| 14 | 22:30:21 | 22:56:39 | 1578 | Sleep Service 22:30:05 (**−16**) | DarkWake 22:56:02 (+37) | 2 | END ONLY |
+| 15 | 22:56:39 | 22:58:36 | 117 | Maintenance Sleep 22:56:47 (+8) | DarkWake 22:58:15 (+21) | 0 | STRONG |
+| 16 | 22:59:06 | 23:04:03 | 297 | Maintenance Sleep 22:59:00 (−6) | DarkWake 23:03:29 (+34) | 0 | STRONG |
+| 17 | 23:04:03 | 23:21:47 | 1064 | Maintenance Sleep 23:04:14 (+11) | DarkWake 23:21:29 (+18) | 0 | STRONG |
+| 18 | 23:22:17 | 23:40:19 | 1082 | Maintenance Sleep 23:22:14 (−3) | DarkWake + **Wake** (DarkWake to FullWake) 23:39:51 (+28) | 2 | STRONG |
+
+**Summary:** 14 STRONG, 3 END ONLY (9, 12, 14), 1 START ONLY (13); none AMBIGUOUS or UNMATCHED. Gap ends follow a full
+`Wake` in 4 gaps (2, 6, 9, 18) and a `DarkWake` in the rest. Every intermediate event inside a gap is a DarkWake
+followed by a Sleep within 2 s (or the gap's own boundary events); no intermediate awake interval ≥ 30 s passed
+without a check. Five gaps abut at a single check (14:48:39, 21:57:54, 22:30:21, 22:56:39, 23:04:03): one check
+during a short DarkWake between two sleeps.
+
+**Remaining uncertainties.** (1) All four non-strong cases share one pattern: a successful check timestamped 11–21 s
+**after** a macOS `Sleep` event (gaps 9, 12, 14 start; gap 13 end = the 22:30:21 check, 16 s after Sleep Service
+22:30:05). Possible explanations — the logged Sleep time preceding actual system sleep, or a clock offset between
+the Docker Desktop VM and macOS — are UNVERIFIED; not investigated (no further diagnostic authorised). (2) A
+`DarkWake` or `Wake` shows only that macOS was awake; it does not prove that Docker or Aura ran throughout that
+interval. (3) The gaps are absences of logged health checks: **backend downtime was not measured**. (4) **Causation
+is inferred:** host sleep is the strongly supported explanation (MEASURED temporal correlation for 14 of 18 gaps at
+both ends, 18 of 18 at one end), not proof. (5) Stable isolation remains **log-based within the available
+observations** (≈ 7,170 s outside gaps, plus the boundaries); it is neither continuous nor established for every
+awake interval.
+
 **Conclusion (ENGINEERING HYPOTHESIS, strongly supported):** the intermittent stable health-check observations are
 explained by host sleep (the Docker Desktop VM does not run health checks while the Mac sleeps). This is correlation,
 not proof of exact server downtime; it does **not** establish continuous stable-backend isolation: the log-based
