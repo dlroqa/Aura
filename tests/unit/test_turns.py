@@ -1840,3 +1840,47 @@ def test_a_storage_failure_is_logged_by_exception_type_only(
     assert STORAGE_CANARY not in caplog.text and "synthetic storage failure" not in caplog.text
     assert "Traceback" not in caplog.text
     assert all(record.exc_info is None for record in caplog.records)
+
+
+# --- Gate-1 auditor findings F1 (swallowed turn deadline) and F2 (lease lapse after the commit) ---
+
+
+def test_a_swallowed_turn_deadline_is_never_stored_as_complete(tmp_path: Path) -> None:
+    """REGRESSION (auditor F1, item C): an adapter that suppresses the turn deadline's cancellation and
+    keeps producing output ends ``turn_deadline``; no post-deadline output is delivered or stored."""
+    adapter = SwallowingAdapter("yield")
+
+    async def scenario(turns: TurnManager) -> tuple[list[TurnEvent | None], list[MessageRow]]:
+        cid = await new_conversation(turns)
+        turn = await turns.start(cid, "d", "synthetic", adapter, TIMEOUTS)
+        return await settle(turn), await messages_of(turns, cid)
+
+    items, rows = run(tmp_path, scenario, limits=Limits(turn_deadline=0.3))
+    assert _terminals(items) == [TurnFailed(ErrorCode.TURN_DEADLINE)], (
+        "F1: the swallowed deadline lost its reason"
+    )
+    assert SWALLOW_CANARY not in "".join(e.text for e in items if isinstance(e, Delta))
+    assert rows[-1].status == "partial" and rows[-1].error_code == "turn_deadline"
+    assert SWALLOW_CANARY not in rows[-1].content
+    assert adapter.closed == 1
+
+
+def test_a_lease_lapse_after_the_commit_is_answered_lease_expired_before_and_after_the_end(
+    tmp_path: Path,
+) -> None:
+    """REGRESSION (auditor F2): the lease lapses after the terminal is committed but before the watcher
+    ticks; the renewal itself records the expiry, so the answer stays ``lease_expired`` after the end
+    (the committed completion is still what is stored and delivered)."""
+
+    async def scenario(env: OrderingEnv) -> tuple[tuple[int, str], list[TurnEvent], tuple[int, str]]:
+        env.adapter.q.put_nowait(Completed("stop"))
+        await env.held()
+        env.now[0] += 20.0  # deadline reached; the watcher (tick 1000 s) has not run
+        before = env.renew()
+        events = await env.finish()
+        return before, events, env.renew()
+
+    before, events, after = run_ordering(tmp_path, scenario)
+    assert isinstance(events[-1], TurnCompleted)
+    assert before == (409, "lease_expired")
+    assert after == (409, "lease_expired"), "F2: the answer changed from lease_expired to turn_ended"
