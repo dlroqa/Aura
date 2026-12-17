@@ -232,7 +232,10 @@ def register(
         return StreamingResponse(
             _stream(turn, manager, device_valid, heartbeat(), lease_seconds),
             media_type="text/event-stream",
-            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+            # KI-044 mitigation (turn stream only): the connection is not offered for reuse after the
+            # stream, so a client never sends its next request on a socket the server is about to close.
+            # Hop-by-hop: it governs only the first HTTP/1.1 hop (Tailscale Serve drops it upstream).
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no", "Connection": "close"},
         )
 
     turn_path = "/api/conversations/{conversation_id}/turns/{turn_id}"
