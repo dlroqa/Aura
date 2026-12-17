@@ -304,11 +304,19 @@ final class ConversationService {
         // The server persists `cancelled` and ends the stream with turn.failed; if this request cannot
         // be made (for example the phone just locked), closing the stream cancels the turn as well.
         // Only this turn's stream is closed: a newer turn started meanwhile is left alone.
-        if (try? await proofs.sensitive(
+        let response = try? await proofs.sensitive(
             method: "POST", path: "/api/conversations/\(conversationId)/turns/\(turnId)/cancel", body: Data("{}".utf8)
-        ))?.status != 202 {
-            stopStream(conversationId, stream: stream, notice: "cancelled")
-        }
+        )
+        if Self.keepsReadingAfterCancel(status: response?.status, errorCode: response?.errorCode) { return }
+        stopStream(conversationId, stream: stream, notice: "cancelled")
+    }
+
+    /// 202: the server stops the turn and ends the stream with its outcome. R-2 item D: 409 **and**
+    /// `turn_ended`: the turn already ended (or its outcome is committed), so the authoritative terminal
+    /// event follows on the stream and must not be replaced by a local "cancelled". Every other answer
+    /// (404, 401, 403, transport failure) closes the stream: never treat an arbitrary 404 as completion.
+    nonisolated static func keepsReadingAfterCancel(status: Int?, errorCode: String?) -> Bool {
+        status == 202 || (status == 409 && errorCode == "turn_ended")
     }
 
     // MARK: Streaming

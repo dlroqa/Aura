@@ -776,6 +776,104 @@ final class ConversationStreamTests: XCTestCase {
         XCTAssertEqual(leaseCount(), 1)
     }
 
+    // MARK: R-2 item D — Stop after the server committed the turn's terminal outcome
+
+    private let cancelRoute = "POST /api/conversations/c1/turns/t1/cancel"
+
+    /// Sends "one" (turn t1, held stream after one delta) and taps Stop with the cancel route answering
+    /// `status`/`code`; returns the held stream.
+    private func stopAfterDelta(status: Int, code: String) async throws -> (ConversationService, StreamStub) {
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t1", "renew_interval": 5.0]),
+            sse("delta", ["text": "complete reply"]),
+        ], headers: sseHeaders, holdOpen: true))
+        StreamStub.on(turnsRoute, .init(chunks: [
+            sse("turn.started", ["conversation_id": "c1", "turn_id": "t2", "renew_interval": 5.0]),
+            sse("turn.completed", ["finish_reason": "stop", "latency_ms": 5]),
+        ], headers: sseHeaders))
+        StreamStub.on(cancelRoute, .init(status: status, chunks: [body(["error": ["code": code]])]))
+        let s = service()
+        try await s.send(conversationId: "c1", text: "one")
+        await waitFor("delta") { self.types() == ["turn.started", "delta"] }
+        await s.cancel("c1")
+        XCTAssertTrue(StreamStub.requests.contains { $0.request.url?.path == "/api/conversations/c1/turns/t1/cancel" })
+        return (s, try XCTUnwrap(StreamStub.held(turnsRoute).first))
+    }
+
+    /// REGRESSION (item D): Stop answered 409 `turn_ended` (the server already committed the reply)
+    /// keeps reading; the authoritative `turn.completed` reaches the WebView, no local `cancelled`.
+    func testAStopAnsweredTurnEndedStillDeliversTheCompletedReply() async throws {
+        let (s, first) = try await stopAfterDelta(status: 409, code: "turn_ended")
+        XCTAssertEqual(types(), ["turn.started", "delta"], "turn_ended on Stop replaced the reply with a local cancelled")
+        XCTAssertTrue(s.isStreaming("c1"))
+        first.push([sse("turn.completed", ["finish_reason": "stop", "latency_ms": 5])])
+        await waitFor("reply completed") { self.types().last == "turn.completed" }
+        XCTAssertFalse(s.isStreaming("c1"))
+        try await s.send(conversationId: "c1", text: "two")
+        await waitFor("second reply completed") { self.types().filter { $0 == "turn.completed" }.count == 2 }
+        await waitFor("stream cleanup") { !s.isStreaming("c1") }
+        XCTAssertEqual(types(), ["turn.started", "delta", "turn.completed", "turn.started", "turn.completed"])
+    }
+
+    /// REGRESSION (item D): after a `turn_ended` Stop, a stream that then ends without a terminal event
+    /// is reported as interrupted (bounded by the stream's end), never as a local `cancelled`.
+    func testAStopAnsweredTurnEndedThenAStreamWithoutTerminalIsInterrupted() async throws {
+        let (s, first) = try await stopAfterDelta(status: 409, code: "turn_ended")
+        first.finish()  // no terminal arrives: bounded by the stream's end
+        await waitFor("interruption") { self.types().last == "stream.interrupted" }
+        XCTAssertEqual(types(), ["turn.started", "delta", "stream.interrupted"])
+        XCTAssertFalse(s.isStreaming("c1"))
+    }
+
+    /// GUARD (item D): any other Stop answer still closes the stream with one local `cancelled`, and the
+    /// stopped stream's late terminal never reaches the WebView.
+    private func assertStopAnswerClosesTheStream(
+        status: Int, code: String, file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
+        let (s, first) = try await stopAfterDelta(status: status, code: code)
+        XCTAssertEqual(types(), ["turn.started", "delta", "cancelled"], file: file, line: line)
+        XCTAssertFalse(s.isStreaming("c1"), file: file, line: line)
+        first.push([sse("turn.completed", ["finish_reason": "stop", "latency_ms": 5])])  // never delivered
+        try await s.send(conversationId: "c1", text: "two")
+        await waitFor("second reply completed") { self.types().last == "turn.completed" }
+        await waitFor("stream cleanup") { !s.isStreaming("c1") }
+        XCTAssertEqual(types(), ["turn.started", "delta", "cancelled", "turn.started", "turn.completed"], file: file, line: line)
+    }
+
+    /// 404 is never treated as completion (unknown, foreign, evicted or security-stopped turn).
+    func testAStopAnsweredNotFoundStillClosesTheStream() async throws {
+        try await assertStopAnswerClosesTheStream(status: 404, code: "not_found")
+    }
+
+    /// The contract is status AND code: `turn_ended` under 404 is not an end.
+    func testAStopAnsweredTurnEndedWithoutStatus409StillClosesTheStream() async throws {
+        try await assertStopAnswerClosesTheStream(status: 404, code: "turn_ended")
+    }
+
+    func testAStopAnsweredLeaseExpiredStillClosesTheStream() async throws {
+        try await assertStopAnswerClosesTheStream(status: 409, code: "lease_expired")
+    }
+
+    func testAStopAnsweredLockedStillClosesTheStream() async throws {
+        try await assertStopAnswerClosesTheStream(status: 403, code: "locked")
+    }
+
+    /// Classification tables (KI-043 renewal, item D cancel): status AND code.
+    func testRenewalAndStopAnswerClassification() {
+        XCTAssertEqual(LeaseRenewal.classify(status: 200, errorCode: nil), .renewed)
+        XCTAssertEqual(LeaseRenewal.classify(status: 409, errorCode: "turn_ended"), .turnEnded)
+        for (status, code) in [(404, "turn_ended"), (409, "lease_expired"), (404, "not_found"), (401, "unauthorized"),
+                               (403, "locked"), (409, nil), (500, "turn_ended")] as [(Int, String?)] {
+            XCTAssertEqual(LeaseRenewal.classify(status: status, errorCode: code), .refused, "\(status) \(code ?? "nil")")
+        }
+        XCTAssertTrue(ConversationService.keepsReadingAfterCancel(status: 202, errorCode: nil))
+        XCTAssertTrue(ConversationService.keepsReadingAfterCancel(status: 409, errorCode: "turn_ended"))
+        for (status, code) in [(404, "not_found"), (404, "turn_ended"), (409, "turn_in_progress"), (409, nil),
+                               (401, "unauthorized"), (nil, nil)] as [(Int?, String?)] {
+            XCTAssertFalse(ConversationService.keepsReadingAfterCancel(status: status, errorCode: code))
+        }
+    }
+
     // MARK: Native tools and confirmations (A-11 native part)
 
     func testFakeNativeToolRoundTripAndUnknownToolRefusal() async throws {
