@@ -855,6 +855,17 @@ turn: last stable health check at or before turn start `00:28:51.625344092Z`, **
 not printed), first at or after turn end `00:29:52.464420384Z`. **Limitations:** log-based isolation limited to the
 available observations (KI-042); not continuous uptime and not network-level isolation.
 
+**3-8 host sleep verification (owner-run, read-only `pmset -g log` filter): PASS.** `last power event before T2:
+2026-12-16T23:39:51Z Wake DarkWake to FullWake`; test window `2026-12-17T00:20:48Z` (T2) → `2026-12-17T00:29:28Z`
+(turn end, 3-2): `events during 0 | Sleep events during 0`; `events after (to 2026-12-17T01:15:35Z) 0`; `dated pmset
+lines 31599`; power log starts `2026-12-10T01:48:49Z` (covers the whole window); pmset exit 0, awk exit 0. No power
+event was recorded from the full wake at 23:39:51Z (before T2) through 01:15:35Z, which includes the post-turn History
+activity (the five §4.4 recoveries at 00:29:48Z–00:41:18Z, 3-4). **Limitations:** the absence of recorded sleep events
+supports an uninterrupted host environment during the test; it does not independently establish continuous backend
+availability (that rests on 3-0b, 3-2, 3-3/3-4 and 3-7 log evidence). KI-042 remains a temporary-host limitation; this
+result is not generalised to permanent-host readiness. **All scheduled M1-1 Step 3 stages (3-0…3-8) PASS;** M1-1
+technical verification complete, formal M1-1 acceptance pending owner review.
+
 
 
 
