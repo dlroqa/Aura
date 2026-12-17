@@ -81,11 +81,25 @@ class LeaseManager:
         lease = self._leases.get(turn_id)
         return None if lease is None else lease.expires_at - self.clock()
 
+    def _device_still_valid(self, turn: ActiveTurn) -> bool:
+        """The watcher's revocation check. An error reading the token store (R-2 item 9) is neither a
+        confirmed revocation (``unauthorized`` makes the client delete its credential) nor a reason to
+        stop watching: this tick's revocation check is skipped and expiry is still enforced below. The
+        error never renews or extends a lease. Only the exception type is logged (a message may carry a
+        file path)."""
+        try:
+            return self.device_valid(turn.device_id)
+        except Exception as err:
+            log.warning(
+                "turn %s: device check failed (%s); lease expiry still enforced", turn.id, type(err).__name__
+            )
+            return True
+
     async def _watch(self, lease: _Lease) -> None:
         turn = lease.turn
         try:
             while not turn.done:
-                if not self.device_valid(turn.device_id):
+                if not self._device_still_valid(turn):
                     log.info("turn %s: device %s revoked, stopping", turn.id, turn.device_id)
                     self.turns.cancel_device(turn.device_id, ErrorCode.UNAUTHORIZED)
                     return
