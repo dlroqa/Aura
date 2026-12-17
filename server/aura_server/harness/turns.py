@@ -26,6 +26,7 @@ Logs carry ids, timings and outcomes only, never content.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import logging
 import time
@@ -545,26 +546,34 @@ class TurnManager:
         # The irreversible point (KI-043): synchronous, the adapter is closed, nothing was awaited since
         # the loop ended. Not "persisted": a storage failure below still replaces the terminal event.
         turn.committed_terminal = terminal
-        try:
-            await asyncio.shield(
-                self.database.run(
-                    lambda db: repository.add_message(
-                        db,
-                        turn.conversation_id,
-                        turn.id,
-                        "assistant",
-                        content,
-                        status,
-                        profile_id=profile_id,
-                        model=model,
-                        finish_reason=finish if status == "complete" else None,
-                        error_code=error,
-                        device_id=turn.device_id,
-                    )
+        # R-2 item B: the write runs as its own task and the turn waits for it, however often it is
+        # cancelled meanwhile, so the turn is never released and its terminal never queued before the
+        # outcome is stored (or its storage failure is known and reported).
+        write = asyncio.ensure_future(
+            self.database.run(
+                lambda db: repository.add_message(
+                    db,
+                    turn.conversation_id,
+                    turn.id,
+                    "assistant",
+                    content,
+                    status,
+                    profile_id=profile_id,
+                    model=model,
+                    finish_reason=finish if status == "complete" else None,
+                    error_code=error,
+                    device_id=turn.device_id,
                 )
             )
-        except asyncio.CancelledError:
-            pass  # cancelled again while persisting: the shielded write still completes
+        )
+        while not write.done():
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.wait({write})
+        try:
+            write.result()
+        except asyncio.CancelledError:  # the write task itself was cancelled (shutdown): not known stored
+            log.warning("turn %s: persisting the outcome was cancelled", turn.id)
+            terminal = TurnFailed(ErrorCode.STORAGE_UNAVAILABLE)
         except Exception as err:
             log.exception("turn %s: persisting the outcome failed", turn.id)
             terminal = TurnFailed(
