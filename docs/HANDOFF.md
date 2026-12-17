@@ -820,6 +820,11 @@ by chronological same-route order, not by a unique request id; three successful 
 expiry, lock enforcement, revocation or any other security property (M1-6, M1-7, M1-9 remain); no presence-key
 operation was exercised.
 
+**3-5a persistence snapshot (owner-run, read-only): PASS.** Checksum re-verified (`MATCH`); `snapshot exit 0 |
+SNAPSHOT-OK lines 1 | stderr bytes 0`; output kept privately (`snap-step3.*`). Counts, profiles and message
+integrity pending 3-5b/3-5c.
+
+
 
 
 
