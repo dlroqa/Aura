@@ -812,7 +812,9 @@ def test_ki046_exception_text_reaches_no_event_row_or_log(
     with caplog.at_level(logging.DEBUG):
         items = run(tmp_path, scenario)
     assert KI046_CANARY not in repr(items)
-    for path in tmp_path.glob("aura.db*"):
+    stored = sorted(tmp_path.glob("aura.db*"))
+    assert stored, "the database file was not found (the storage check would be vacuous)"
+    for path in stored:
         assert KI046_CANARY.encode() not in path.read_bytes(), path.name
     assert KI046_CANARY not in caplog.text
     for record in caplog.records:

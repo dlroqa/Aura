@@ -1179,7 +1179,9 @@ def test_ki046_exception_text_reaches_no_client_store_or_log(
     with caplog.at_level(logging.DEBUG):
         ended, everything = run(tmp_path, scenario, heartbeat=0.05)
     assert KI046_CANARY not in everything
-    for path in (tmp_path / "data").glob("aura.db*"):
+    stored = sorted((tmp_path / "data").glob("aura.db*"))
+    assert stored, "the database file was not found (the storage check would be vacuous)"
+    for path in stored:
         assert KI046_CANARY.encode() not in path.read_bytes(), path.name
     assert KI046_CANARY not in caplog.text
     for record in caplog.records:
