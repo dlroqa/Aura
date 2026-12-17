@@ -61,7 +61,7 @@ Acceptance matrix: `REQUIREMENTS-TRACEABILITY.md` → *M1A acceptance audit*.
 | KI-037 test correction | `0f8e85c` | ✓ CI/Security/iOS on `3986e88` ([iOS 49691202783](https://github.com/dlroqa/Aura/actions/runs/49691202783): 102/102) |
 | KI-038 failing-first tests | `3317b86`, `9b1902a` | iOS [49695393120](https://github.com/dlroqa/Aura/actions/runs/49695393120): 9 KI-038 tests failed as designed, 2 guards passed; unexpected KI-023c UI failure |
 | KI-038 fix, A-6 two turns, KI-023b diagnostics, KI-039 masking | `2397b75`…`bf9fdc7` + docs | final-candidate CI/Security/iOS pending |
-| 11 Dev backend + device acceptance | `54cb67e` (deployed candidate; docs local) | **IN PROGRESS** (owner-guided): Mac preflight ✓; dev deployment steps 1–5 ✓, step 6 INCOMPLETE (KI-040, IPv4-only exception); D-A1(a) ✓, D-A1(b) ✓, D-A2 ✓ (corrected stale-epoch rule, KI-041; **owner-accepted 2026-12-16**) — all with recorded limitations; G-1 version-upgrade condition OPEN; **M1-1 authorised** (Step 1 ✓, Step 2a ✓, Step 2b preview in progress; no config write or restart yet), M1-2 onward not authorised (`HANDOFF.md`) |
+| 11 Dev backend + device acceptance | `54cb67e` (deployed candidate; docs local) | **IN PROGRESS** (owner-guided): Mac preflight ✓; dev deployment steps 1–5 ✓, step 6 INCOMPLETE (KI-040, IPv4-only exception); D-A1(a) ✓, D-A1(b) ✓, D-A2 ✓ (corrected stale-epoch rule, KI-041; **owner-accepted 2026-12-16**) — all with recorded limitations; G-1 version-upgrade condition OPEN; **M1-1 authorised**: Step 1 prerequisites ✓, Step 2 profile selection (`synthetic-slow`, in-place edit, dev-only restart) all checks ✓ — closure report awaiting owner review; KI-042 host-sleep limitation; Step 3 (streaming test) not yet authorised; M1-2 onward not authorised (`HANDOFF.md`) |
 
 ## Verified build & test status (GitHub Actions — authoritative)
 | Run | Commit | Result |
@@ -157,8 +157,9 @@ KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 h
 Agent (2026-12-16, step 11 in progress): D-A1(a), D-A1(b) and D-A2 PASS on the physical iPhone against the
 development backend (`54cb67e`, fake provider, synthetic data), with the limitations recorded in `HANDOFF.md`
 (D-A2 consolidated result). **Owner accepted D-A2 (2026-12-16) and authorised M1-1 only** (`synthetic-slow`
-profile; incremental streaming); prerequisites and procedure proposed, profile selection awaits owner approval
-(config edit + dev-only restart). Then, each only with separate authorisation: M1-2, M1-3, M1-6, M1-4, M1-5/M1-10, M1-9, M1-7 per
+profile; incremental streaming); Step 1 ✓; Step 2 (dev clone `providers.toml` → `synthetic-slow`, in place;
+dev-only restart) all checks ✓, closure report awaiting owner review; Step 3 (physical streaming test) needs
+separate authorisation; KI-042 records host-sleep observation gaps. Then, each only with separate authorisation: M1-2, M1-3, M1-6, M1-4, M1-5/M1-10, M1-9, M1-7 per
 `DEPLOYMENT-M1A-DEV.md` §4.1 and §4.4; a G-1 different-version upgrade test proposal before M1A acceptance. Not
 authorised: push, merge, release, application or authentication changes, M1B. M1A stays unaccepted.
 

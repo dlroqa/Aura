@@ -616,6 +616,77 @@ same-day and midnight/year-crossing in mawk 1.3.4 and busybox awk; macOS awk not
 cause attributed. Scheduled 2d checks 1–10 stay PASS; Step 2 closure held pending a read-only `pmset` sleep/wake
 correlation (owner-approved). Step 3 not authorised.
 
+**Supplementary diagnostic — macOS sleep/wake correlation (owner-approved, read-only; owner-run, 2026-12-17):
+PASS.** Single-line `pmset -g log` filter: each event converted to UTC with its own logged offset (DST and date
+rollover handled); prints only UTC timestamp, event type (`Sleep`/`Wake`/`DarkWake`) and a fixed-list cause; window
+T1 − 1 h → run time (`2026-12-17T00:10:08Z`); tested here with synthetic logs (positive/negative offsets, local and UTC
+midnight, private-looking assertion/kernel lines never printed) in mawk and busybox awk; `pmset` format and macOS awk
+not verified beforehand (the run parsed 31,284 dated lines, so the format matched). Result: 59 events in the window,
+418 outside; pmset exit 0, awk exit 0.
+
+**Gap reconciliation (agent, from the owner-reported results).** Owner-reported matches of health-check gap starts to
+macOS `Sleep` events (UTC): 13:42:06 ↔ 13:42:06 (0 s); 14:25:32 ↔ 14:25:28 (4 s); 16:27:07 ↔ 16:27:08 (1 s);
+16:52:32 ↔ 16:52:32 (0 s); 19:56:13 ↔ 19:56:19 (6 s); 20:34:52 ↔ 20:34:50 (2 s); 23:22:17 ↔ 23:22:14 (3 s). For the
+16:52:32Z → 18:03:00Z gap: Clamshell Sleep 16:52:32Z, intermediate maintenance activity, DarkWake 18:02:37Z, next
+successful health check 23 s later.
+
+| Gaps (of 18) | Status |
+| --- | --- |
+| 7 gap starts matched to a `Sleep` event within 0–6 s; 1 gap end (16:52 gap) matched to a `DarkWake` 23 s before the next check | **Strong temporal correlation** (MEASURED timestamps; causation INFERRED) |
+| 11 gaps not individually listed in the owner report | **Not individually reconciled here** — kept open; not counted as matched |
+| Gap ends other than 18:03:00Z (e.g. 21:46:05Z) | wake times not reported; end correlation not assessed |
+
+**Conclusion (ENGINEERING HYPOTHESIS, strongly supported):** the intermittent stable health-check observations are
+explained by host sleep (the Docker Desktop VM does not run health checks while the Mac sleeps). This is correlation,
+not proof of exact server downtime; it does **not** establish continuous stable-backend isolation: the log-based
+isolation results (0 non-health API, 0 non-API, 0 other lines) hold only for the periods the stable server was
+running and logging. Recorded as **KI-042** (temporary-host availability limitation, relevant to the permanent-host
+plan). Scheduled 2d checks 1–10 stay PASS.
+
+### M1-1 Step 2 consolidated closure report (2026-12-17) — submitted for owner review; closure not yet accepted
+| Stage | Result | Key evidence |
+| --- | --- | --- |
+| 2a-1 checkout, environment, origin | PASS | HEAD `54cb67e…`; only `project.pbxproj`; `AURA_DEV_ORIGIN` exported session-only from the running container; Compose `MATCH` |
+| 2a-2 storage, baselines, file integrity | PASS | 16 GiB free; both containers = Step 1 baseline; `providers.toml` = committed, inode `84083939`, 999 B |
+| 2a-3 private dir, script | PASS | `mktemp -d` 0700; script SHA-256 `7d270ce3…aed8`; source reviewed |
+| 2a-4 credential baseline, snapshot | PASS | 2 full hashes private; loader `synthetic/default`; 1 token, 1 enrolled; 1 conversation, 2 complete messages |
+| 2b preview, write, mounted view | PASS | diff only line 7; in-place write, inode kept, 1004 B; container view = host before restart |
+| 2c no active turn, pre-checks, restart | PASS (restart exit 0) | turns 1/1; iPhone idle; dev-only `restart aura`; TR0 19:39:26Z, TR 19:40:46Z |
+| 2d-1/2 containers | PASS | dev same id/image/mounts/ports, new start 19:40:46.997950674Z, healthy; stable identical |
+| 2d-3 health | PASS | dev `text_conversation` true; stable false |
+| 2d-4 mounted file | PASS | = approved preview |
+| 2d-5/6 snapshot | PASS | loader `synthetic-slow/fake/slow/True`; only loader and file lines changed |
+| 2d-7 credentials | PASS | both full SHA-256 MATCH |
+| 2d-8 dev log since TR | PASS | startup 1; health 31; 0 API, 0 non-API, 0 warnings, 0 errors |
+| 2d-9 stable isolation since T1 | PASS (log-based) | 234 lines = 234 health; 0 API/non-API/other |
+| 2d-10 Tailscale | PASS | 443/8444/8735 unchanged; Funnel off; 0 `AllowFunnel` |
+| Supplementary | PASS | 18 observation gaps; strong correlation with host sleep (KI-042) |
+
+**Limitations carried:** paste incident (first 2a-1 block cancelled); origin comparison against the copied session
+variable; inspect template corrected by the owner; identity by 12-hex prefixes; snapshot counts do not prove
+byte-level conversation preservation; loader result supports but does not prove the running process's profile (Step
+3 behaviour will); log filters show no matching errors, not the absence of all errors; stable isolation is log-based
+and not continuous (KI-042); Compose did not print "Started". Carried unchanged: G-1 OPEN, KI-034, KI-040, KI-041,
+storage advisory, stable recovery limitation, D-A1(a)/(b) evidence gaps.
+
+**Current state:** dev clone `providers.toml` = `default = "synthetic-slow"` (uncommitted, dev clone only; restoration
+= R2, separate approval); dev container restarted once; session variable `AURA_DEV_ORIGIN` set in the owner's Bash
+window; private diagnostic directory `aura-m1-1.wOSP6T` kept (deletion needs approval). Step 3 not authorised.
+
+**Repository observation (2026-12-17):** local commit `fbe262f` (08:53, "Step 2a-4 command 3 and Step 2a overall
+PASS; Step 2b preview started") was not made by this agent session; it records the same 2a-4 command 3 and Step 2a
+results as `4cbdaf6` (so both entries exist above) and states "the running process read this file" where `4cbdaf6`
+labels it INFERRED. Left unchanged pending owner direction (no history rewrite).
+
+**M1-1 Step 3 — PROPOSED, not authorised.** Read-only pre-check and window start T2 on the Mac; on the iPhone,
+screen recording, a **new** conversation, "Synthetic check two", stay on the chat until the reply ends, History; then
+read-only Mac evidence one command at a time: turn start/end and duration since T2, access-log status counts,
+authentication audit (only §4.4 stale-epoch refusals, each with one `unlock` retry), snapshot (2 conversations, 4
+messages, profiles `synthetic` 1 + `synthetic-slow` 1), credential hashes (MATCH expected: conversation requests do
+not write `tokens.json`/`device-auth.json` — `tokens.py:45,55`, `security_api.py:80`, `auth.py:136` are the only
+writers, VERIFIED FACT at `54cb67e`), stable isolation, and `pmset` (no host sleep during the test, KI-042). PASS
+needs both client evidence (progressive rendering) and server evidence (≈ 20.5 s turn, one `complete stop`).
+
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
 **Owner authorisations (2026-12-16):** *Coordinated KI-037 and KI-038 correction*; *KI-038 production correction
 and KI-023b diagnostics*; *CI credential hygiene and corrective validation*; *Historical CI artifact remediation*;

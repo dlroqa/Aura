@@ -8,6 +8,10 @@
   Secure Enclave enrollment, D-A2 synthetic conversation — PASS with recorded limitations. D-A2's "no 403"
   expectation corrected for the designed stale-epoch retry (`DEPLOYMENT-M1A-DEV.md` §4.4); KI-041 records its
   extra round trip (65–183 ms measured). No application change.
+- **Step 11 M1-1 (in progress, owner-reported):** D-A2 accepted by the owner. Step 1 prerequisites and Step 2
+  profile selection (dev clone `providers.toml` → `synthetic-slow` written in place, inode kept; dev-only restart;
+  credentials, enrollment and history unchanged; stable backend and Tailscale unchanged) PASS; closure under owner
+  review. KI-042 records host-sleep gaps in the temporary host's health logs. No application change.
 - **KI-038 (owner-approved native lifecycle correction, `2397b75`):** per-stream identity for the reader,
   lease callback, cancel and tool results; the first terminal event ends the turn at once (next message
   accepted immediately, exactly one terminal outcome); Stop after completion does nothing; stale lease
