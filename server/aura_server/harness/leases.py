@@ -70,11 +70,11 @@ class LeaseManager:
         lease = self._leases.get(turn_id)
         if lease is None or lease.turn.done or lease.turn.cancel_code is not None:
             return None
-        if lease.turn.committed_terminal is not None:  # KI-043: the outcome is irreversible
-            return None
-        if self.clock() >= lease.expires_at:  # the watcher's own predicate
+        if self.clock() >= lease.expires_at:  # the watcher's own predicate, before the commit check:
             log.info("turn %s: lease expired (renewal refused)", turn_id)
-            lease.turn.cancel(ErrorCode.LEASE_EXPIRED)
+            lease.turn.cancel(ErrorCode.LEASE_EXPIRED)  # after a commit this only records the expiry
+            return None
+        if lease.turn.committed_terminal is not None:  # KI-043: the outcome is irreversible
             return None
         lease.expires_at = max(lease.expires_at, self._expiry(anchor))
         return lease.expires_at - self.clock()

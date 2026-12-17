@@ -476,6 +476,8 @@ class TurnManager:
                             if turn.cancel_code is not None:
                                 # R-2 item C: the adapter suppressed the cancellation; stop consuming.
                                 raise asyncio.CancelledError
+                            if deadline.expired():
+                                raise TimeoutError  # same for the turn deadline (gate-1 finding F1)
                             if isinstance(event, TextDelta):
                                 if reply_chars + len(event.text) > self.limits.max_reply_chars:
                                     finish = "length"
@@ -533,6 +535,8 @@ class TurnManager:
             # R-2 item C: the cancellation was swallowed (an adapter contract violation) and the stream
             # still ended; the stop reason wins over the ordinary completion or failure.
             cancelled, failure = True, turn.cancel_code
+        elif not cancelled and failure is None and deadline.expired():
+            failure = ErrorCode.TURN_DEADLINE  # the deadline's cancellation was swallowed (finding F1)
         content = "".join(text)
         terminal: TurnCompleted | TurnFailed
         if cancelled:
