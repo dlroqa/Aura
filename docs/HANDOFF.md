@@ -824,6 +824,14 @@ operation was exercised.
 SNAPSHOT-OK lines 1 | stderr bytes 0`; output kept privately (`snap-step3.*`). Counts, profiles and message
 integrity pending 3-5b/3-5c.
 
+**3-5b persistence counts (owner-run, read-only): PASS.** Loader `synthetic-slow | fake | slow | True`; providers file
+1004 bytes, mtime `2026-12-16T19:31:03.842529Z` (unchanged); token entries 1; enrolled devices 1; conversations 2,
+messages 4 (`assistant`/`complete` 2, `user`/`complete` 2); conversations by profile `synthetic` 1, `synthetic-slow` 1.
+Full diff against the 2d snapshot: only lines 6–8 changed, `diff exit 1`. The persisted `synthetic-slow` profile
+corroborates the phone observation and the 20.677 s server duration. **Limitation:** aggregate counts and statuses do
+not establish exact message content, per-conversation association or credential-file integrity (3-5c, 3-6).
+
+
 
 
 
