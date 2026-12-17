@@ -154,6 +154,16 @@ distribution; KI-025 diagnostics → removed or restricted before external distr
 KI-023 (CI flake), KI-019 (decided inside gate item G-7), KI-014/KI-017 (M5/M6 hardening).
 
 ## Immediate next action
+Agent (2026-12-17, Stage R-1 verified): failing-first checkpoint `81dbb30` pushed (owner-authorised fast-forward);
+CI [49981614861](https://github.com/dlroqa/Aura/actions/runs/49981614861) ✗ exactly the 7 intended pytest
+failures (333 passed); Security [49981614833](https://github.com/dlroqa/Aura/actions/runs/49981614833) ✓; iOS
+[49981614918](https://github.com/dlroqa/Aura/actions/runs/49981614918) ✗ exactly the 3 intended XCTest failures
+(Swift compiled; 122/119/3; A-6 ✓). Contract APPROVED, not implemented. New findings KI-045 (expired-lease
+renewal) and KI-046 (orphaned turn on unexpected exception) recorded. Local docs commit after `81dbb30` is not
+pushed. **Waiting for the owner:** Stage R-2 authorisation and the decisions listed in `HANDOFF.md` → *Stage R-1
+verification*. No production correction, deployment, Mac/iPhone change, M1-2 or M1B is authorised.
+
+Previous next action (superseded 2026-12-17 by Stage R-1 verification):
 Agent (2026-12-17, Path B resolution, owner authorisation *Path B Resolution Authorization*): `ee54363` is on
 `origin` (its push ran CI [49962866991](https://github.com/dlroqa/Aura/actions/runs/49962866991) ✓, Security
 [49962867030](https://github.com/dlroqa/Aura/actions/runs/49962867030) ✓, iOS

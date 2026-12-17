@@ -126,8 +126,8 @@ Every `sensitive` request carries `Aura-Proof: v1;<key-id>;<timestamp>;<nonce>;<
   The server releases a turn before its terminal event is delivered, so a renewal can arrive for a turn that
   has already ended; today it is answered with the same `404 not_found` as an unknown or foreign turn. Approved
   contract: the server keeps an in-memory record of recently ended turns — monotonic clock, 60 s TTL, explicit
-  capacity (64 per device, 1024 in total; at most ≈20 turns/min per device reach it under the existing rate
-  limit), bound to (device, conversation, turn), holding ids and the end category only (no content, tokens,
+  capacity (128 per device, 1024 in total; corrected 2026-12-17 from 64/device: with 20 turn starts/min per
+  device and the 300 s turn deadline, up to ≈120 turns of one device can end within one 60 s TTL window), bound to (device, conversation, turn), holding ids and the end category only (no content, tokens,
   proofs) and cleared on revocation and other credential-invalidating operations. Renewal answers: own active
   turn → 200 (unchanged); own **legitimately ended** turn → `409 turn_ended`; own **lease-expired** turn →
   `409 lease_expired`; unknown, other-conversation, other-device or no-longer-recorded turn → `404 not_found`

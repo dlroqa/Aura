@@ -2,6 +2,9 @@
 
 ## [Unreleased] — M1 text conversation harness (M1A automated validation complete, device acceptance pending; target 0.1.0)
 ### M1A implementation (branch `milestone/m01-conversation`; synthetic data and fake providers only)
+- **Stage R-1 failing-first checkpoint `81dbb30` (2026-12-17, tests only):** KI-043/KI-044 regression tests fail as
+  intended in GitHub Actions (CI 7 pytest failures, iOS 3 XCTest failures; Security ✓). Renewal contract
+  (`turn_ended` / `lease_expired`) approved and documented, not implemented. KI-045 and KI-046 recorded.
 - **Path B resolution, Stage R-0/R-1 (2026-12-17, docs only in this entry):** KI-043 (terminal-event / lease-renewal
   race, confirmed from source; renewal `404` found ambiguous, `409 turn_ended` contract PROPOSED) and KI-044
   (second-turn transport failure in iOS run 49962866970; stale keep-alive reuse supported, not established)

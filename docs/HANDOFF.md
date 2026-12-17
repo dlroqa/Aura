@@ -4,6 +4,55 @@ _Last updated: 2026-12-16, M1A step 11 device acceptance in progress on candidat
 at a time): D-A1(a), D-A1(b) and D-A2 PASS with recorded limitations; G-1 different-version condition OPEN;
 M1-1 onward not authorised. All step 11 records below are local commits (not pushed)._
 
+## Stage R-1 verification (2026-12-17): failing-first evidence MEASURED in GitHub Actions — stopped for Stage R-2 authorisation
+
+Pushed (one fast-forward, owner-authorised): `ee54363..81dbb30` = `e0c0c0b` (docs), `1d5b390` (approved-contract
+docs), `81dbb30` (test-only; diff SHA-256 `45caeba2…69b5e` = the reviewed patch). No production, dependency,
+workflow or infrastructure change. Runs on `81dbb3002d4daed073468338fdbdab460f9f278b`, all attempt 1, none re-run;
+verified by the lead and independently by agent A2 (read-only):
+- **CI [49981614861](https://github.com/dlroqa/Aura/actions/runs/49981614861) ✗ — intended.** Backend pytest:
+  340 collected, **7 failed / 333 passed**, junit errors 0; exactly the 7 KI-043/KI-044 contract tests, each an
+  `AssertionError` on the contract assertion (`None == 'close'`; `(404,'not_found') == (409,'turn_ended')` ×5 incl.
+  the fixed body; `(404,'not_found') == (409,'lease_expired')`). ruff, format, mypy ✓. Web (Vitest 53), browser
+  (Playwright 138 passed / 2 skipped), Android (build, unit, lint, G-6 both APKs), container (auth, proof,
+  conversation, storage checks) ✓.
+- **Security [49981614833](https://github.com/dlroqa/Aura/actions/runs/49981614833) ✓** — gitleaks 168 commits no
+  leaks; npm audit 0, pip-audit none; actionlint + shellcheck ✓.
+- **iOS [49981614918](https://github.com/dlroqa/Aura/actions/runs/49981614918) ✗ — intended.** *Build for testing*
+  ✓ (`TEST BUILD SUCCEEDED`: the new Swift compiles). *Unit and UI tests*: xcresult **122 total, 119 passed, 3 failed,
+  0 skipped, 0 expected failures**; `ConversationStreamTests` "Executed 32 tests, with 13 failures (0 unexpected)",
+  no unexpected exit. Failures exactly `testATurnEndedRenewalBeforeTheCompletionStillDeliversTheReply`,
+  `testATurnEndedRenewalAfterAConfirmedCancelStillDeliversTheCancelledOutcome`,
+  `testAStreamEndingWithoutTerminalAfterATurnEndedRenewalIsInterrupted`, first assertion each
+  `["turn.started","delta","locked"] ≠ ["turn.started","delta"]` ("turn_ended … treated as a refusal"). The 6 guard
+  tests (404, 404+`turn_ended`, 401, 403, lock and resign-active after `turn_ended`) and all 113 pre-existing tests
+  passed. A-6 e2e ✓ (80.6 s; server outcomes complete=2 other=0; stored rows 4× complete) — KI-044 did not recur
+  in this run. Screenshots, redaction self-test, withholding, `ARCHIVE SUCCEEDED`, archive verification (no
+  `NSAppTransportSecurity`), diagnostic-build positive control, packaging, uploads ✓; TestFlight skipped.
+- **Correction of the R-1 proposal's arithmetic (lead error):** the checkpoint adds **9** XCTests (3 intended
+  failures + **6** guards), not "10 … 7 guards" as written in *Path B resolution — Stage R-0/R-1* below and in the
+  R-1 report; hence 122/119 instead of the predicted 123/120. Verified from the diff (9 new `func test`) and the
+  xcresult; no test is missing.
+- Observation, not investigated: the simulator diagnostics hold 3 `AppIntentsLiveEntityService-*.ips` crash
+  reports (05:28:49, 05:28:54, 05:38:08 UTC); no test failed because of them.
+
+**Round-2 findings (scratch only; no production change):** KI-045 (expired lease can be renewed before the watcher
+runs; three independent MEASURED confirmations; ADR-0014 numeric bound holds) and KI-046 (unexpected turn exception
+orphans the turn; not reachable in shipped M1A) recorded in `KNOWN-ISSUES.md`. Renewal vs keep-alive (A1,
+raw sockets, not URLSession): the client's renewal gap is always 5 s + ε; with uvicorn's 5 s idle close a blind
+reuse at ≥ 5.005 s was lost 50/50 (plain and TLS), at ≤ 4.995 s answered 50/50; the close had reached the client
+first in every lost case ≥ 5.005 s, so URLSession behaviour decides (UNVERIFIED). The iPhone connects to Tailscale
+Serve (no idle timeout), not to uvicorn. A-6 failure-log proposal (B1, scratch patch, workflow untouched) also
+closes a gap: on the success path a content hit in the server log is not withheld today. Reset-on-reuse server
+(B3): deterministic 30/30 per mode, plain and TLS; a future URLSession test design is in scratch only.
+ADR-0014 rev. 2.2 note capacity corrected 64 → 128 per device (B2: ≈120 per device can end inside one TTL window).
+
+**Environment deviation 2 (lead):** the round-2 brief told agents to symlink the shared `.venv` into their
+copies; `uv run` from such a copy re-installed the shared editable `aura_server` pointing at the copy (B4, A4).
+The lead restored it with `uv sync --frozen --offline` (editable install → this checkout; verified
+`direct_url.json` and `.pth`). The lead's R-1 local pytest result predates round 2 and is unaffected; the CI
+results above are authoritative.
+
 ## Stage R-1 authorisation (owner, 2026-12-17): contract approved, failing-first checkpoint authorised
 
 Owner *Stage R-1 Contract Approval and GitHub Actions Failing-First Verification*: the renewal contract is
