@@ -31,7 +31,7 @@ from aura_server.config import Settings
 from aura_server.harness import repository
 from aura_server.harness.turns import Limits
 from aura_server.inference import ToolCallRequested
-from aura_server.inference.fake import FakeAdapter, FakeScript
+from aura_server.inference.fake import FakeAdapter, FakeScript, named_script
 from aura_server.inference.providers import ProviderProfile
 
 CANARY_KEY = "sk-aura-conversation-canary-5c1e0b7a"
@@ -203,6 +203,26 @@ def test_turn_streams_deltas_then_exactly_one_terminal_event_and_persists(tmp_pa
     assert conversation["active_turn_id"] is None and conversation["title"] == "synthetic hello"
 
 
+def test_only_the_turn_stream_asks_the_client_to_close_the_connection(tmp_path: Path) -> None:
+    # KI-044: the turn stream's connection is not offered for reuse; ordinary JSON routes keep the default.
+    async def scenario(env: Env) -> tuple[Any, Any, Any, Any]:
+        cid = await new_conversation(env)
+        r = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "synthetic hello"})
+        stream_headers = r.headers
+        events = await collect(r)
+        listed = await env.client.request("GET", "/api/conversations")
+        await listed.body()
+        one = await env.client.request("GET", f"/api/conversations/{cid}")
+        await one.body()
+        return stream_headers, events, listed.headers, one.headers
+
+    stream_headers, events, list_headers, one_headers = run(tmp_path, scenario)
+    assert stream_headers.get("connection") == "close"
+    assert names(events)[-1] == "turn.completed"
+    assert "connection" not in list_headers
+    assert "connection" not in one_headers
+
+
 def test_history_survives_a_restart(tmp_path: Path) -> None:
     async def first(env: Env) -> str:
         cid = await new_conversation(env)
@@ -345,6 +365,130 @@ def test_lease_renewal_keeps_the_turn_alive(tmp_path: Path) -> None:
     remaining, code = run(tmp_path, scenario, script="stall")
     assert all(r > 0 for r in remaining)
     assert code == "cancelled"
+
+
+# --- KI-043: renewal of a recently ended turn (PROPOSED contract) ---------------------------------
+
+
+async def renew(client: support.RawClient, cid: str, turn_id: str) -> tuple[int, str | None]:
+    r = await client.request("POST", f"/api/conversations/{cid}/turns/{turn_id}/lease", {})
+    body = await r.json()
+    return r.status, (body.get("error") or {}).get("code")
+
+
+async def finished_turn(env: Env, cancel: bool = False) -> tuple[str, str, list[tuple[str, Any]]]:
+    """Runs one turn to its terminal event; returns (conversation id, turn id, events)."""
+    cid = await new_conversation(env)
+    stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "x"})
+    events = stream.events()
+    first = await anext(events)
+    turn_id = first[1]["turn_id"]
+    if cancel:
+        cancelled = await env.client.request("POST", f"/api/conversations/{cid}/turns/{turn_id}/cancel", {})
+        assert cancelled.status == 202
+    rest = [e async for e in events]
+    return cid, turn_id, [first, *rest]
+
+
+def second_device(env: Env) -> support.RawClient:
+    device, token = env.store.issue("tablet")
+    software = support.SoftwareDevice()
+    support.enroll_directly(env.app.state.device_auth, device.id, software)
+    return support.RawClient(env.app, token, device.id, software)
+
+
+def test_renewing_a_completed_turn_says_turn_ended(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[str, tuple[int, str | None]]:
+        cid, turn_id, events = await finished_turn(env)
+        return events[-1][0], await renew(env.client, cid, turn_id)
+
+    terminal, (status, code) = run(tmp_path, scenario)
+    assert terminal == "turn.completed"
+    assert (status, code) == (409, "turn_ended")
+
+
+def test_turn_ended_body_is_the_fixed_error_shape(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> dict[str, Any]:
+        cid, turn_id, _ = await finished_turn(env)
+        r = await env.client.request("POST", f"/api/conversations/{cid}/turns/{turn_id}/lease", {})
+        return dict(await r.json())
+
+    body = run(tmp_path, scenario)
+    assert body == {
+        "error": {"code": "turn_ended", "message": "The reply has already ended.", "retryable": False}
+    }
+
+
+def test_renewing_a_cancelled_turn_says_turn_ended(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[Any, tuple[int, str | None]]:
+        cid, turn_id, events = await finished_turn(env, cancel=True)
+        return events[-1], await renew(env.client, cid, turn_id)
+
+    terminal, (status, code) = run(tmp_path, scenario, script="stall")
+    assert terminal[0] == "turn.failed" and terminal[1]["error"]["code"] == "cancelled"
+    assert (status, code) == (409, "turn_ended")
+
+
+def test_another_devices_ended_turn_is_not_found(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[tuple[int, str | None], tuple[int, str | None]]:
+        cid, turn_id, _ = await finished_turn(env)
+        other = await renew(second_device(env), cid, turn_id)
+        own = await renew(env.client, cid, turn_id)  # the record is still there for its own device
+        return other, own
+
+    other, own = run(tmp_path, scenario)
+    assert other == (404, "not_found")
+    assert own == (409, "turn_ended")
+
+
+def test_an_ended_turn_under_another_conversation_id_is_not_found(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[int, str | None]:
+        _, turn_id, _ = await finished_turn(env)
+        other_cid = await new_conversation(env)
+        return await renew(env.client, other_cid, turn_id)
+
+    assert run(tmp_path, scenario) == (404, "not_found")
+
+
+def test_renewing_an_unknown_turn_is_not_found(tmp_path: Path) -> None:
+    async def scenario(env: Env) -> tuple[int, str | None]:
+        cid, _, _ = await finished_turn(env)
+        return await renew(env.client, cid, repository.new_id())
+
+    assert run(tmp_path, scenario) == (404, "not_found")
+
+
+def test_an_ended_turn_is_forgotten_after_the_ttl(tmp_path: Path) -> None:
+    """The ended-turn record is bounded in time: on the turn manager's own (injected) clock, an hour
+    later the same renewal is an unknown turn again (404, which the client treats as refused)."""
+
+    async def scenario(env: Env) -> tuple[tuple[int, str | None], tuple[int, str | None]]:
+        turns = env.app.state.turns
+        cid, turn_id, _ = await finished_turn(env)
+        fresh = await renew(env.client, cid, turn_id)
+        base = turns.clock
+        turns.clock = lambda: base() + 3600.0  # no real waiting (KI-031-F)
+        return fresh, await renew(env.client, cid, turn_id)
+
+    fresh, stale = run(tmp_path, scenario)
+    assert fresh == (409, "turn_ended")
+    assert stale == (404, "not_found")
+
+
+def test_a_lease_expired_turn_is_not_reported_as_ended(tmp_path: Path) -> None:
+    """A turn the server stopped because its lease lapsed answers with that refusal (409
+    ``lease_expired``), never ``turn_ended``: the client must treat it as refused and stop."""
+
+    async def scenario(env: Env) -> tuple[Any, tuple[int, str | None]]:
+        env.app.state.leases.lease = 0.4
+        env.app.state.leases.tick = 0.05
+        cid, turn_id, events = await finished_turn(env)
+        return events[-1], await renew(env.client, cid, turn_id)
+
+    terminal, (status, code) = run(tmp_path, scenario, script="stall")
+    assert terminal[0] == "turn.failed" and terminal[1]["error"]["code"] == "lease_expired"
+    assert code != "turn_ended"
+    assert (status, code) == (409, "lease_expired")
 
 
 def test_revocation_mid_stream_ends_it_with_unauthorized(tmp_path: Path) -> None:
@@ -701,3 +845,62 @@ def test_features_stay_hidden_without_storage_provider_or_origins(tmp_path: Path
         assert TestClient(app).get("/api/health").json()["features"]["text_conversation"] is False
         if app.state.database is not None:
             app.state.database.close()
+
+
+# --- KI-043 regression support: exact settled partial text and preserved earlier data (HTTP) ---
+
+
+def test_cancel_route_persists_exactly_the_streamed_partial_text_and_keeps_earlier_messages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Turn 1 uses the instant "default" script, turn 2 the "slow" one (time to cancel mid-reply);
+    # same seam as _tool_profile_adapter in test_conversations.py.
+    built: list[str] = []
+
+    def build(profile: ProviderProfile) -> FakeAdapter:
+        built.append(profile.id)
+        return FakeAdapter(scripts=(named_script("default" if len(built) == 1 else "slow"),))
+
+    monkeypatch.setattr(conversation_api, "build_adapter", build)
+
+    async def scenario(env: Env) -> tuple[Any, list[tuple[str, Any]], Any, Any]:
+        cid = await new_conversation(env)
+        # Turn 1 completes normally: the data that must survive the cancelled turn 2.
+        first = await collect(
+            await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "one"})
+        )
+        assert names(first)[-1] == "turn.completed"
+        before = await (await env.client.request("GET", f"/api/conversations/{cid}")).json()
+        stream = await env.client.request("POST", f"/api/conversations/{cid}/turns", {"text": "two"})
+        events: list[tuple[str, Any]] = []
+        async for event in stream.events():
+            events.append(event)
+            if names(events).count("delta") == 2 and event[0] == "delta":
+                turn_id = events[0][1]["turn_id"]
+                r = await env.client.request("POST", f"/api/conversations/{cid}/turns/{turn_id}/cancel", {})
+                assert r.status == 202
+        after = await (await env.client.request("GET", f"/api/conversations/{cid}")).json()
+        return before, events, after, first
+
+    before, events, after, first = run(tmp_path, scenario)
+    assert events[-1][0] == "turn.failed" and events[-1][1]["error"]["code"] == "cancelled"
+    streamed = "".join(data["text"] for name, data in events if name == "delta")
+    assert names(events).count("delta") >= 2 and streamed.startswith(
+        "Synthetic sentence 1. Synthetic sentence 2. "
+    )
+    # Earlier data preserved exactly (same rows, same content, same status).
+    assert after["messages"][: len(before["messages"])] == before["messages"]
+    assert [(m["role"], m["status"]) for m in after["messages"]] == [
+        ("user", "complete"),
+        ("assistant", "complete"),
+        ("user", "complete"),
+        ("assistant", "cancelled"),
+    ]
+    assert after["messages"][1]["content"] == "".join(d["text"] for n, d in first if n == "delta")
+    # The cancelled reply stores exactly what the client was shown — no more, no less.
+    assistant = after["messages"][-1]
+    assert assistant["content"] == streamed
+    assert assistant["error_code"] == "cancelled"
+    assert after["messages"][2]["content"] == "two"
+    assert after["active_turn_id"] is None
+    assert len(built) == 2
