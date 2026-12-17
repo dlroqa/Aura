@@ -773,6 +773,14 @@ the reply; timings owner-reported; the UTC time of Send is not recorded on the p
 fixes it and checks the T2 freshness deadline). **Overall M1-1 pending** server-side checks 3-2…3-8; T2 stays
 `2026-12-17T00:20:48Z`.
 
+**3-2 turn lifecycle since T2 (owner-run, read-only): PASS.** `STARTED 2026-12-17T00:29:07.065687126Z`; `ENDED
+2026-12-17T00:29:27.742930011Z | complete stop`; duration **20.677 s** (fixed range 19.5–23 s); `started 1 | ended 1 |
+other turn lines 0 | lease lines 0`; docker exit 0, awk exit 0. Turn start within the T2 freshness window (T2
+00:20:48Z, deadline 00:35:48Z). The duration matches the `slow` script (41 deltas × 0.5 s) and is strong server-side
+support that the running process used `synthetic-slow` (persisted profile still to be verified in the snapshot);
+it corroborates the phone-side observation. Exact turn timestamps kept for the remaining checks.
+
+
 
 
 ## KI-038 correction, failing-first evidence and KI-039 (2026-12-16)
